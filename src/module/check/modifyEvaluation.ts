@@ -9,6 +9,7 @@ export type CheckSuccessState = (typeof successStates)[number];
 type ModifyEvaluationInput = GenericRollEvaluation & {
     skill: SplittermondSkill;
     type: CheckType;
+    spellTypeList?: readonly string[];
 };
 export function totalDegreesOfSuccess(rollEval: DegreeOfSuccessContainer) {
     return rollEval.degreeOfSuccess.fromRoll + rollEval.degreeOfSuccess.modification;
@@ -20,12 +21,14 @@ export async function modifyEvaluation(
     const limitedCheck = limitUnfamiliarSkillSuccessForPlayers(checkReport, actor);
 
     const successState = getSuccessAttributes(checkReport);
+    const spellTypes = checkReport.type === "spell" ? (checkReport.spellTypeList ?? []) : [];
     const checkModifiers = actor.modifier
         .getForId("check.result")
         .notSelectable()
         .withAttributeValues("category", ...successState)
         .withAttributeValuesOrAbsent("skill", checkReport.skill)
         .withAttributeValuesOrAbsent("checkType", checkReport.type)
+        .withAttributeValuesOrAbsent("spellType", ...spellTypes.map((type) => type.trim().toLowerCase()))
         .getModifiers();
     return {
         ...limitedCheck,

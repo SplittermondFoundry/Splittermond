@@ -14,7 +14,7 @@ export class CheckModifierHandler extends ModifierHandler<ScalarModifier> {
         subSegments: {
             result: {
                 requiredAttributes: ["category"],
-                optionalAttributes: ["skill", "type"],
+                optionalAttributes: ["skill", "type", "spellType"],
             },
         },
     });
@@ -36,12 +36,23 @@ export class CheckModifierHandler extends ModifierHandler<ScalarModifier> {
     }
 
     protected buildModifier(modifier: ScalarModifier): IModifier[] {
+        const spellType = this.commonNormalizers
+            .validatedAttribute(modifier.attributes.spellType)
+            ?.trim()
+            .toLowerCase();
+        if ("spellType" in modifier.attributes && !spellType) {
+            if (spellType === "") {
+                this.reportInvalidDescriptor(modifier.path, "spellType", spellType);
+            }
+            return [];
+        }
         const emphasis = this.commonNormalizers.validatedAttribute(modifier.attributes.emphasis);
         const attributes = {
             name: emphasis ?? this.sourceItem.name,
             category: this.validateOutcomeCategory(modifier.attributes.category),
             skill: this.commonNormalizers.normalizeSkill(modifier.path, modifier.attributes.skill),
             checkType: this.validateCheckType(modifier.attributes.type),
+            spellType,
             type: this.modifierType,
             emphasis,
         };

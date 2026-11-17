@@ -1,5 +1,9 @@
 ## Unreleased
 
+### Features
+
+- Erfolgsgrad-Modifikatoren (`check.result`) können mit `spellType` auf Zaubertypen beschränkt werden.
+
 ### Fixes
 
 - Angsterfüllt erzwingt auf Stufe 0 keine Sicherheitswürfe mehr.

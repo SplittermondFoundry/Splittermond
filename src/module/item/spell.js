@@ -180,6 +180,7 @@ export default class SplittermondSpellItem extends AttackableItem(SplittermondIt
 
         options = foundryApi.utils.duplicate(options);
         options.type = "spell";
+        options.spellTypeList = this.spellTypeList;
         options.subtitle = this.name;
         options.difficulty = this.difficulty;
         options.preSelectedModifier = this.spellType.split(",");
