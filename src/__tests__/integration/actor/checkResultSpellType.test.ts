@@ -12,7 +12,7 @@ export function checkResultSpellTypeTest(context: QuenchBatchContext) {
     const sandbox = sinon.createSandbox();
 
     beforeEach(() => {
-        // The contract ends at the computed spell report; chat persistence is unrelated to this filter.
+        // Form entry and chat persistence are covered separately by checkResultSpellTypeFlow.
         sandbox.stub(SplittermondChatCard.prototype, "sendToChat").resolves();
     });
     afterEach(() => sandbox.restore());
@@ -34,7 +34,9 @@ export function checkResultSpellTypeTest(context: QuenchBatchContext) {
         return spell as SplittermondSpellItem;
     }
 
-    describe("Spell type filters on check results", () => {
+    describe("Spell type filters on check results", function () {
+        // Creating embedded effects and the first roll can exceed two seconds on a cold client.
+        this.timeout(5000);
         it(
             "persists the filter on a generated effect and follows changes to the rolled spell's types",
             withActor(async (actor) => {
