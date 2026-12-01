@@ -8,39 +8,36 @@ import { passesEventually } from "../../util";
 export function descriptionTooltipsTest({ it, expect }: QuenchBatchContext) {
     it(
         "shows and removes a description over an NPC feature in the rendered header",
-        withActor(
-            async (actor) => {
-                const [feature] = await actor.createEmbeddedDocuments("Item", [
-                    {
-                        type: "npcfeature",
-                        name: "Tooltip feature",
-                        system: { description: "<strong>NPC description</strong>" },
-                    },
-                ]);
-                const sheet = new SplittermondNPCSheet({ document: actor });
-                try {
-                    await sheet.render({ force: true });
-                    sheet.changeTab("inventory", "primary");
-                    const name = sheet.element.querySelector<HTMLElement>(
-                        `header [data-item-id="${feature.id}"] .taglist-item-name`
-                    )!;
-                    expect(name, "NPC feature name is present outside the active tab").to.exist;
+        withActor(async (actor) => {
+            const [feature] = await actor.createEmbeddedDocuments("Item", [
+                {
+                    type: "npcfeature",
+                    name: "Tooltip feature",
+                    system: { description: "<strong>NPC description</strong>" },
+                },
+            ]);
+            const sheet = new SplittermondNPCSheet({ document: actor });
+            try {
+                await sheet.render({ force: true });
+                sheet.changeTab("inventory", "primary");
+                const name = sheet.element.querySelector<HTMLElement>(
+                    `header [data-item-id="${feature.id}"] .taglist-item-name`
+                )!;
+                expect(name, "NPC feature name is present outside the active tab").to.exist;
 
-                    name.dispatchEvent(new MouseEvent("mouseenter"));
+                name.dispatchEvent(new MouseEvent("mouseenter"));
 
-                    await passesEventually(() => {
-                        const tooltip = sheet.element.querySelector<HTMLElement>(".actor-tooltip")!;
-                        expect(tooltip?.querySelector("strong")?.textContent).to.equal("NPC description");
-                        expect(tooltip.checkVisibility(), "Description tooltip is visible").to.be.true;
-                    });
-                    name.dispatchEvent(new MouseEvent("mouseleave"));
-                    expect(sheet.element.querySelector(".actor-tooltip")).to.be.null;
-                } finally {
-                    await sheet.close();
-                }
-            },
-            () => actorCreator.createNpc({ type: "npc", name: "NPC tooltip test", system: {} })
-        )
+                await passesEventually(() => {
+                    const tooltip = sheet.element.querySelector<HTMLElement>(".actor-tooltip")!;
+                    expect(tooltip?.querySelector("strong")?.textContent).to.equal("NPC description");
+                    expect(tooltip.checkVisibility(), "Description tooltip is visible").to.be.true;
+                });
+                name.dispatchEvent(new MouseEvent("mouseleave"));
+                expect(sheet.element.querySelector(".actor-tooltip")).to.be.null;
+            } finally {
+                await sheet.close();
+            }
+        }, createNpc)
     );
 
     it(
@@ -98,4 +95,8 @@ export function descriptionTooltipsTest({ it, expect }: QuenchBatchContext) {
             }
         })
     );
+}
+
+function createNpc() {
+    return actorCreator.createNpc({ type: "npc", name: "NPC tooltip test", system: {} });
 }
