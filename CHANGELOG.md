@@ -8,6 +8,7 @@
 - Neue Kämpfe werden automatisch mit der gerade betrachteten Szene verknüpft; ausdrücklich szenenübergreifende Kämpfe bleiben unverknüpft.
 - Angsterfüllt erzwingt auf Stufe 0 keine Sicherheitswürfe mehr.
 - Zustände auf Stufe 0 werden auf der Tickleiste ausgeblendet und lösen keine Beschreibungsmeldungen oder Makros mehr aus.
+- Das Abrechnen von Fokuskosten auf Zauber-Chatkarten wartet jetzt auf die abgeschlossene Abbuchung.
 
 ## 14.3.1
 
