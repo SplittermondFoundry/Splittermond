@@ -122,7 +122,7 @@ export function chatActionFeatureTest(context: QuenchBatchContext) {
         let messagesToDelete: string[] = [];
         afterEach(async () => {
             sandbox.restore();
-            await ChatMessage.deleteDocuments(messagesToDelete);
+            await deleteTestMessages(messagesToDelete);
             messagesToDelete = [];
         });
 
