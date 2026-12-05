@@ -3,14 +3,13 @@ import sinon, { type SinonSandbox } from "sinon";
 import type SplittermondActor from "module/actor/actor";
 import Skill from "module/actor/skill";
 import { foundryApi } from "module/api/foundryApi";
-import { ChatMessage } from "module/api/ChatMessage";
 import SplittermondCombat from "module/combat/combat";
 import { SplittermondChatMessage } from "module/data/SplittermondChatMessage";
 import type { CheckReport } from "module/check";
 import { handleChatAction } from "module/util/chat/SplittermondChatCard";
 import { AttackRollMessage } from "module/util/chat/rollMessages/attackChatMessage/AttackRollMessage";
 import { SpellRollMessage } from "module/util/chat/rollMessages/spellChatMessage/SpellRollMessage";
-import { withActor } from "../fixtures";
+import { deleteTestMessages, withActor } from "../fixtures";
 import { passesEventually } from "../../util";
 
 export function tickMalusTest({ describe, it, expect }: QuenchBatchContext) {
@@ -182,7 +181,7 @@ function withReleaseCombat(
         } finally {
             sandbox.restore();
             try {
-                await ChatMessage.deleteDocuments(messages);
+                await deleteTestMessages(messages);
             } finally {
                 await SplittermondCombat.deleteDocuments([combat.id]);
             }

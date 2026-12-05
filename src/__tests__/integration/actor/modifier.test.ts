@@ -494,6 +494,17 @@ export function modifierTest(context: QuenchBatchContext) {
                 },
             ]);
             await waitForItemEffects(item);
+            // _onCreate assigns the named compendium effect after rebuilding the modifier effect.
+            // Both must finish before the fixture can delete the actor.
+            await passesEventually(
+                () =>
+                    expect(
+                        item[0].effects.some(
+                            (effect) => effect.getFlag("core", "sourceId") === splittermond.modifier["schwächlich"]
+                        ),
+                        "Schwächlich compendium effect has been assigned"
+                    ).to.be.true
+            );
             return item;
         }
 
