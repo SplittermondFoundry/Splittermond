@@ -42,7 +42,11 @@ describe("addFreeXP", () => {
      * or reject (simulating dialog close/cancel) when value is null.
      */
     function stubPromptWithValue(value: number | null) {
-        const promptStub = sandbox.stub(FoundryDialog, "prompt");
+        const promptStub = sandbox.stub<
+            Parameters<typeof FoundryDialog.prompt>,
+            ReturnType<typeof FoundryDialog.prompt>
+        >();
+        sandbox.define(FoundryDialog, "prompt", promptStub);
         if (value === null) {
             promptStub.rejects(new Error("Dialog closed"));
         } else {

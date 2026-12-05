@@ -87,8 +87,14 @@ describe("Actor sheet tabs after item drops", () => {
     ).forEach(([actorType, Sheet]) => {
         describe(actorType, () => {
             let sheet: InstanceType<typeof Sheet>;
-            let changeTab: sinon.SinonStub;
-            let drop: sinon.SinonStub;
+            let changeTab: sinon.SinonStub<
+                Parameters<SplittermondBaseActorSheet["changeTab"]>,
+                ReturnType<SplittermondBaseActorSheet["changeTab"]>
+            >;
+            let drop: sinon.SinonStub<
+                Parameters<SplittermondBaseActorSheet["_onDropItem"]>,
+                ReturnType<SplittermondBaseActorSheet["_onDropItem"]>
+            >;
             let events: EventTarget;
             let remove: sinon.SinonStub<
                 Parameters<SplittermondActor["deleteEmbeddedDocuments"]>,
@@ -108,11 +114,28 @@ describe("Actor sheet tabs after item drops", () => {
                 sheet = new Sheet({ document: actor });
                 Object.defineProperty(sheet, "rendered", { value: true, configurable: true });
                 Object.defineProperty(sheet, "element", { value: new JSDOM().window.document.body });
-                changeTab = sandbox.stub(sheet, "changeTab");
-                drop = sandbox.stub(SplittermondBaseActorSheet.prototype, "_onDropItem");
+                changeTab = sandbox.stub<
+                    Parameters<SplittermondBaseActorSheet["changeTab"]>,
+                    ReturnType<SplittermondBaseActorSheet["changeTab"]>
+                >();
+                sandbox.define(sheet, "changeTab", changeTab);
+                drop = sandbox.stub<
+                    Parameters<SplittermondBaseActorSheet["_onDropItem"]>,
+                    ReturnType<SplittermondBaseActorSheet["_onDropItem"]>
+                >();
+                sandbox.define(SplittermondBaseActorSheet.prototype, "_onDropItem", drop);
                 events = new EventTarget();
                 sandbox.stub(sheet, "addEventListener").callsFake(events.addEventListener.bind(events));
-                sandbox.stub(sheet, "removeEventListener").callsFake(events.removeEventListener.bind(events));
+                sandbox.define(
+                    sheet,
+                    "removeEventListener",
+                    sandbox
+                        .stub<
+                            Parameters<SplittermondBaseActorSheet["removeEventListener"]>,
+                            ReturnType<SplittermondBaseActorSheet["removeEventListener"]>
+                        >()
+                        .callsFake(events.removeEventListener.bind(events))
+                );
             });
 
             for (const type of itemTypes) {
@@ -148,7 +171,13 @@ describe("Actor sheet tabs after item drops", () => {
                 it(`keeps the tab when ${type} configuration is cancelled`, async () => {
                     const item = droppedItem(type, false);
                     drop.resolves(item);
-                    sandbox.stub(FoundryDialog, "prompt").resolves(null);
+                    sandbox.define(
+                        FoundryDialog,
+                        "prompt",
+                        sandbox
+                            .stub<Parameters<typeof FoundryDialog.prompt>, ReturnType<typeof FoundryDialog.prompt>>()
+                            .resolves(null)
+                    );
 
                     await sheet._onDropItem(event, item);
 
