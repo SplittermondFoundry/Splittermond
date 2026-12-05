@@ -822,6 +822,8 @@ export function modifierHelperTest(context: QuenchBatchContext) {
                                 expect(effect.system.costModifiers).to.have.length(1);
                                 expect(effect.system.modifiers).to.have.length(0);
                                 expect(effect.system.costModifiers[0].attributes.skill).to.equal("firemagic");
+                                // Saving can finish before the helper's close animation.
+                                expect(document.querySelector(".modifier-helper")).to.equal(null);
                             },
                             2500,
                             50
