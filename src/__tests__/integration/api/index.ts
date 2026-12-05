@@ -10,6 +10,7 @@ import { macroApiTest } from "./Macro.test";
 import { speakerApiTest } from "./speaker.test";
 import type { BatchRegistrar } from "../fixtures";
 import { applicationApiTest } from "./application.test";
+import { combatTrackerApiTest } from "./combatTracker.test";
 
 export function registerApiBatches(register: BatchRegistrar) {
     register("apiConstants", apiConstantsTest);
@@ -23,5 +24,6 @@ export function registerApiBatches(register: BatchRegistrar) {
     register("roll", foundryRollTest);
     register("speaker", speakerApiTest);
     register("application", applicationApiTest);
+    register("combatTracker", combatTrackerApiTest);
     console.log("Splittermond | Initialized quench API tests");
 }

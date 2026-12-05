@@ -1,10 +1,11 @@
 import { foundryApi } from "module/api/foundryApi";
+import { FoundryCombatTracker } from "module/api/CombatTracker";
 import { askUserAboutPauseType } from "module/apps/sidebar/PauseCombatantDialogue";
 import { combatantIsPaused, CombatPauseType } from "module/combat";
 import { askUserForTickAddition } from "module/combat/TickAdditionDialog";
 import { closestData } from "module/data/ClosestDataMixin";
 
-export default class SplittermondCombatTracker extends foundry.applications.sidebar.tabs.CombatTracker {
+export default class SplittermondCombatTracker extends FoundryCombatTracker {
     /**
      * @param {ApplicationOptions} options
      */
@@ -104,8 +105,8 @@ export default class SplittermondCombatTracker extends foundry.applications.side
         return combat.setInitiative(c.id, newInitiative);
     }
 
-    _onRender(context, options) {
-        super._onRender(context, options);
+    async _onRender(context, options) {
+        await super._onRender(context, options);
 
         const combat = this.viewed;
         this.element.querySelectorAll(".combatant").forEach((/**@type HTMLElement*/ element) => {

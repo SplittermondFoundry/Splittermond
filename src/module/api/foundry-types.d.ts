@@ -407,6 +407,23 @@ declare namespace foundry {
             const HandlebarsApplicationMixin: typeof HandlebarsApplicationMixinTyped;
         }
 
+        namespace sidebar.tabs {
+            interface CombatTrackerRenderOptions extends types.ApplicationRenderOptions {
+                renderContext?: string;
+                renderData?: { _id: string; [key: string]: unknown }[];
+            }
+
+            class CombatTracker extends api.ApplicationV2<types.ApplicationConfiguration, CombatTrackerRenderOptions> {
+                viewed: foundry.documents.Combat | null;
+                render(options?: boolean | CombatTrackerRenderOptions): Promise<this>;
+                protected _preparePartContext(
+                    partId: string,
+                    context: types.ApplicationRenderContext,
+                    options: CombatTrackerRenderOptions
+                ): Promise<types.ApplicationRenderContext>;
+            }
+        }
+
         namespace ux {
             class DragDrop {
                 constructor(config: Partial<DragDropConfiguration>);
