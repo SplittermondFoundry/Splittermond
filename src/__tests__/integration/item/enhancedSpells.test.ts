@@ -1,6 +1,6 @@
 import type { QuenchBatchContext } from "@ethaks/fvtt-quench";
 import sinon from "sinon";
-import { withActor } from "../fixtures";
+import { deleteTestMessages, withActor } from "../fixtures";
 import { passesEventually } from "../../util";
 import type SplittermondActor from "module/actor/actor";
 import SplittermondCharacterSheet from "module/actor/sheets/character-sheet";
@@ -11,7 +11,7 @@ import { SpellDataModel } from "module/item/dataModel/SpellDataModel";
 import { DamageModel } from "module/item/dataModel/propertyModels/DamageModel";
 import { ItemFeaturesModel } from "module/item/dataModel/propertyModels/ItemFeaturesModel";
 import { foundryApi } from "module/api/foundryApi";
-import { ChatMessage, type FoundryChatMessage } from "module/api/ChatMessage";
+import type { FoundryChatMessage } from "module/api/ChatMessage";
 import { SplittermondChatMessage } from "module/data/SplittermondChatMessage";
 import { handleChatAction, SplittermondChatCard } from "module/util/chat/SplittermondChatCard";
 import { SpellRollMessage } from "module/util/chat/rollMessages/spellChatMessage/SpellRollMessage";
@@ -481,7 +481,7 @@ export function enhancedSpellsTest({ describe, it, expect, beforeEach, afterEach
         afterEach(async () => {
             const created = await Promise.allSettled(messageSpy.returnValues);
             sandbox.restore();
-            await ChatMessage.deleteDocuments(
+            await deleteTestMessages(
                 created.flatMap((result) => (result.status === "fulfilled" ? [result.value.id] : []))
             );
         });
@@ -696,28 +696,32 @@ function enter(sheet: SplittermondSpellSheet, name: string, value: string) {
 async function postSpell(spell: SplittermondSpellItem): Promise<string> {
     const message = SplittermondChatCard.create(
         spell.actor,
-        SpellRollMessage.initialize(spell, {
-            roll: { total: 35, dice: [{ total: 18 }], tooltip: "" },
-            skill: {
-                id: spell.skill.id,
-                points: 6,
-                attributes: {
-                    [spell.skill.attribute1.id]: spell.skill.attribute1.value,
-                    [spell.skill.attribute2.id]: spell.skill.attribute2.value,
+        SpellRollMessage.initialize(
+            spell,
+            {
+                roll: { total: 35, dice: [{ total: 18 }], tooltip: "" },
+                skill: {
+                    id: spell.skill.id,
+                    points: 6,
+                    attributes: {
+                        [spell.skill.attribute1.id]: spell.skill.attribute1.value,
+                        [spell.skill.attribute2.id]: spell.skill.attribute2.value,
+                    },
                 },
+                modifierElements: [],
+                hideDifficulty: false,
+                rollType: "standard",
+                succeeded: true,
+                degreeOfSuccess: { fromRoll: 5, modification: 0, limitedTo: 999 },
+                difficulty: 20,
+                defenseType: null,
+                isFumble: false,
+                isCrit: false,
+                degreeOfSuccessMessage: "",
+                maneuvers: [],
             },
-            modifierElements: [],
-            hideDifficulty: false,
-            rollType: "standard",
-            succeeded: true,
-            degreeOfSuccess: { fromRoll: 5, modification: 0, limitedTo: 999 },
-            difficulty: 20,
-            defenseType: null,
-            isFumble: false,
-            isCrit: false,
-            degreeOfSuccessMessage: "",
-            maneuvers: [],
-        }),
+            3 + (await spell.actor.tickMalus.calculate())
+        ),
         { blind: false, rolls: [], whisper: [], type: "spellRollMessage", style: 0 }
     );
     await message.sendToChat();

@@ -104,8 +104,8 @@ export function apiUtilsTest(context: QuenchBatchContext) {
     describe("fromUUID", () => {
         let items: Item[] = [];
 
-        afterEach(() => {
-            Item.deleteDocuments(items.map((item) => item.id));
+        afterEach(async () => {
+            await Item.deleteDocuments(items.map((item) => item.id));
             items = [];
         });
 
@@ -192,8 +192,8 @@ export function apiUtilsTest(context: QuenchBatchContext) {
     });
 
     describe("Sheet Registration", () => {
-        // Minification can give test classes the same name as a production sheet.
-        const scope = "splittermond-quench-tests";
+        // Bundled class names can collide with the system's registered sheets.
+        const scope = "splittermond-quench";
         class TestItemSheet extends SplittermondBaseItemSheet {}
         class TestActorSheet extends SplittermondBaseActorSheet {}
         class TestActiveEffectSheet extends BaseActiveEffectConfig {}
@@ -209,8 +209,8 @@ export function apiUtilsTest(context: QuenchBatchContext) {
 
             try {
                 expect(
-                    Object.values(DocumentSheetConfig.getSheetClassesForSubType("Item", "projectile").sheetClasses)
-                ).to.include("Quench-Testbogen (Gegenstand)");
+                    DocumentSheetConfig.getSheetClassesForSubType("Item", "projectile").sheetClasses
+                ).to.have.property(scope + "." + TestItemSheet.name);
             } finally {
                 foundryApi.sheets.items.unregister(scope, TestItemSheet, { types: ["projectile"] });
             }
@@ -231,9 +231,9 @@ export function apiUtilsTest(context: QuenchBatchContext) {
             });
 
             try {
-                expect(
-                    Object.values(DocumentSheetConfig.getSheetClassesForSubType("Actor", "npc").sheetClasses)
-                ).to.include("Quench-Testbogen (Akteur)");
+                expect(DocumentSheetConfig.getSheetClassesForSubType("Actor", "npc").sheetClasses).to.have.property(
+                    scope + "." + TestActorSheet.name
+                );
             } finally {
                 foundryApi.sheets.actors.unregister(scope, TestActorSheet, { types: ["npc"] });
             }
@@ -253,8 +253,8 @@ export function apiUtilsTest(context: QuenchBatchContext) {
 
             try {
                 expect(
-                    Object.values(DocumentSheetConfig.getSheetClassesForSubType("ActiveEffect", "base").sheetClasses)
-                ).to.include("Quench-Testbogen (Effekt)");
+                    DocumentSheetConfig.getSheetClassesForSubType("ActiveEffect", "base").sheetClasses
+                ).to.have.property(scope + "." + TestActiveEffectSheet.name);
             } finally {
                 foundryApi.sheets.activeEffects.unregister(scope, TestActiveEffectSheet, { types: ["base"] });
             }
