@@ -179,7 +179,6 @@ export function enhancedSpellsTest({ describe, it, expect, beforeEach, afterEach
             })
         );
 
-        // Rendering both registered sheets and checking layout took 3s under CPU throttling.
         it(
             "opens the registered spell sheet from the character with all seven comparison rows",
             withActor(async (actor) => {
@@ -219,9 +218,8 @@ export function enhancedSpellsTest({ describe, it, expect, beforeEach, afterEach
                     ).to.be.lessThan(8);
                 }
             })
-        ).timeout(5000);
+        );
 
-        // Creating a spell, submitting twice and reopening its sheet exceeded 2s under CPU throttling.
         it(
             "creates a spell from the character and retains all seven normal and enhanced entries after reopening",
             withActor(async (actor) => {
@@ -305,7 +303,7 @@ export function enhancedSpellsTest({ describe, it, expect, beforeEach, afterEach
                     expect(input(sheet, `system.${entry.enhanced}`).value, entry.enhanced).to.equal(entry.override);
                 }
             })
-        ).timeout(5000);
+        );
 
         it(
             "clears all text overrides on form submission and inherits later normal changes",
@@ -488,7 +486,6 @@ export function enhancedSpellsTest({ describe, it, expect, beforeEach, afterEach
             );
         });
 
-        // Sheet submission, subsequent edits and chat rendering exceeded 2s under CPU throttling.
         it(
             "keeps sheet overrides for area and duration independent of normal edits and uses them in chat",
             withActor(async (actor) => {
@@ -522,9 +519,8 @@ export function enhancedSpellsTest({ describe, it, expect, beforeEach, afterEach
                 });
                 expect(foundryApi.messages.get(message).content).to.contain("4 m Radius").and.to.contain("10 min");
             })
-        ).timeout(5000);
+        );
 
-        // Two cards, repeated updates and two damage messages exceeded 2s under CPU throttling.
         it(
             "selects and restores all seven spell properties independently on each chat card",
             withActor(async (actor) => {
@@ -630,7 +626,7 @@ export function enhancedSpellsTest({ describe, it, expect, beforeEach, afterEach
                     "used damage locks the chosen variant"
                 ).to.equal(true);
             })
-        ).timeout(5000);
+        );
 
         it(
             "returns to normal values when enhancement is deselected before use",
