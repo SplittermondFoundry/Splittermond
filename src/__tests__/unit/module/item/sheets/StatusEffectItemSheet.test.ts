@@ -37,10 +37,18 @@ function makeSheet(updateStub?: SinonStub): StatusEffectItemSheet {
 
 describe("StatusEffectItemSheet — _onDrop macro handling", () => {
     let sandbox: SinonSandbox;
+    let superDrop: SinonStub<
+        Parameters<SplittermondItemSheet["_onDrop"]>,
+        ReturnType<SplittermondItemSheet["_onDrop"]>
+    >;
 
     beforeEach(() => {
         sandbox = sinon.createSandbox();
         sandbox.stub(foundryApi, "localize").callsFake((s: string) => s);
+        superDrop = sandbox
+            .stub<Parameters<SplittermondItemSheet["_onDrop"]>, ReturnType<SplittermondItemSheet["_onDrop"]>>()
+            .resolves();
+        sandbox.define(SplittermondItemSheet.prototype, "_onDrop", superDrop);
     });
 
     afterEach(() => sandbox.restore());
@@ -93,12 +101,11 @@ describe("StatusEffectItemSheet — _onDrop macro handling", () => {
     it("delegates to super when the payload is malformed (non-JSON) without throwing", async () => {
         const update = sinon.stub().resolves({});
         const sheet = makeSheet(update);
-        const superSpy = sandbox.stub(SplittermondItemSheet.prototype, "_onDrop").resolves();
 
         await sheet._onDrop(makeDropEvent("not-valid-json-{"));
 
         expect(update.called).to.be.false;
-        expect(superSpy.calledOnce).to.be.true;
+        expect(superDrop.calledOnce).to.be.true;
     });
 });
 
@@ -131,7 +138,14 @@ describe("StatusEffectItemSheet — _onSubmitForm macroRef.uuid resolution", () 
     type WithSubmitForm = { _onSubmitForm: (formConfig: unknown, event: Event) => Promise<void> };
 
     function stubSuperSubmitForm(): SinonStub {
-        return sandbox.stub(SplittermondItemSheet.prototype as unknown as WithSubmitForm, "_onSubmitForm").resolves();
+        const submit = sandbox
+            .stub<
+                Parameters<SplittermondItemSheet["_onSubmitForm"]>,
+                ReturnType<SplittermondItemSheet["_onSubmitForm"]>
+            >()
+            .resolves();
+        sandbox.define(SplittermondItemSheet.prototype, "_onSubmitForm", submit);
+        return submit;
     }
 
     function makeSheet(macroRefUuid: string | null): { sheet: StatusEffectItemSheet; update: SinonStub } {
