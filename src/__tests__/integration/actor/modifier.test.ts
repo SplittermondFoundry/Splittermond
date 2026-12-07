@@ -494,6 +494,18 @@ export function modifierTest(context: QuenchBatchContext) {
                 },
             ]);
             await waitForItemEffects(item);
+            // _onCreate assigns the named compendium effect after rebuilding the modifier effect.
+            // Both operations must finish before the fixture can delete the actor.
+            await passesEventually(
+                () =>
+                    expect(
+                        item[0].effects.some(
+                            (effect) => effect.getFlag("core", "sourceId") === splittermond.modifier["schwächlich"]
+                        ),
+                        "Schwächlich compendium effect has been assigned"
+                    ).to.be.true,
+                1500
+            );
             return item;
         }
 
@@ -1192,6 +1204,7 @@ export function modifierTest(context: QuenchBatchContext) {
     });
 
     describe("Check modifiers", () => {
+        // The real roll includes awaited notification cleanup, also when the document is unfocused.
         it(
             "should modify check results",
             withActor(async (actor) => {
@@ -1234,7 +1247,7 @@ export function modifierTest(context: QuenchBatchContext) {
                     expect(parseInt(degreeOfSuccess ?? "0")).to.equal(rollDegreeOfSuccess + 2);
                 });
             })
-        );
+        ).timeout(10000);
     });
 
     describe("check.require rollType", () => {
@@ -1312,7 +1325,7 @@ export function modifierTest(context: QuenchBatchContext) {
                 const message = lastActorMessage(actor);
                 if (message?.id) createdMessages.push(message.id);
             })
-        );
+        ).timeout(10000);
 
         it(
             "should render a real check dialog whose preset button resolves immediately without a confirm dialog",
