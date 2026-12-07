@@ -306,7 +306,7 @@ export function applicationTests(context: QuenchBatchContext) {
             });
         });
 
-        tokenActionBarTests(context);
+        tokenActionBarTests(context, tokenActionBar);
     });
 
     describe("Tick Bar Hud", () => {
