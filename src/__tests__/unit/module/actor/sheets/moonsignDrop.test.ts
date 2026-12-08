@@ -40,7 +40,11 @@ describe("Character sheet moonsign drops", () => {
                 ReturnType<SplittermondActor["deleteEmbeddedDocuments"]>
             >()
             .resolves([]);
-        drop = sandbox.stub(SplittermondBaseActorSheet.prototype, "_onDropItem");
+        drop = sandbox.stub<
+            Parameters<SplittermondBaseActorSheet["_onDropItem"]>,
+            ReturnType<SplittermondBaseActorSheet["_onDropItem"]>
+        >();
+        sandbox.define(SplittermondBaseActorSheet.prototype, "_onDropItem", drop);
     });
     afterEach(() => sandbox.restore());
 

@@ -85,7 +85,6 @@ describe("showDroppedEntry", () => {
     });
 
     it("highlights a newly rendered moonsign without changing tabs or retaining listeners", () => {
-        const changeTab = sandbox.stub(sheet, "changeTab");
         showDroppedEntry(sheet, undefined, '[data-item-id="new"]');
         sheet.element.innerHTML =
             '<header><div class="moonsign"><img class="moonsign-image"><label class="moonsign-label"><a data-item-id="new">Moon sign</a></label></div></header>';
