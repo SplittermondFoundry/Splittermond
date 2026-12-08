@@ -59,9 +59,7 @@ global.ActiveEffect = class ActiveEffect extends FoundryDocument {
 
 global.Item = class Item extends FoundryDocument {};
 
-global.ChatMessage = class ChatMessage extends FoundryDocument {
-    static applyMode() {}
-};
+global.ChatMessage = class ChatMessage extends FoundryDocument {};
 global.Combat = class Combat extends FoundryDocument {
     scene = null;
     get isActive() {
@@ -97,7 +95,6 @@ const foundryApplicationsApi = {
         render() {}
         addEventListener() {}
         close() {}
-        static prompt() {}
     },
     ApplicationV2: class {
         constructor(options) {
@@ -105,16 +102,12 @@ const foundryApplicationsApi = {
         }
         render() {}
         _prepareContext() {}
-        changeTab() {}
         _preparePartContext(_partId, context, _options) {
             return Promise.resolve(context);
         }
         _onRender() {}
-        _onSubmitForm() {}
         addEventListener() {}
-        removeEventListener() {}
         close() {}
-        static prompt() {}
     },
 };
 const foundryApplicationSheets = {
@@ -122,14 +115,11 @@ const foundryApplicationSheets = {
         get item() {
             return this.options.document;
         }
-        _onDrop() {}
     },
     ActorSheetV2: class extends foundryApplicationsApi.ApplicationV2 {
         get actor() {
             return this.options.document;
         }
-
-        _onDropItem() {}
     },
     ActiveEffectConfig: class extends foundryApplicationsApi.ApplicationV2 {
         get document() {

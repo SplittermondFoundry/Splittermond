@@ -25,7 +25,8 @@ describe("Item sheet tabs after active effect drops", () => {
         const animate = sandbox.stub();
         sandbox.define(row, "scrollIntoView", sandbox.stub());
         sandbox.define(row, "animate", animate);
-        const changeTab = sandbox.stub(sheet, "changeTab");
+        const changeTab = sandbox.stub<Parameters<typeof sheet.changeTab>, ReturnType<typeof sheet.changeTab>>();
+        sandbox.define(sheet, "changeTab", changeTab);
         const render = sandbox.spy(sheet, "render");
         const effect = sandbox.createStubInstance(SplittermondActiveEffect);
         effect.type = type;

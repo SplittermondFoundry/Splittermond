@@ -3,18 +3,19 @@ import sinon, { type SinonSandbox } from "sinon";
 import type SplittermondActor from "module/actor/actor";
 import Skill from "module/actor/skill";
 import { foundryApi } from "module/api/foundryApi";
-import { ChatMessage } from "module/api/ChatMessage";
 import SplittermondCombat from "module/combat/combat";
 import { SplittermondChatMessage } from "module/data/SplittermondChatMessage";
 import type { CheckReport } from "module/check";
 import { handleChatAction } from "module/util/chat/SplittermondChatCard";
 import { AttackRollMessage } from "module/util/chat/rollMessages/attackChatMessage/AttackRollMessage";
 import { SpellRollMessage } from "module/util/chat/rollMessages/spellChatMessage/SpellRollMessage";
-import { withActor } from "../fixtures";
+import { deleteTestCombats, deleteTestMessages, withActor } from "../fixtures";
 import { passesEventually } from "../../util";
 
 export function tickMalusTest({ describe, it, expect }: QuenchBatchContext) {
-    describe("Tick malus when releasing prepared actions", () => {
+    describe("Tick malus when releasing prepared actions", function () {
+        // Document creation, combat updates and awaited chat cleanup share this budget.
+        this.timeout(10000);
         it(
             "persists the combined tick malus and charges a ranged release once",
             withReleaseCombat(async (actor, combat, sandbox, messageIds) => {
@@ -182,9 +183,9 @@ function withReleaseCombat(
         } finally {
             sandbox.restore();
             try {
-                await ChatMessage.deleteDocuments(messages);
+                await deleteTestMessages(messages);
             } finally {
-                await SplittermondCombat.deleteDocuments([combat.id]);
+                await deleteTestCombats([combat.id]);
             }
         }
     });
