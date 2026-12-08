@@ -1,5 +1,9 @@
 ## Unreleased
 
+### Features
+
+- Itemfenster sowie Dialoge für Proben, aktive Abwehr und Schaden lassen sich in der Größe verändern.
+
 ### Fixes
 
 - Leere Bereiche der Token-Aktionsleiste lassen Mausaktionen auf der darunterliegenden Spielfläche zu.
