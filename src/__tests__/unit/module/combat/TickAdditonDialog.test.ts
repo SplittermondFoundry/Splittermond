@@ -8,9 +8,10 @@ import { splittermond } from "module/config";
 
 describe("TickAdditonDialog", () => {
     const sandbox = sinon.createSandbox();
-    let promptMock: SinonStub;
+    let promptMock: SinonStub<Parameters<typeof FoundryDialog.prompt>, ReturnType<typeof FoundryDialog.prompt>>;
     beforeEach(() => {
-        promptMock = sandbox.stub(FoundryDialog, "prompt");
+        promptMock = sandbox.stub<Parameters<typeof FoundryDialog.prompt>, ReturnType<typeof FoundryDialog.prompt>>();
+        sandbox.define(FoundryDialog, "prompt", promptMock);
         sandbox.stub(foundryApi, "localize").callsFake((key: string) => key);
     });
     afterEach(() => {

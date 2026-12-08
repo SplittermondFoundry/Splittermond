@@ -221,7 +221,13 @@ describe("Skill", () => {
         beforeEach(() => {
             sandbox.stub(foundryApi, "createChatMessage");
             sandbox.stub(foundryApi, "chatMessageStyles").get(() => ({ OTHER: 0 }));
-            sandbox.stub(ChatMessage, "applyMode").callsFake((data: any) => data);
+            sandbox.define(
+                ChatMessage,
+                "applyMode",
+                sandbox
+                    .stub<Parameters<typeof ChatMessage.applyMode>, ReturnType<typeof ChatMessage.applyMode>>()
+                    .callsFake((data) => data)
+            );
         });
         it("should apply roll modifiers", async () => {
             const actor = setUpActor(sandbox);
