@@ -46,12 +46,14 @@ export async function deleteTestMessages(ids: string[]): Promise<void> {
     if (!existingIds.length) return;
     for (const id of existingIds) {
         // Creation resolves before Foundry finishes revealing the chat notification.
+        // Visible but unfocused documents can take about two seconds to reveal it.
+        // Keep a bounded margin for throttled rendering; never delete a hidden notification.
         await retryFor(() => {
             const elements = document.querySelectorAll<HTMLElement>(`.chat-message[data-message-id="${id}"]`);
             if (!elements.length || Array.from(elements).some((element) => element.hidden)) {
                 throw new Error(`Chat message ${id} is still rendering`);
             }
-        }, 1500);
+        }, 5000);
     }
     await ChatMessage.deleteDocuments(existingIds);
 }

@@ -14,6 +14,7 @@ import { foundryApi } from "module/api/foundryApi";
 import { FoundryDragDrop } from "module/api/Application";
 import { deleteActorMessages, deleteTestCombats, useScene } from "./fixtures";
 import type SplittermondItem from "module/item/item";
+import { tokenActionBarTests } from "./tokenActionBar.test";
 
 declare const game: any;
 declare const deepClone: any;
@@ -305,6 +306,8 @@ export function applicationTests(context: QuenchBatchContext) {
                 expect(defenseStub.lastCall.args[0]).to.equal(defenseType);
             });
         });
+
+        tokenActionBarTests(context, tokenActionBar);
     });
 
     describe("Tick Bar Hud", () => {
