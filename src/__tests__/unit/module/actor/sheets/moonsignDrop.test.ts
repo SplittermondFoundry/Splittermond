@@ -3,6 +3,7 @@ import { expect } from "chai";
 import sinon from "sinon";
 import SplittermondActor from "module/actor/actor";
 import SplittermondItem from "module/item/item";
+import SplittermondActorSheet from "module/actor/sheets/actor-sheet";
 import SplittermondCharacterSheet from "module/actor/sheets/character-sheet";
 import { SplittermondBaseActorSheet } from "module/data/SplittermondApplication";
 import { foundryApi } from "module/api/foundryApi";
@@ -47,6 +48,17 @@ describe("Character sheet moonsign drops", () => {
         sandbox.define(SplittermondBaseActorSheet.prototype, "_onDropItem", drop);
     });
     afterEach(() => sandbox.restore());
+
+    it("leaves character-specific moonsign replacement to the character sheet", async () => {
+        const actorSheet = new SplittermondActorSheet({ document: actor });
+        const created = item("created", "moonsign", actor);
+        items.push(created);
+        drop.resolves(created);
+
+        expect(await actorSheet._onDropItem(event, item("source"))).to.equal(created);
+
+        expect(actor.deleteEmbeddedDocuments.called).to.be.false;
+    });
 
     it("removes only older moonsigns after the new item has been created", async () => {
         const source = item("source");
