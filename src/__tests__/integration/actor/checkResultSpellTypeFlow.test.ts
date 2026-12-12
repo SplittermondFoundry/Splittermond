@@ -1,4 +1,5 @@
 import type { QuenchBatchContext } from "@ethaks/fvtt-quench";
+import sinon from "sinon";
 import type { SplittermondActiveEffect } from "module/activeEffect";
 import type SplittermondSpellItem from "module/item/spell";
 import type { FoundryChatMessage } from "module/api/ChatMessage";
@@ -7,12 +8,14 @@ import type { FoundryApplication } from "module/api/Application";
 import { foundryApi } from "module/api/foundryApi";
 import type { SpellRollMessage } from "module/util/chat/rollMessages/spellChatMessage/SpellRollMessage";
 import { passesEventually } from "../../util";
-import { withActorAndChat, withReloadedWorld, type WorldClient } from "../fixtures/worldClient";
+import { withActorAndChat, readPersistedDocuments, type WorldClient } from "../fixtures/worldClient";
 
 const modifierInput = 'check.result Kategorie=Gelungen Fertigkeit=Heilungsmagie Typus=Zauber spellType=" Schaden " +1';
 
 export function checkResultSpellTypeFlowTest(context: QuenchBatchContext) {
-    const { describe, it, expect } = context;
+    const { describe, it, expect, afterEach } = context;
+    const sandbox = sinon.createSandbox();
+    afterEach(() => sandbox.restore());
 
     async function prepareDocuments(client: WorldClient) {
         await client.actor.update({
@@ -94,7 +97,12 @@ export function checkResultSpellTypeFlowTest(context: QuenchBatchContext) {
         }
     }
 
-    async function expectChatCard(client: WorldClient, message: FoundryChatMessage, bonus: number) {
+    async function expectChatCard(
+        client: WorldClient,
+        message: FoundryChatMessage,
+        bonus: number,
+        root: ParentNode = client.document
+    ) {
         expect(message.type).to.equal("spellRollMessage");
         const system = message.system as SpellRollMessage;
         expect(system.checkReport.succeeded).to.be.true;
@@ -102,7 +110,7 @@ export function checkResultSpellTypeFlowTest(context: QuenchBatchContext) {
         const total = system.checkReport.degreeOfSuccess.fromRoll + bonus;
         expect(system.openDegreesOfSuccess).to.equal(total);
         await passesEventually(() => {
-            const card = client.document.querySelector(`[data-message-id='${message.id}'] .degree-of-success`);
+            const card = root.querySelector(`[data-message-id='${message.id}'] .degree-of-success`);
             expect(card, "actual chat log card").not.to.be.null;
             expect(card!.querySelector("strong")?.textContent?.replace(/\s+/g, " ").trim()).to.equal(
                 `${total} ${foundryApi.localize("splittermond.degreeOfSuccessAbbrev")}`
@@ -113,7 +121,6 @@ export function checkResultSpellTypeFlowTest(context: QuenchBatchContext) {
     }
 
     describe("Spell type filter from form to chat", function () {
-        // The reload scenario boots a second complete Foundry client.
         this.timeout(45000);
 
         it(
@@ -197,37 +204,40 @@ export function checkResultSpellTypeFlowTest(context: QuenchBatchContext) {
         );
 
         it(
-            "reloads the saved filter, form value and chat card in a fresh world client and applies the bonus again",
+            "reads the saved filter, form and chat from the database and applies the bonus again without a popup",
             withActorAndChat(async (client) => {
                 const { spell, effect } = await prepareDocuments(client);
                 await enterModifier(effect);
                 const message = await rollInDialog(client, spell);
                 await expectChatCard(client, message, 1);
 
-                await withReloadedWorld(client.actor.id, async (reloaded) => {
-                    expect(reloaded.actor, "newly loaded actor instance").not.to.equal(client.actor);
-                    const loadedEffect = reloaded.actor.effects.get(effect.id) as SplittermondActiveEffect;
-                    expect(loadedEffect.getFlag("splittermond", "rawInput")).to.equal(modifierInput);
-                    if (!("modifiers" in loadedEffect.system))
-                        throw new Error("Reloaded modifier effect has no modifier data");
-                    expect(loadedEffect.system.modifiers[0].attributes.spellType).to.equal("schaden");
-                    try {
-                        await loadedEffect.sheet.render(true);
-                        expect(
-                            loadedEffect.sheet.element.querySelector<HTMLInputElement>(
-                                "input[name='splittermondRawInput']"
-                            )?.value
-                        ).to.equal(modifierInput);
-                    } finally {
-                        await loadedEffect.sheet.close();
-                    }
-                    const loadedMessage = reloaded.messages().find((entry) => entry.id === message.id);
-                    expect(loadedMessage, "saved chat message loaded from the world").not.to.be.undefined;
-                    await expectChatCard(reloaded, loadedMessage!, 1);
-                    const loadedSpell = reloaded.actor.items.get(spell.id) as SplittermondSpellItem;
-                    const newMessage = await rollInDialog(reloaded, loadedSpell);
-                    await expectChatCard(reloaded, newMessage, 1);
-                });
+                // Desktop Foundry sends new windows to an external browser without returning a controllable client.
+                sandbox.stub(window, "open").throws(new Error("World reload must not open another browser window"));
+                const persisted = await readPersistedDocuments(client.actor.id, message.id);
+                const reloaded = { ...client, actor: persisted.actor };
+                expect(reloaded.actor, "newly loaded actor instance").not.to.equal(client.actor);
+                const loadedEffect = reloaded.actor.effects.get(effect.id) as SplittermondActiveEffect;
+                expect(loadedEffect.getFlag("splittermond", "rawInput")).to.equal(modifierInput);
+                if (!("modifiers" in loadedEffect.system))
+                    throw new Error("Reloaded modifier effect has no modifier data");
+                expect(loadedEffect.system.modifiers[0].attributes.spellType).to.equal("schaden");
+                try {
+                    await loadedEffect.sheet.render(true);
+                    expect(
+                        loadedEffect.sheet.element.querySelector<HTMLInputElement>("input[name='splittermondRawInput']")
+                            ?.value
+                    ).to.equal(modifierInput);
+                } finally {
+                    await loadedEffect.sheet.close();
+                }
+                const loadedMessage = persisted.message;
+                expect(loadedMessage, "newly loaded chat message instance").not.to.equal(message);
+                const chat = document.createDocumentFragment();
+                chat.append(await loadedMessage.renderHTML());
+                await expectChatCard(reloaded, loadedMessage, 1, chat);
+                const loadedSpell = reloaded.actor.items.get(spell.id) as SplittermondSpellItem;
+                const newMessage = await rollInDialog(reloaded, loadedSpell);
+                await expectChatCard(reloaded, newMessage, 1);
             })
         );
     });
