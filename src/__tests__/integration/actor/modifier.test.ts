@@ -23,7 +23,7 @@ import {
 } from "module/modifiers/expressions/scalar";
 import { DamageModel } from "module/item/dataModel/propertyModels/DamageModel";
 import type SplittermondSpellItem from "module/item/spell";
-import { withActor } from "../fixtures";
+import { deleteTestMessages, withActor } from "../fixtures";
 import Attack from "module/actor/attack";
 import { passesEventually } from "../../util";
 import type { FoundryChatMessage } from "module/api/ChatMessage";
@@ -32,8 +32,7 @@ import { Modifier } from "module/activeEffect";
 import sinon from "sinon";
 import { isGenerated } from "module/activeEffect/effectBuilder";
 import { parseCostString } from "module/util/costs/costParser";
-
-declare const ChatMessage: any;
+import CheckDialog from "module/apps/dialog/check-dialog";
 
 const ROLL_TYPE_LABEL: Record<string, string> = {
     standard: "Standardwurf",
@@ -259,7 +258,7 @@ export function modifierTest(context: QuenchBatchContext) {
         it(
             "should account for skill modifications to weapons",
             withActor(async (actor) => {
-                actor.update({
+                await actor.update({
                     system: {
                         attributes: {
                             strength: { initial: 2, advances: 0 },
@@ -495,6 +494,18 @@ export function modifierTest(context: QuenchBatchContext) {
                 },
             ]);
             await waitForItemEffects(item);
+            // _onCreate assigns the named compendium effect after rebuilding the modifier effect.
+            // Both operations must finish before the fixture can delete the actor.
+            await passesEventually(
+                () =>
+                    expect(
+                        item[0].effects.some(
+                            (effect) => effect.getFlag("core", "sourceId") === splittermond.modifier["schwächlich"]
+                        ),
+                        "Schwächlich compendium effect has been assigned"
+                    ).to.be.true,
+                1500
+            );
             return item;
         }
 
@@ -922,7 +933,7 @@ export function modifierTest(context: QuenchBatchContext) {
 
         it("should filter spell damage modifiers by spell type through generated effects", async () => {
             const subject = await createActor("SpellDamageCharacter");
-            const spells = await subject.createEmbeddedDocuments("Item", [
+            const [damageSpell] = await subject.createEmbeddedDocuments("Item", [
                 {
                     type: "spell",
                     name: "Fireball",
@@ -933,6 +944,8 @@ export function modifierTest(context: QuenchBatchContext) {
                         damage: DamageModel.from("3"),
                     },
                 },
+            ]);
+            const [controlSpell] = await subject.createEmbeddedDocuments("Item", [
                 {
                     type: "spell",
                     name: "Flame Control",
@@ -955,8 +968,8 @@ export function modifierTest(context: QuenchBatchContext) {
             await waitForItemEffects(modifierItems);
             await subject.prepareData();
 
-            expect((spells[0] as SplittermondSpellItem).damage).to.equal("6");
-            expect((spells[1] as SplittermondSpellItem).damage).to.equal("3");
+            expect((damageSpell as SplittermondSpellItem).damage).to.equal("6");
+            expect((controlSpell as SplittermondSpellItem).damage).to.equal("3");
         });
 
         it("should respond to cast duration modifiers", async () => {
@@ -1177,16 +1190,21 @@ export function modifierTest(context: QuenchBatchContext) {
             await waitForItemEffects(skillItem);
             await actor.prepareData();
 
-            ((await Promise.all(Object.entries(splittermond.skillAttributes))) as [[SplittermondSkill, string[]]])
-                .filter(([_, value]) => value.includes("mystic"))
-                .map(([skill, _]) => skill)
-                .map(async (skill) => {
-                    expect(await actor.skills[skill].value.calculate(), `Skill ${skill} is modified`).to.be.at.least(6);
-                });
+            await Promise.all(
+                (Object.entries(splittermond.skillAttributes) as [SplittermondSkill, string[]][])
+                    .filter(([_, value]) => value.includes("mystic"))
+                    .map(async ([skill]) => {
+                        expect(
+                            await actor.skills[skill].value.calculate(),
+                            `Skill ${skill} is modified`
+                        ).to.be.at.least(6);
+                    })
+            );
         }
     });
 
     describe("Check modifiers", () => {
+        // The real roll includes awaited notification cleanup, also when the document is unfocused.
         it(
             "should modify check results",
             withActor(async (actor) => {
@@ -1229,11 +1247,10 @@ export function modifierTest(context: QuenchBatchContext) {
                     expect(parseInt(degreeOfSuccess ?? "0")).to.equal(rollDegreeOfSuccess + 2);
                 });
             })
-        );
+        ).timeout(10000);
     });
 
-    describe("check.require rollType", function () {
-        this.timeout(10000);
+    describe("check.require rollType", () => {
         let sandbox: sinon.SinonSandbox;
         let createdMessages: string[] = [];
 
@@ -1245,7 +1262,7 @@ export function modifierTest(context: QuenchBatchContext) {
         afterEach(async () => {
             sandbox.restore();
             if (createdMessages.length > 0) {
-                await ChatMessage.deleteDocuments(createdMessages);
+                await deleteTestMessages(createdMessages);
             }
             document.querySelectorAll(".dialog-check").forEach((el) => el.remove());
             document.querySelectorAll("dialog").forEach((el) => {
@@ -1308,7 +1325,7 @@ export function modifierTest(context: QuenchBatchContext) {
                 const message = lastActorMessage(actor);
                 if (message?.id) createdMessages.push(message.id);
             })
-        );
+        ).timeout(10000);
 
         it(
             "should render a real check dialog whose preset button resolves immediately without a confirm dialog",
@@ -1357,6 +1374,49 @@ export function modifierTest(context: QuenchBatchContext) {
                     50
                 );
             })
+        );
+
+        it(
+            "should prefer an explicit safety requirement over the NPC default in the dialog",
+            withActor(
+                async (actor) => {
+                    await addStrengthModifier(actor, 'check.require rollType="safety"', "Require Safety");
+                    const warnUser = sandbox.spy(foundryApi, "warnUser");
+                    const render = sandbox.spy(CheckDialog.prototype, "render");
+
+                    void actor.skills.acrobatics.finalizeCheckInputData(
+                        [],
+                        undefined,
+                        undefined,
+                        undefined,
+                        undefined,
+                        undefined,
+                        "skill"
+                    );
+                    try {
+                        const dialog = await waitFor(
+                            () => document.querySelector<HTMLElement>(".dialog-check"),
+                            "NPC check dialog not rendered"
+                        );
+                        const presetButtons = dialog.querySelectorAll<HTMLButtonElement>("button.preset");
+                        expect(
+                            Array.from(presetButtons, (button) => button.dataset.action),
+                            "safety is the NPC's only preset roll"
+                        ).to.deep.equal(["safety"]);
+                        const otherButtons = dialog.querySelectorAll<HTMLButtonElement>("button.not-preset");
+                        expect(
+                            Array.from(otherButtons, (button) => button.dataset.action),
+                            "standard and risk are not preset"
+                        ).to.have.members(["standard", "risk"]);
+                        expect(warnUser.called, "the NPC default must not cause a requirement conflict").to.be.false;
+                    } finally {
+                        for (const rendered of render.returnValues) {
+                            await (await rendered).close();
+                        }
+                    }
+                },
+                () => actorCreator.createNpc({ type: "npc", name: "NPC roll requirement", system: {} })
+            )
         );
 
         it(
