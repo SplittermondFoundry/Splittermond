@@ -291,6 +291,44 @@ describe("Attack", () => {
         });
     });
 
+    for (const [id, skill, damage, range, speed] of [
+        ["weapon", "blades", "1W6 + 3", 0, 7],
+        ["weapon_secondary", "throwing", "1W6 + 1", 5, 5],
+    ] as const) {
+        it(`selects the values of ${id} when rolling by attack id`, async () => {
+            const actor = setUpActor(sandbox);
+            const item = setUpAttackItem({
+                skill: "blades",
+                minAttributes: "",
+                damage: DamageModel.from("1W6+3"),
+                secondaryAttack: {
+                    skill: "throwing",
+                    attribute1: "agility",
+                    attribute2: "intuition",
+                    damage: DamageModel.from("1W6+1"),
+                    weaponSpeed: 5,
+                    range: 5,
+                },
+            });
+            item.id = "weapon";
+            const primary = Attack.initialize(actor, item);
+            const secondary = Attack.initialize(actor, item, true);
+            Object.defineProperty(actor, "attacks", { value: [primary, secondary] });
+            actor.rollAttack.callThrough();
+            const roll = sandbox.stub(Skill.prototype, "roll").resolves(false);
+
+            await actor.rollAttack(id);
+
+            expect(roll.calledOnce).to.be.true;
+            expect(roll.firstCall.thisValue.id).to.equal(skill);
+            const weapon = roll.firstCall.firstArg?.checkMessageData?.weapon;
+            expect(weapon).to.deep.include({ id, range, weaponSpeed: speed });
+            const selected = actor.attacks.find((attack) => attack.id === id)!;
+            expect(selected.item).to.equal(item);
+            expect(selected.getForDamageRoll().principalComponent.damageRoll.getDamageFormula()).to.equal(damage);
+        });
+    }
+
     it("should pass custom options to the roll method", async () => {
         const actor = setUpActor(sandbox);
         const attackItem = setUpAttackItem();

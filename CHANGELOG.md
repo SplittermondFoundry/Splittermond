@@ -13,6 +13,8 @@
 ### Fixes
 
 - Der Modifikator-Helfer lässt sich auch über HTTP-Verbindungen ohne `crypto.randomUUID()` öffnen.
+- Der Waffenbogen lässt sich im Kampfbereich von Charakteren und NSC auch über den sekundären Angriff öffnen.
+- Primäre und sekundäre Angriffe lassen sich wieder als Makros auf die Hotbar ziehen und von dort ausführen.
 - Leere Bereiche der Token-Aktionsleiste lassen Mausaktionen auf der darunterliegenden Spielfläche zu.
 - Der Tickzuschlag wird jetzt auch beim Auslösen von Zaubern und Fernkampfangriffen berücksichtigt.
   Zauber ohne verkürzbare Auslösezeit bieten ebenfalls die Tick-Abrechnung an; die Verkürzung bleibt auf zwei Ticks begrenzt.
