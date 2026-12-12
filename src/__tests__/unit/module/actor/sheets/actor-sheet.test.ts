@@ -24,7 +24,10 @@ describe("SplittermondActorSheet", () => {
     const sandbox = sinon.createSandbox();
     let deleteFunctionStub: sinon.SinonStub;
     let sheet: SplittermondActorSheet;
-    let superFunctionStub: sinon.SinonStub;
+    let superFunctionStub: sinon.SinonStub<
+        Parameters<SplittermondBaseActorSheet["_onDropItem"]>,
+        ReturnType<SplittermondBaseActorSheet["_onDropItem"]>
+    >;
     const mockEvent = null as unknown as DragEvent; //DragEvent is not used in the tests
 
     function createDroppedItem(
@@ -48,8 +51,12 @@ describe("SplittermondActorSheet", () => {
 
     beforeEach(() => {
         superFunctionStub = sandbox
-            .stub(SplittermondBaseActorSheet.prototype, "_onDropItem")
+            .stub<
+                Parameters<SplittermondBaseActorSheet["_onDropItem"]>,
+                ReturnType<SplittermondBaseActorSheet["_onDropItem"]>
+            >()
             .callsFake(async (_e, doc) => doc);
+        sandbox.define(SplittermondBaseActorSheet.prototype, "_onDropItem", superFunctionStub);
         deleteFunctionStub = sandbox.mock();
         sandbox.stub(foundryApi.utils, "mergeObject").callsFake((a, b) => ({ ...a, ...b }));
 
@@ -238,7 +245,16 @@ describe("SplittermondActorSheet", () => {
                 .flatMap((skill) => ({ skill, skillLevel: 0, name: `${skill} 0` }))
                 .forEach(({ skill, skillLevel, name }) => {
                     it(`${testInput.title}: should allow selection of ${name} if availableIn is not valid`, async () => {
-                        sandbox.stub(FoundryDialog, "prompt").resolves({ skill, level: skillLevel });
+                        sandbox.define(
+                            FoundryDialog,
+                            "prompt",
+                            sandbox
+                                .stub<
+                                    Parameters<typeof FoundryDialog.prompt>,
+                                    ReturnType<typeof FoundryDialog.prompt>
+                                >()
+                                .resolves({ skill, level: skillLevel })
+                        );
 
                         const itemData = createDroppedItem(
                             "spell",
@@ -398,7 +414,16 @@ describe("SplittermondActorSheet", () => {
                 .flatMap((skill) => ({ skill, skillLevel: 1, name: `${skill} 0` }))
                 .forEach(({ skill, skillLevel, name }) => {
                     it(`${testInput.title}: should allow selection of ${name} if availableIn is not valid`, async () => {
-                        sandbox.stub(FoundryDialog, "prompt").resolves({ skill, level: skillLevel });
+                        sandbox.define(
+                            FoundryDialog,
+                            "prompt",
+                            sandbox
+                                .stub<
+                                    Parameters<typeof FoundryDialog.prompt>,
+                                    ReturnType<typeof FoundryDialog.prompt>
+                                >()
+                                .resolves({ skill, level: skillLevel })
+                        );
 
                         const itemData = createDroppedItem(
                             "mastery",

@@ -11,6 +11,7 @@ describe("showDroppedEntry", () => {
     let rendered: boolean;
     let addEventListener: sinon.SinonStub;
     let removeEventListener: sinon.SinonStub;
+    let changeTab: sinon.SinonStub<Parameters<typeof sheet.changeTab>, ReturnType<typeof sheet.changeTab>>;
 
     beforeEach(() => {
         rendered = true;
@@ -20,8 +21,11 @@ describe("showDroppedEntry", () => {
         events = new EventTarget();
         addEventListener = sandbox.stub(sheet, "addEventListener").callsFake(events.addEventListener.bind(events));
         removeEventListener = sandbox
-            .stub(sheet, "removeEventListener")
+            .stub<Parameters<typeof sheet.removeEventListener>, ReturnType<typeof sheet.removeEventListener>>()
             .callsFake(events.removeEventListener.bind(events));
+        sandbox.define(sheet, "removeEventListener", removeEventListener);
+        changeTab = sandbox.stub<Parameters<typeof sheet.changeTab>, ReturnType<typeof sheet.changeTab>>();
+        sandbox.define(sheet, "changeTab", changeTab);
     });
     afterEach(() => sandbox.restore());
 
@@ -38,7 +42,6 @@ describe("showDroppedEntry", () => {
 
     it("reveals an existing row and forces the tab DOM to match the selected tab without rendering", () => {
         const { scroll, animate } = addRow();
-        const changeTab = sandbox.stub(sheet, "changeTab");
         const render = sandbox.spy(sheet, "render");
         showDroppedEntry(sheet, "effects", '[data-effect-id="new"]');
         expect(changeTab.firstCall.args).to.deep.equal(["effects", "primary", { force: true }]);
@@ -50,7 +53,6 @@ describe("showDroppedEntry", () => {
     for (const alreadyRendered of [true, false]) {
         it(`waits for the row when rendered is ${alreadyRendered} and removes its listeners after highlighting`, () => {
             rendered = alreadyRendered;
-            const changeTab = sandbox.stub(sheet, "changeTab");
             const render = sandbox.spy(sheet, "render");
             showDroppedEntry(sheet, "effects", '[data-effect-id="new"]');
             if (!alreadyRendered) {
@@ -73,7 +75,6 @@ describe("showDroppedEntry", () => {
 
     it("cancels a pending reveal when the sheet closes", () => {
         rendered = false;
-        const changeTab = sandbox.stub(sheet, "changeTab");
         showDroppedEntry(sheet, "effects", '[data-effect-id="new"]');
         events.dispatchEvent(new Event("close"));
         const { animate } = addRow();

@@ -1,5 +1,5 @@
 import type SplittermondActor from "module/actor/actor";
-import { ChatMessage, type FoundryChatMessage } from "module/api/ChatMessage";
+import type { FoundryChatMessage } from "module/api/ChatMessage";
 import { foundryApi } from "module/api/foundryApi";
 import type { Hooks } from "module/api/foundryTypes";
 import { withActor } from "../fixtures";
@@ -34,15 +34,7 @@ function worldClient(worldGame: WorldGame, document: Document, actorId: string, 
 }
 
 export function withActorAndChat(test: (client: WorldClient) => Promise<void>) {
-    return withActor(async (actor) => {
-        const client = worldClient(game, document, actor.id, foundryApi.hooks);
-        try {
-            await test(client);
-        } finally {
-            // withActor owns the actor; this fixture also owns messages produced by its rolls.
-            await ChatMessage.deleteDocuments(client.messages().map((message) => message.id));
-        }
-    });
+    return withActor((actor) => test(worldClient(game, document, actor.id, foundryApi.hooks)));
 }
 
 export async function withReloadedWorld(actorId: string, test: (client: WorldClient) => Promise<void>) {

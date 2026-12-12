@@ -117,6 +117,62 @@ export function checkResultSpellTypeFlowTest(context: QuenchBatchContext) {
         this.timeout(45000);
 
         it(
+            "adds and restores the spell-type filter in the helper and applies it only to matching spell rolls",
+            withActorAndChat(async (client) => {
+                const { spell, effect } = await prepareDocuments(client);
+                const unfiltered = 'check.result category="success" skill="healmagic" type="spell" +1';
+                await enterInForm(effect, "splittermondRawInput", unfiltered, () => {
+                    expect(effect.getFlag("splittermond", "rawInput")).to.equal(unfiltered);
+                });
+                const sheet = effect.sheet;
+                try {
+                    await sheet.render(true);
+                    sheet.element.querySelector<HTMLButtonElement>("[data-action=modifier-helper]")!.click();
+                    await passesEventually(() => {
+                        expect(client.document.querySelector(".modifier-helper [data-attribute=spellType]")).not.to.be
+                            .null;
+                    });
+                    const helper = client.document.querySelector<HTMLElement>(".modifier-helper")!;
+                    const field = helper.querySelector<HTMLInputElement>("[data-attribute=spellType]")!;
+                    expect(field.value).to.equal("");
+                    expect(field.closest(".modifier-helper-control")!.textContent).to.include(
+                        foundryApi.localize("splittermond.modifierHelper.attributes.checkResultSpellType")
+                    );
+
+                    field.value = " ScHaDeN ";
+                    field.dispatchEvent(new Event("input", { bubbles: true }));
+                    field.dispatchEvent(new Event("change", { bubbles: true }));
+                    helper.querySelector<HTMLButtonElement>("[data-action=applyModifier]")!.click();
+
+                    await passesEventually(() => {
+                        expect(effect.getFlag("splittermond", "rawInput")).to.include('spellType="ScHaDeN"');
+                        if (!("modifiers" in effect.system)) throw new Error("Modifier effect has no modifier data");
+                        expect(effect.system.modifiers[0].attributes.spellType).to.equal("schaden");
+                        expect(client.document.querySelector(".modifier-helper")).to.be.null;
+                    });
+                    sheet.element.querySelector<HTMLButtonElement>("[data-action=modifier-helper]")!.click();
+                    await passesEventually(() => {
+                        expect(
+                            client.document.querySelector<HTMLInputElement>(
+                                ".modifier-helper [data-attribute=spellType]"
+                            )?.value
+                        ).to.equal("ScHaDeN");
+                    });
+                } finally {
+                    client.document.querySelector<HTMLButtonElement>(".modifier-helper [data-action=cancel]")?.click();
+                    await passesEventually(() => expect(client.document.querySelector(".modifier-helper")).to.be.null);
+                    await sheet.close();
+                }
+
+                const matching = await rollInDialog(client, spell);
+                await expectChatCard(client, matching, 1);
+                await spell.update({ "system.spellType": "Heilung" });
+                const other = await rollInDialog(client, spell);
+                await expectChatCard(client, other, 0);
+            })
+        );
+
+        it(
             "shows the entered bonus on the chat card and removes it after changing the spell type in its form",
             withActorAndChat(async (client) => {
                 const { spell, effect } = await prepareDocuments(client);

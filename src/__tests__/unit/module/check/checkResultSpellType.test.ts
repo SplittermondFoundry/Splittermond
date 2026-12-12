@@ -42,7 +42,7 @@ describe("check.result spellType parsing", () => {
 
             const result = addModifier(source, input, "innate");
 
-            expect(result.hasErrors).to.be.false;
+            expect(result.diagnostics).to.be.empty;
             expect(result.modifiers).to.have.length(1);
             expect(result.modifiers[0].modifier.attributes).to.include({
                 category: "success",
@@ -58,7 +58,8 @@ describe("check.result spellType parsing", () => {
 
         const result = addModifier(source, "check.result category=success spellType=3 +1", "innate");
 
-        expect(result.hasErrors).to.be.true;
+        expect(result.diagnostics).to.have.length(1);
+        expect(result.diagnostics[0]).to.include({ scope: "attribute", attribute: "spellType" });
         expect(result.modifiers).to.be.empty;
     });
 
@@ -67,7 +68,8 @@ describe("check.result spellType parsing", () => {
 
         const result = addModifier(source, 'check.result category=success spellType="   " +1', "innate");
 
-        expect(result.hasErrors).to.be.true;
+        expect(result.diagnostics).to.have.length(1);
+        expect(result.diagnostics[0]).to.include({ scope: "attribute", attribute: "spellType" });
         expect(result.modifiers).to.be.empty;
     });
 });
