@@ -131,7 +131,7 @@ export function checkResultSpellTypeFlowTest(context: QuenchBatchContext) {
                     await passesEventually(() => {
                         expect(client.document.querySelector(".modifier-helper [data-attribute=spellType]")).not.to.be
                             .null;
-                    });
+                    }, 2000);
                     const helper = client.document.querySelector<HTMLElement>(".modifier-helper")!;
                     const field = helper.querySelector<HTMLInputElement>("[data-attribute=spellType]")!;
                     expect(field.value).to.equal("");
@@ -149,7 +149,7 @@ export function checkResultSpellTypeFlowTest(context: QuenchBatchContext) {
                         if (!("modifiers" in effect.system)) throw new Error("Modifier effect has no modifier data");
                         expect(effect.system.modifiers[0].attributes.spellType).to.equal("schaden");
                         expect(client.document.querySelector(".modifier-helper")).to.be.null;
-                    });
+                    }, 2000);
                     sheet.element.querySelector<HTMLButtonElement>("[data-action=modifier-helper]")!.click();
                     await passesEventually(() => {
                         expect(
@@ -157,11 +157,18 @@ export function checkResultSpellTypeFlowTest(context: QuenchBatchContext) {
                                 ".modifier-helper [data-attribute=spellType]"
                             )?.value
                         ).to.equal("ScHaDeN");
-                    });
+                    }, 2000);
                 } finally {
                     client.document.querySelector<HTMLButtonElement>(".modifier-helper [data-action=cancel]")?.click();
-                    await passesEventually(() => expect(client.document.querySelector(".modifier-helper")).to.be.null);
-                    await sheet.close();
+                    try {
+                        // Match the helper suite: its close animation exceeds 500 ms on the software-rendered client.
+                        await passesEventually(
+                            () => expect(client.document.querySelector(".modifier-helper")).to.be.null,
+                            2000
+                        );
+                    } finally {
+                        await sheet.close();
+                    }
                 }
 
                 const matching = await rollInDialog(client, spell);
