@@ -169,7 +169,30 @@ describe("modifyEvaluation", () => {
             expect(result.degreeOfSuccess.modification).to.equal(3);
         });
 
-        it("excludes a bonus for another spell type while retaining unrestricted bonuses", async () => {
+        for (const spellType of ["Heilung", "Schadensverstärkung"]) {
+            it(`excludes the Schaden bonus for ${spellType} while retaining unrestricted bonuses`, async () => {
+                const actor = setUpActor(sandbox, "character", 5);
+                actor.modifier.add(
+                    "check.result",
+                    { name: "Check bonus", type: "innate", category: "success", spellType: "schaden" },
+                    of(1),
+                    false
+                );
+                actor.modifier.add(
+                    "check.result",
+                    { name: "Check bonus", type: "innate", category: "success" },
+                    of(2),
+                    false
+                );
+                const report = baseCheckReport({ type: "spell", spellTypeList: [spellType] });
+
+                const result = await modifyEvaluation(report, actor);
+
+                expect(result.degreeOfSuccess.modification).to.equal(2);
+            });
+        }
+
+        it("excludes a success bonus when a spell of the matching type fails", async () => {
             const actor = setUpActor(sandbox, "character", 5);
             actor.modifier.add(
                 "check.result",
@@ -177,17 +200,17 @@ describe("modifyEvaluation", () => {
                 of(1),
                 false
             );
-            actor.modifier.add(
-                "check.result",
-                { name: "Check bonus", type: "innate", category: "success" },
-                of(2),
-                false
-            );
-            const report = baseCheckReport({ type: "spell", spellTypeList: ["Heilung"] });
+            const report = baseCheckReport({
+                type: "spell",
+                spellTypeList: ["Schaden"],
+                difficulty: 21,
+                succeeded: false,
+                degreeOfSuccess: { fromRoll: -1, modification: 0, limitedTo: 999 },
+            });
 
             const result = await modifyEvaluation(report, actor);
 
-            expect(result.degreeOfSuccess.modification).to.equal(2);
+            expect(result.degreeOfSuccess.modification).to.equal(0);
         });
 
         for (const spellTypeList of [undefined, []]) {
