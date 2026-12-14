@@ -2,7 +2,7 @@
 
 ### Features
 
-- Beim Anfordern einer Fertigkeitsprobe lässt sich ein Spielercharakter auch ohne Token als Chatsprecher auswählen.
+- Angeforderte Fertigkeitsproben erscheinen als hervorgehobene Karte im Chat. Ohne ausgewähltes Token lässt sich die würfelnde Figur direkt im Probendialog wählen.
 
 ### Fixes
 

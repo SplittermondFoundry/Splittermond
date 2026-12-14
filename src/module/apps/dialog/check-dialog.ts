@@ -1,4 +1,4 @@
-import Skill from "module/actor/skill";
+import type Skill from "module/actor/skill";
 import { foundryApi } from "../../api/foundryApi";
 import { FoundryDialog } from "module/api/Application";
 import { ApplicationRenderContext, TEMPLATE_BASE_PATH } from "module/data/SplittermondApplication";
@@ -24,21 +24,23 @@ export interface CheckDialogRollModeEntry {
 
 export interface CheckDialogTemplateContext {
     baseId: string;
+    actors?: CheckActorSelection["actors"];
+    selectedActor?: string;
     skill: {
-        actor: { img: string; name: string };
+        actor?: { img: string; name: string };
         label: string;
-        maneuvers: { name: string }[];
+        maneuvers?: { name: string }[];
     };
     skillTooltip: string;
     modifier: number;
     emphasis: CheckDialogEmphasisEntry[];
-    difficulty: RollDifficultyType;
+    difficulty: number | string;
     rollModes: Record<string, CheckDialogRollModeEntry>;
 }
 
 export interface CheckDialogInput {
     title?: string;
-    skill: Skill;
+    skill: Pick<Skill, "label"> & Partial<Pick<Skill, "actor" | "maneuvers">>;
     skillTooltip: string;
     modifier: number;
     emphasis: CheckDialogEmphasisEntry[];
@@ -48,7 +50,14 @@ export interface CheckDialogInput {
     presetRollType?: RollType;
 }
 
+export interface CheckActorSelection {
+    actors: { key: string; label: string }[];
+    selected: string;
+    inputFor: (key: string) => CheckDialogInput;
+}
+
 export interface CheckDialogData {
+    actorKey?: string;
     difficulty: string;
     maneuvers: Item[];
     modifierElements: { value: Expression; description: string }[];
@@ -58,6 +67,7 @@ export interface CheckDialogData {
 
 export default class CheckDialog extends FoundryDialog {
     checkData: CheckDialogInput;
+    #selection?: CheckActorSelection;
 
     constructor(checkData: CheckDialogInput, dialogData = {}) {
         super(dialogData);
@@ -81,23 +91,8 @@ export default class CheckDialog extends FoundryDialog {
         },
     };
 
-    static async create(checkData: CheckDialogInput): Promise<CheckDialogData | null> {
-        const baseId = `${new Date().toISOString()}${Math.random()}`;
-        const enrichedRollModes = Object.fromEntries(
-            Object.entries(checkData.rollModes).map(([key, mode]) => [
-                key,
-                { ...mode, selected: key === checkData.messageMode },
-            ])
-        );
-        const html = await foundryApi.renderer(`${TEMPLATE_BASE_PATH}/apps/dialog/check-dialog.hbs`, {
-            ...checkData,
-            baseId,
-            rollModes: enrichedRollModes,
-        });
-
-        const presetRollType = checkData.presetRollType;
-        const presetBase = presetRollType ? (presetRollType.replace(/Grandmaster$/, "") as RollType) : undefined;
-
+    static async create(checkData: CheckDialogInput, selection?: CheckActorSelection): Promise<CheckDialogData | null> {
+        const html = await this.#content(checkData, selection);
         return new Promise<CheckDialogData | null>((resolve) => {
             const dlg = new this(checkData, {
                 window: {
@@ -108,14 +103,17 @@ export default class CheckDialog extends FoundryDialog {
                 buttons: (["risk", "standard", "safety"] as const).map((action) => ({
                     action,
                     label: foundryApi.localize(`splittermond.rollType.${action}`),
-                    ...CheckDialog.#presetButtonState(action, presetBase),
+                    ...CheckDialog.#presetButtonState(action, CheckDialog.#presetBase(checkData)),
                 })),
                 submit: (result: RollType, dialog: CheckDialog) => {
-                    const fd = CheckDialog._prepareFormData(dialog.element, checkData);
+                    if (dialog.#selection && !dialog.#selection.selected) return;
+                    const presetBase = CheckDialog.#presetBase(dialog.checkData);
+                    const fd = CheckDialog._prepareFormData(dialog.element, dialog.checkData);
+                    if (dialog.#selection) fd.actorKey = dialog.#selection.selected;
                     fd.rollType = result;
                     if (presetBase && result !== presetBase) {
                         CheckDialog.#openConfirmPreset().then((confirmed) => {
-                            if (confirmed) {
+                            if (confirmed && fd.actorKey === dialog.#selection?.selected) {
                                 resolve(fd);
                                 dialog.close();
                             }
@@ -127,8 +125,35 @@ export default class CheckDialog extends FoundryDialog {
                 },
                 close: () => resolve(null),
             });
+            dlg.#selection = selection;
             dlg.render({ force: true });
         });
+    }
+
+    static #presetBase(input: CheckDialogInput) {
+        return input.presetRollType?.replace(/Grandmaster$/, "") as RollType | undefined;
+    }
+
+    static #content(
+        input: CheckDialogInput,
+        selection?: CheckActorSelection,
+        difficulty: number | string = input.difficulty
+    ) {
+        const rollModes = Object.fromEntries(
+            Object.entries(input.rollModes).map(([key, mode]) => [
+                key,
+                { ...mode, selected: key === input.messageMode },
+            ])
+        );
+        const context: CheckDialogTemplateContext = {
+            ...input,
+            difficulty,
+            baseId: `${new Date().toISOString()}${Math.random()}`,
+            rollModes,
+            actors: selection?.actors,
+            selectedActor: selection?.selected,
+        };
+        return foundryApi.renderer(`${TEMPLATE_BASE_PATH}/apps/dialog/check-dialog.hbs`, context);
     }
 
     static #presetButtonState(
@@ -188,7 +213,7 @@ export default class CheckDialog extends FoundryDialog {
         });
 
         html.querySelectorAll<HTMLInputElement>("input[name='maneuvers']").forEach((el) => {
-            if (el.checked) {
+            if (el.checked && checkData.skill.maneuvers) {
                 checkDialogData.maneuvers.push(checkData.skill.maneuvers[parseInt(el.value)]);
             }
         });
@@ -199,6 +224,24 @@ export default class CheckDialog extends FoundryDialog {
     async _onRender(context: ApplicationRenderContext, options: {}) {
         await super._onRender(context, options);
 
+        this.#activateFields();
+    }
+
+    #activateFields() {
+        const selection = this.#selection;
+        const actor = this.element.querySelector<HTMLSelectElement>('select[name="actor"]');
+        if (selection && actor) {
+            for (const action of ["risk", "standard", "safety"] as const) {
+                const button = this.element.querySelector<HTMLButtonElement>(`button[data-action="${action}"]`)!;
+                const state = CheckDialog.#presetButtonState(action, CheckDialog.#presetBase(this.checkData));
+                button.disabled = !selection.selected;
+                button.type = state.default ? "submit" : "button";
+                button.classList.toggle("preset", state.class === "preset");
+                button.classList.toggle("not-preset", state.class === "not-preset");
+            }
+            actor.addEventListener("change", () => this.#changeActor(actor, selection));
+        }
+
         this.element.querySelector<HTMLInputElement>('input[name="difficulty"]')?.addEventListener("wheel", (event) => {
             if (!event.target) return;
             if (event.deltaY < 0) {
@@ -207,6 +250,29 @@ export default class CheckDialog extends FoundryDialog {
                 CheckDialog.#decreaseValue(event, event.target as HTMLElement);
             }
         });
+    }
+
+    async #changeActor(actor: HTMLSelectElement, selection: CheckActorSelection) {
+        const modifier = this.element.querySelector<HTMLInputElement>('[name="modifier"]')!;
+        const difficulty = this.element.querySelector<HTMLInputElement>('[name="difficulty"]')!;
+        const mode = this.element.querySelector<HTMLSelectElement>('[name="messageMode"]')!;
+        actor.disabled = true;
+        this.#selection = { ...selection, selected: "" };
+
+        // Preserve the shared inputs, but rebuild the formula, emphases and roll preset for the new actor.
+        const next = { ...selection, selected: actor.value };
+        const input = {
+            ...selection.inputFor(actor.value),
+            modifier: modifier.valueAsNumber || 0,
+            messageMode: mode.value as MessageModeKey,
+        };
+        const html = await CheckDialog.#content(input, next, difficulty.value);
+        if (!this.rendered) return;
+        this.checkData = input;
+        this.#selection = next;
+        this.element.querySelector<HTMLElement>(".dialog-content")!.innerHTML = html;
+        this.#activateFields();
+        this.setPosition({ height: "auto" });
     }
 
     static #setToResistance(_event: Event, target: HTMLElement) {

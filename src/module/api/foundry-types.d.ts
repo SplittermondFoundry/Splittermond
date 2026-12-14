@@ -479,6 +479,7 @@ declare namespace foundry {
 
         class Scene extends FoundryDocument {
             dimensions: { width: number; height: number };
+            readonly tokens: Collection<TokenDocument>;
         }
 
         class ActiveEffect extends FoundryDocument {}

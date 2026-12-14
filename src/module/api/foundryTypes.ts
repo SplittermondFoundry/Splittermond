@@ -160,6 +160,8 @@ declare global {
     class Combat extends foundry.documents.Combat {}
 
     class TokenDocument extends FoundryDocument {
+        readonly name: string;
+        readonly hidden: boolean;
         /** this is at least true for all the purposes for which we use {@link TokenDocument}*/
         readonly parent: FoundryDocument;
         actor: Actor;

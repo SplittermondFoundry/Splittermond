@@ -1,6 +1,5 @@
 import { ApplicationRenderContext, TEMPLATE_BASE_PATH } from "module/data/SplittermondApplication";
 import { foundryApi } from "module/api/foundryApi";
-import type { Speaker } from "module/api/foundryTypes";
 import { changeValue } from "module/util/commonHtmlHandlers";
 import { splittermond } from "module/config";
 import { FoundryDialog, type FoundryDialogType } from "module/api/Application";
@@ -8,19 +7,11 @@ import { FoundryDialog, type FoundryDialogType } from "module/api/Application";
 interface RequestCheckFormData {
     skill?: string;
     difficulty?: number;
+    skills?: { key: string; label: string }[];
 }
 
-interface RequestCheckTemplateContext extends RequestCheckFormData {
-    skills: { key: string; label: string }[];
-    speakers: { key: string; label: string }[];
-    speaker: string | null;
-}
-
-function requestSpeaker(actorId: string, initialSpeaker: Speaker) {
-    const actor = actorId ? foundryApi.getActor(actorId) : undefined;
-    if (!actor?.isOwner) return { alias: foundryApi.currentUser.name };
-    // Keep the original token and alias when the preselection is confirmed.
-    return actor.id === initialSpeaker.actor ? initialSpeaker : foundryApi.getSpeaker({ actor });
+interface SkillCheckRequestContext {
+    link: string;
 }
 
 export default class RequestCheckDialog extends FoundryDialog {
@@ -35,14 +26,8 @@ export default class RequestCheckDialog extends FoundryDialog {
     };
 
     static async create(formData: RequestCheckFormData): Promise<void> {
-        const speaker = foundryApi.getSpeaker({});
-        const enrichedFormData: RequestCheckTemplateContext = {
+        const enrichedFormData: RequestCheckFormData = {
             ...formData,
-            speaker: speaker.actor,
-            speakers: foundryApi.collections.actors
-                .filter((actor) => actor.isOwner && (actor.type === "character" || actor.id === speaker.actor))
-                .map((actor) => ({ key: actor.id, label: actor.id === speaker.actor ? speaker.alias : actor.name }))
-                .sort((a, b) => a.label.localeCompare(b.label)),
             skills: [...splittermond.skillGroups.general, ...splittermond.skillGroups.magic].map((skill: string) => ({
                 key: skill,
                 label: foundryApi.localize(`splittermond.skillLabel.${skill}`),
@@ -74,20 +59,21 @@ export default class RequestCheckDialog extends FoundryDialog {
             submit: async (result: unknown, dialog: FoundryDialogType) => {
                 if (result !== "ok") return;
 
-                const actorId = dialog.element.querySelector<HTMLSelectElement>('[name="speaker"]')?.value ?? "";
                 const skill = dialog.element.querySelector<HTMLSelectElement>('[name="skill"]')?.value ?? "";
                 const difficulty = parseInt(
                     dialog.element.querySelector<HTMLInputElement>('[name="difficulty"]')?.value ?? ""
                 );
                 const skillLabel = foundryApi.localize(`splittermond.skillLabel.${skill}`);
                 const versus = foundryApi.localize("splittermond.versus");
-                const content = difficulty
+                const link = difficulty
                     ? `@SkillCheck[${skillLabel} ${versus} ${difficulty}]`
                     : `@SkillCheck[${skillLabel}]`;
                 await foundryApi.createChatMessage({
                     user: foundryApi.currentUser.id,
-                    speaker: requestSpeaker(actorId, speaker),
-                    content,
+                    speaker: foundryApi.getSpeaker({}),
+                    content: await foundryApi.renderer(`${TEMPLATE_BASE_PATH}/chat/skill-check-request.hbs`, {
+                        link,
+                    } satisfies SkillCheckRequestContext),
                 });
             },
         });

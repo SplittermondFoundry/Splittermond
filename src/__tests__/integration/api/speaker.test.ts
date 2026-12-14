@@ -5,6 +5,25 @@ import { withActor, withScene } from "../fixtures";
 export function speakerApiTest(context: QuenchBatchContext) {
     const { describe, it, expect } = context;
 
+    it(
+        "exposes token names, visibility and synthetic actors on the viewed scene",
+        withScene(
+            withActor(async (actor, scene) => {
+                const [token] = await scene.createEmbeddedDocuments("Token", [
+                    { type: "base", actorId: actor.id, actorLink: false, name: "Scout", hidden: true },
+                ]);
+                await scene.view();
+
+                const viewed = foundryApi.currentScene?.tokens.contents.find((entry) => entry.id === token.id);
+
+                expect(viewed?.name).to.equal("Scout");
+                expect(viewed?.hidden).to.be.true;
+                expect(viewed?.actor.id).to.equal(actor.id);
+                expect(viewed?.actor).not.to.equal(actor);
+            })
+        )
+    ).timeout(10000);
+
     describe("foundryApi.getSpeakerActor", () => {
         it(
             "resolves an actor-only speaker",

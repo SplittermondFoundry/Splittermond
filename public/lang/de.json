@@ -782,8 +782,9 @@
             "destroyed": "zerstört"
         },
         "requestSkillCheck": "Fertigkeitsprobe anfordern",
-        "chatSpeaker": "Chatsprecher",
-        "chooseSpeaker": "Bitte wählen (optional)",
+        "skillCheckRequested": "Fertigkeitsprobe angefordert",
+        "chooseRollActor": "Charakter wählen",
+        "noRollActor": "Du hast keine Figur, für die du diese Probe würfeln kannst.",
         "pleaseSelectAToken": "Bitte selektiere ein Token!",
         "applyDamage": "Schaden anwenden",
         "apply": "Anwenden",

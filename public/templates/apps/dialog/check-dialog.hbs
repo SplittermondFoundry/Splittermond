@@ -1,12 +1,23 @@
 <form>
     <div class="row" style="align-items: center; gap: 1em">
+        {{#if skill.actor}}
         <div class="character-image">
             <img src="{{skill.actor.img}}" data-edit="img" title="{{skill.actor.name}}" height="48" width="48"
                  class="profile-img"/>
         </div>
+        {{/if}}
+        {{#if actors}}
+        <select name="actor" required aria-label="{{localize "splittermond.chooseRollActor"}}">
+            <option value="" disabled {{#unless selectedActor}}selected{{/unless}}>{{localize "splittermond.chooseRollActor"}}</option>
+            {{#each actors}}
+                <option value="{{key}}" {{#if (eq key ../selectedActor)}}selected{{/if}}>{{label}}</option>
+            {{/each}}
+        </select>
+        {{else}}
         <div class="character-name">
             {{skill.actor.name}}
         </div>
+        {{/if}}
     </div>
     <div class="skill">
         {{skill.label}}
