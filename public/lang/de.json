@@ -784,6 +784,8 @@
         "requestSkillCheck": "Fertigkeitsprobe anfordern",
         "skillCheckRequested": "Fertigkeitsprobe angefordert",
         "chooseRollActor": "Charakter wählen",
+        "searchRollActor": "Token oder Charakter suchen",
+        "noMatchingRollActor": "Keine passende Figur gefunden.",
         "noRollActor": "Du hast keine Figur, für die du diese Probe würfeln kannst.",
         "pleaseSelectAToken": "Bitte selektiere ein Token!",
         "applyDamage": "Schaden anwenden",

@@ -3,7 +3,8 @@ import { foundryApi } from "../../api/foundryApi";
 import { FoundryDialog } from "module/api/Application";
 import { ApplicationRenderContext, TEMPLATE_BASE_PATH } from "module/data/SplittermondApplication";
 import { RollType } from "module/config/check";
-import { changeValue } from "module/util/commonHtmlHandlers";
+import { activateDifficultyWheel, checkValueActions } from "./checkValue";
+import { activateActorPicker } from "./actorPicker";
 import type { ChatMessageMode } from "module/api/foundryTypes";
 import { MessageModeKey } from "module/api/ChatMessage";
 import { RollDifficultyType } from "module/util/rollDifficultyParser";
@@ -25,7 +26,7 @@ export interface CheckDialogRollModeEntry {
 export interface CheckDialogTemplateContext {
     baseId: string;
     actors?: CheckActorSelection["actors"];
-    selectedActor?: string;
+    selectedActor?: CheckActorSelection["actors"][number];
     skill: {
         actor?: { img: string; name: string };
         label: string;
@@ -51,7 +52,7 @@ export interface CheckDialogInput {
 }
 
 export interface CheckActorSelection {
-    actors: { key: string; label: string }[];
+    actors: { key: string; label: string; actorName?: string }[];
     selected: string;
     inputFor: (key: string) => CheckDialogInput;
 }
@@ -81,10 +82,7 @@ export default class CheckDialog extends FoundryDialog {
             width: 450,
         },
         actions: {
-            "dec-value": CheckDialog.#decreaseValue,
-            "inc-value": CheckDialog.#increaseValue,
-            "dec-value-3": CheckDialog.#decreaseBy3,
-            "inc-value-3": CheckDialog.#increaseBy3,
+            ...checkValueActions,
             "difficulty-gw": CheckDialog.#setToResistance,
             "difficulty-kw": CheckDialog.#setToResistance,
             "difficulty-vtd": CheckDialog.#setToResistance,
@@ -106,7 +104,7 @@ export default class CheckDialog extends FoundryDialog {
                     ...CheckDialog.#presetButtonState(action, CheckDialog.#presetBase(checkData)),
                 })),
                 submit: (result: RollType, dialog: CheckDialog) => {
-                    if (dialog.#selection && !dialog.#selection.selected) return;
+                    if (dialog.element.inert || (dialog.#selection && !dialog.#selection.selected)) return;
                     const presetBase = CheckDialog.#presetBase(dialog.checkData);
                     const fd = CheckDialog._prepareFormData(dialog.element, dialog.checkData);
                     if (dialog.#selection) fd.actorKey = dialog.#selection.selected;
@@ -150,8 +148,8 @@ export default class CheckDialog extends FoundryDialog {
             difficulty,
             baseId: `${new Date().toISOString()}${Math.random()}`,
             rollModes,
-            actors: selection?.actors,
-            selectedActor: selection?.selected,
+            actors: selection && selection.actors.length > 1 ? selection.actors : undefined,
+            selectedActor: selection?.actors.find((actor) => actor.key === selection.selected),
         };
         return foundryApi.renderer(`${TEMPLATE_BASE_PATH}/apps/dialog/check-dialog.hbs`, context);
     }
@@ -229,8 +227,8 @@ export default class CheckDialog extends FoundryDialog {
 
     #activateFields() {
         const selection = this.#selection;
-        const actor = this.element.querySelector<HTMLSelectElement>('select[name="actor"]');
-        if (selection && actor) {
+        const picker = this.element.querySelector<HTMLElement>(".actor-picker");
+        if (selection && picker) {
             for (const action of ["risk", "standard", "safety"] as const) {
                 const button = this.element.querySelector<HTMLButtonElement>(`button[data-action="${action}"]`)!;
                 const state = CheckDialog.#presetButtonState(action, CheckDialog.#presetBase(this.checkData));
@@ -239,40 +237,38 @@ export default class CheckDialog extends FoundryDialog {
                 button.classList.toggle("preset", state.class === "preset");
                 button.classList.toggle("not-preset", state.class === "not-preset");
             }
-            actor.addEventListener("change", () => this.#changeActor(actor, selection));
+            activateActorPicker(picker, (key) => this.#changeActor(key, selection));
         }
 
-        this.element.querySelector<HTMLInputElement>('input[name="difficulty"]')?.addEventListener("wheel", (event) => {
-            if (!event.target) return;
-            if (event.deltaY < 0) {
-                CheckDialog.#increaseValue(event, event.target as HTMLElement);
-            } else {
-                CheckDialog.#decreaseValue(event, event.target as HTMLElement);
-            }
-        });
+        activateDifficultyWheel(this.element);
     }
 
-    async #changeActor(actor: HTMLSelectElement, selection: CheckActorSelection) {
+    async #changeActor(key: string, selection: CheckActorSelection) {
+        if (key === selection.selected) return;
         const modifier = this.element.querySelector<HTMLInputElement>('[name="modifier"]')!;
         const difficulty = this.element.querySelector<HTMLInputElement>('[name="difficulty"]')!;
         const mode = this.element.querySelector<HTMLSelectElement>('[name="messageMode"]')!;
-        actor.disabled = true;
-        this.#selection = { ...selection, selected: "" };
-
         // Preserve the shared inputs, but rebuild the formula, emphases and roll preset for the new actor.
-        const next = { ...selection, selected: actor.value };
+        const next = { ...selection, selected: key };
         const input = {
-            ...selection.inputFor(actor.value),
+            ...selection.inputFor(key),
             modifier: modifier.valueAsNumber || 0,
             messageMode: mode.value as MessageModeKey,
         };
-        const html = await CheckDialog.#content(input, next, difficulty.value);
-        if (!this.rendered) return;
-        this.checkData = input;
-        this.#selection = next;
-        this.element.querySelector<HTMLElement>(".dialog-content")!.innerHTML = html;
-        this.#activateFields();
-        this.setPosition({ height: "auto" });
+        const element = this.element;
+        element.inert = true;
+        try {
+            const html = await CheckDialog.#content(input, next, difficulty.value);
+            if (!this.rendered) return;
+            this.checkData = input;
+            this.#selection = next;
+            element.querySelector<HTMLElement>(".dialog-content")!.innerHTML = html;
+            this.#activateFields();
+            this.setPosition({ height: "auto" });
+        } finally {
+            element.inert = false;
+        }
+        this.element.querySelector<HTMLButtonElement>(".actor-picker button")?.focus({ preventScroll: true });
     }
 
     static #setToResistance(_event: Event, target: HTMLElement) {
@@ -280,21 +276,5 @@ export default class CheckDialog extends FoundryDialog {
         if (input && target.dataset.resistance) {
             input.value = target.dataset.resistance;
         }
-    }
-
-    static #increaseBy3(_event: Event, target: HTMLElement) {
-        changeValue((value) => value + 3).for(target);
-    }
-
-    static #decreaseBy3(_event: Event, target: HTMLElement) {
-        changeValue((value) => value - 3).for(target);
-    }
-
-    static #increaseValue(_event: Event, target: HTMLElement) {
-        changeValue((value) => value + 1).for(target);
-    }
-
-    static #decreaseValue(_event: Event, target: HTMLElement) {
-        changeValue((value) => value - 1).for(target);
     }
 }

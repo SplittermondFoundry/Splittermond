@@ -1,4 +1,19 @@
 <form>
+    {{#*inline "checkValue"}}
+        <div class="row check-value">
+            <button type="button" class="button-inline" data-action="dec-value-5">-5</button>
+            <button type="button" class="button-inline" data-action="dec-value-3">-3</button>
+            <button type="button" class="button-inline" data-action="dec-value" aria-label="-1">
+                <i class="fa fa-minus" aria-hidden="true"></i>
+            </button>
+            <input name="{{field}}" value="{{value}}" type="{{type}}">
+            <button type="button" class="button-inline" data-action="inc-value" aria-label="+1">
+                <i class="fa fa-plus" aria-hidden="true"></i>
+            </button>
+            <button type="button" class="button-inline" data-action="inc-value-3">+3</button>
+            <button type="button" class="button-inline" data-action="inc-value-5">+5</button>
+        </div>
+    {{/inline}}
     <div class="row" style="align-items: center; gap: 1em">
         {{#if skill.actor}}
         <div class="character-image">
@@ -7,15 +22,29 @@
         </div>
         {{/if}}
         {{#if actors}}
-        <select name="actor" required aria-label="{{localize "splittermond.chooseRollActor"}}">
-            <option value="" disabled {{#unless selectedActor}}selected{{/unless}}>{{localize "splittermond.chooseRollActor"}}</option>
-            {{#each actors}}
-                <option value="{{key}}" {{#if (eq key ../selectedActor)}}selected{{/if}}>{{label}}</option>
-            {{/each}}
-        </select>
+        <div class="actor-picker">
+            <button type="button" aria-haspopup="listbox" aria-expanded="false" aria-controls="actors-{{baseId}}">
+                <span>{{#if selectedActor}}{{selectedActor.label}}{{else}}{{localize "splittermond.chooseRollActor"}}{{/if}}</span>
+                <i class="fa-solid fa-chevron-down" aria-hidden="true"></i>
+            </button>
+            <div class="actor-menu" hidden>
+                <input type="text" role="combobox" autocomplete="off" aria-autocomplete="list" aria-expanded="true"
+                       aria-controls="actors-{{baseId}}" aria-label="{{localize "splittermond.searchRollActor"}}"
+                       placeholder="{{localize "splittermond.searchRollActor"}}">
+                <ul role="listbox" id="actors-{{baseId}}" aria-label="{{localize "splittermond.chooseRollActor"}}">
+                    {{#each actors}}
+                    <li id="actor-{{@root.baseId}}-{{@index}}" role="option" data-key="{{key}}"
+                        aria-selected="{{#if (eq key ../selectedActor.key)}}true{{else}}false{{/if}}">
+                        {{label}}{{#if actorName}} <small>({{actorName}})</small>{{/if}}
+                    </li>
+                    {{/each}}
+                </ul>
+                <div role="status" hidden>{{localize "splittermond.noMatchingRollActor"}}</div>
+            </div>
+        </div>
         {{else}}
         <div class="character-name">
-            {{skill.actor.name}}
+            {{#if selectedActor}}{{selectedActor.label}}{{else}}{{skill.actor.name}}{{/if}}
         </div>
         {{/if}}
     </div>
@@ -27,13 +56,7 @@
     </div>
     <div class="properties-editor">
         <label>{{localize "splittermond.modifier"}}</label>
-        <div class="row">
-            <button class="button-inline" type="button" data-action="dec-value">
-                <i class="fa fa-minus" aria-hidden="true"></i></button>
-            <input name="modifier" value="{{modifier}}" type="number">
-            <button class="button-inline" type="button" data-action="inc-value">
-                <i class="fa fa-plus" aria-hidden="true"></i></button>
-        </div>
+        {{> checkValue field="modifier" value=modifier type="number"}}
         {{#if emphasis}}
             <label></label>
             <ul class="checkbox-list">
@@ -51,19 +74,7 @@
             </ul>
         {{/if}}
         <label>{{localize "splittermond.difficulty"}}</label>
-        <div class="row">
-            <button class="button-inline" type="button" data-action="dec-value-3">
-                -3
-            </button>
-            <button class="button-inline" type="button" data-action="dec-value">
-                <i class="fa fa-minus" aria-hidden="true"></i></button>
-            <input name="difficulty" value="{{difficulty}}" type="text">
-            <button class="button-inline" type="button" data-action="inc-value">
-                <i class="fa fa-plus" aria-hidden="true"></i></button>
-            <button class="button-inline" type="button" data-action="inc-value-3">
-                +3
-            </button>
-        </div>
+        {{> checkValue field="difficulty" value=difficulty type="text"}}
         <label></label>
         <div class="row resistance-selectors">
             <button class="button" type="button" data-resistance="VTD" data-action="difficulty-vtd">

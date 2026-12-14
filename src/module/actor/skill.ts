@@ -292,7 +292,7 @@ export default class Skill extends Modifiable(SplittermondDataModel<SkillType>) 
         return this.rollWithInput(checkData, options);
     }
 
-    async rollWithInput(checkData: CheckDialogData, options: SkillRollOptions) {
+    async rollWithInput(checkData: CheckDialogData, options: SkillRollOptions, token?: TokenDocument) {
         beforeCheck.call(this, checkData);
         const principalTarget = Array.from(foundryApi.currentUser.targets)[0] as any;
         const rollDifficulty = parseRollDifficulty(checkData.difficulty);
@@ -403,7 +403,13 @@ export default class Skill extends Modifiable(SplittermondDataModel<SkillType>) 
         };
 
         return foundryApi.createChatMessage(
-            await Chat.prepareCheckMessageData(this.actor, checkData.messageMode, rollResult.roll, checkMessageData)
+            await Chat.prepareCheckMessageData(
+                this.actor,
+                checkData.messageMode,
+                rollResult.roll,
+                checkMessageData,
+                token
+            )
         );
     }
 

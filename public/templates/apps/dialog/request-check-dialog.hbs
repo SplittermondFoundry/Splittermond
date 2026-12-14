@@ -7,18 +7,18 @@
             {{/each}}
         </select>
         <label>{{localize "splittermond.difficulty"}}</label>
-        <div class="row">
-            <button class="button-inline" type="button" data-action="dec-value-3" data-input-query="input[name='difficulty']">
-            -3</button>
-            <button class="button-inline" type="button" data-action="dec-value" data-input-query="input[name='difficulty']">
+        <div class="row check-value">
+            <button type="button" class="button-inline" data-action="dec-value-5">-5</button>
+            <button type="button" class="button-inline" data-action="dec-value-3">-3</button>
+            <button type="button" class="button-inline" data-action="dec-value" aria-label="-1">
                 <i class="fa fa-minus" aria-hidden="true"></i>
             </button>
             <input name="difficulty" value="{{difficulty}}" type="text">
-            <button class="button-inline" type="button" data-action="inc-value" data-input-query="input[name='difficulty']">
+            <button type="button" class="button-inline" data-action="inc-value" aria-label="+1">
                 <i class="fa fa-plus" aria-hidden="true"></i>
             </button>
-            <button class="button-inline" type="button" data-action="inc-value-3" data-input-query="input[name='difficulty']">
-            +3</button>
+            <button type="button" class="button-inline" data-action="inc-value-3">+3</button>
+            <button type="button" class="button-inline" data-action="inc-value-5">+5</button>
         </div>
     </div>
 </form>

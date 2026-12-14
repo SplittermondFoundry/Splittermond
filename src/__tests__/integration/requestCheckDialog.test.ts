@@ -1,11 +1,12 @@
 import type { QuenchBatchContext } from "@ethaks/fvtt-quench";
 import { foundryApi } from "module/api/foundryApi";
+import type SplittermondActor from "module/actor/actor";
 import CheckDialog from "module/apps/dialog/check-dialog";
 import RequestCheckDialog from "module/apps/dialog/RequestCheckDialog";
 import { requestSkillCheck, skillCheck } from "module/util/macros";
 import sinon from "sinon";
 import { passesEventually } from "../util";
-import { deleteTestMessages, withActor, withPlayer, withUnlinkedToken } from "./fixtures";
+import { deleteTestMessages, withActor, withPlayer, withScene, withUnlinkedToken } from "./fixtures";
 
 export function requestCheckDialogTests(context: QuenchBatchContext) {
     const { describe, it, expect, afterEach } = context;
@@ -37,27 +38,42 @@ export function requestCheckDialogTests(context: QuenchBatchContext) {
             };
         }
 
-        async function openRoll() {
+        async function openRoll(source?: SplittermondActor) {
             const render = sandbox.spy(CheckDialog.prototype, "render");
-            const roll = skillCheck("athletics", { difficulty: 21 });
+            const roll = source
+                ? source.rollSkill("athletics", { difficulty: 21 })
+                : skillCheck("athletics", { difficulty: 21 });
             await passesEventually(() => expect(render.called, "skill dialog should open").to.be.true);
             dialog = await render.firstCall.returnValue;
             const form = dialog.element;
-            const select = form.querySelector<HTMLSelectElement>('[name="actor"]');
+            const picker = form.querySelector<HTMLButtonElement>(".actor-picker button");
             return {
                 form,
-                select,
+                picker,
                 async choose(key: string, name: string) {
-                    const picker = form.querySelector<HTMLSelectElement>('[name="actor"]')!;
-                    picker.value = key;
-                    picker.dispatchEvent(new Event("change", { bubbles: true }));
-                    await passesEventually(() => expect(form.querySelector("img")?.title).to.equal(name));
+                    picker!.click();
+                    form.querySelector<HTMLElement>(`[role="option"][data-key="${key}"]`)!.click();
+                    await passesEventually(() =>
+                        expect(form.querySelector(".actor-picker button")?.textContent?.trim()).to.equal(name)
+                    );
                 },
                 submit() {
                     form.querySelector<HTMLButtonElement>('[data-action="standard"]')!.click();
                     return roll;
                 },
             };
+        }
+
+        function checkSteps(form: HTMLElement, field: string, initial: number) {
+            const input = form.querySelector<HTMLInputElement>(`input[name="${field}"]`)!;
+            const buttons = Array.from(input.parentElement!.querySelectorAll("button"));
+            expect(buttons, field).to.have.length(6);
+            let value = initial;
+            for (const [index, delta] of [-5, -3, -1, 1, 3, 5].entries()) {
+                buttons[index].click();
+                value += delta;
+                expect(input.value).to.equal(String(value));
+            }
         }
 
         afterEach(async () => {
@@ -83,6 +99,7 @@ export function requestCheckDialogTests(context: QuenchBatchContext) {
             const request = await openRequest();
             expect(request.form.querySelector('[name="speaker"]')).to.be.null;
 
+            checkSteps(request.form, "difficulty", 21);
             await request.submit("ok");
 
             expect(messages).to.have.length(1);
@@ -99,13 +116,13 @@ export function requestCheckDialogTests(context: QuenchBatchContext) {
         });
 
         it(
-            "opens a skill check without a token and rolls for the chosen world character",
+            "rolls for the only available world character and provides matching value controls",
             withActor(async (actor) => {
                 const check = await openRoll();
-                expect(check.select?.value).to.equal("");
-                expect(check.form.querySelector<HTMLButtonElement>('[data-action="standard"]')?.disabled).to.be.true;
-
-                await check.choose(actor.uuid, actor.name);
+                expect(check.picker).to.be.null;
+                expect(check.form.querySelector("img")?.title).to.equal(actor.name);
+                checkSteps(check.form, "modifier", 0);
+                checkSteps(check.form, "difficulty", 21);
 
                 const result = await check.submit();
                 expect(result && "speaker" in result && result.speaker.actor).to.equal(actor.id);
@@ -113,16 +130,45 @@ export function requestCheckDialogTests(context: QuenchBatchContext) {
         );
 
         it(
-            "keeps the normal skill dialog for a controlled token",
-            withUnlinkedToken(async (token) => {
-                await foundryApi.scenes.get(token.parent.id)!.view();
-                token.object.control();
+            "waits for a choice when several characters are available and no speaker is assigned",
+            withActor(
+                withActor(async (actor) => {
+                    const check = await openRoll();
+                    const rollButton = check.form.querySelector<HTMLButtonElement>('[data-action="standard"]')!;
+                    expect(rollButton.disabled).to.be.true;
 
-                const check = await openRoll();
+                    await check.choose(actor.uuid, actor.name);
 
-                expect(check.select).to.be.null;
-                expect(check.form.querySelector("img")?.title).to.equal(token.actor.name);
-            })
+                    expect(rollButton.disabled).to.be.false;
+                    expect(check.form.querySelector("img")?.title).to.equal(actor.name);
+                })
+            )
+        );
+
+        it(
+            "preselects the controlled token and switches to a world character via the keyboard without rolling",
+            withUnlinkedToken(
+                withActor(async (actor, token) => {
+                    await foundryApi.scenes.get(token.parent.id)!.view();
+                    token.object.control();
+                    const check = await openRoll();
+                    expect(check.picker?.textContent?.trim()).to.equal(token.name);
+
+                    check.picker!.click();
+                    const search = check.form.querySelector<HTMLInputElement>('[role="combobox"]')!;
+                    search.value = actor.name.toUpperCase();
+                    search.dispatchEvent(new Event("input", { bubbles: true }));
+                    const matches = check.form.querySelectorAll<HTMLElement>('[role="option"]:not([hidden])');
+                    expect(Array.from(matches, (option) => option.dataset.key)).to.deep.equal([actor.uuid]);
+                    for (const key of ["ArrowDown", "Enter"]) {
+                        search.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }));
+                    }
+
+                    await passesEventually(() => expect(check.form.querySelector("img")?.title).to.equal(actor.name));
+                    const result = await check.submit();
+                    expect(result && "speaker" in result && result.speaker.actor).to.equal(actor.id);
+                })
+            )
         ).timeout(10000);
 
         it(
@@ -130,18 +176,39 @@ export function requestCheckDialogTests(context: QuenchBatchContext) {
             withUnlinkedToken(
                 withActor(async (actor, token) => {
                     await foundryApi.scenes.get(token.parent.id)!.view();
-                    sandbox
-                        .stub(foundryApi, "getSpeaker")
-                        .returns({ actor: actor.id, alias: actor.name, token: null, scene: token.parent.id });
-                    const check = await openRoll();
-                    expect(check.select?.value).to.equal(actor.uuid);
+                    token.object.control();
+                    const check = await openRoll(actor);
+                    expect(check.picker?.textContent?.trim()).to.equal(actor.name);
                     check.form.querySelector<HTMLInputElement>('[name="difficulty"]')!.value = "24";
 
-                    await check.choose(token.uuid, token.actor.name);
+                    await check.choose(token.uuid, token.name);
 
                     expect(check.form.querySelector<HTMLInputElement>('[name="difficulty"]')?.value).to.equal("24");
                     const result = await check.submit();
                     expect(result && "speaker" in result && result.speaker.token).to.equal(token.id);
+                })
+            )
+        ).timeout(10000);
+
+        it(
+            "uses the chosen token as the roll speaker when two linked tokens share a character",
+            withScene(
+                withActor(async (actor, scene) => {
+                    await scene.createEmbeddedDocuments("Token", [
+                        { type: "base", actorId: actor.id, actorLink: true, name: "First", x: 0, y: 0 },
+                        { type: "base", actorId: actor.id, actorLink: true, name: "Second", x: 200, y: 0 },
+                    ]);
+                    await scene.view();
+                    const [first, second] = scene.tokens.contents;
+                    first.object.control();
+                    const check = await openRoll();
+                    expect(check.picker?.textContent?.trim()).to.equal(first.name);
+
+                    await check.choose(second.uuid, second.name);
+                    const result = await check.submit();
+
+                    expect(result && "speaker" in result && result.speaker.token).to.equal(second.id);
+                    expect(first.object.controlled).to.be.true;
                 })
             )
         ).timeout(10000);
@@ -163,9 +230,8 @@ export function requestCheckDialogTests(context: QuenchBatchContext) {
                         sandbox.stub(foundryApi, "currentUser").get(() => player);
                         const inform = sandbox.stub(foundryApi, "informUser");
                         const check = await openRoll();
-                        const choices = Array.from(check.select!.options, (option) => option.value).filter(Boolean);
-                        expect(choices).to.deep.equal([token.uuid]);
-                        await check.choose(token.uuid, token.actor.name);
+                        expect(check.picker).to.be.null;
+                        expect(check.form.querySelector("img")?.title).to.equal(token.actor.name);
 
                         await owner.update({ ownership: { [player.id]: 2 } });
                         const result = await check.submit();

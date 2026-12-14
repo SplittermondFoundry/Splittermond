@@ -13,45 +13,63 @@ function canRoll(actor: Actor | null): actor is SplittermondActor {
     );
 }
 
-function rollActors(skill: SplittermondSkill) {
-    const choices: { key: string; label: string; actor: SplittermondActor; token?: TokenDocument }[] = [];
+function rollActors(skill: SplittermondSkill, source?: SplittermondActor) {
+    const choices: {
+        key: string;
+        label: string;
+        actorName?: string;
+        actor: SplittermondActor;
+        token?: TokenDocument;
+    }[] = [];
     const represented = new Set<string>();
+    const user = foundryApi.currentUser;
     for (const token of foundryApi.currentScene?.tokens.contents ?? []) {
-        if (token.hidden && !foundryApi.currentUser.isGM) continue;
+        if (token.hidden && !user.isGM) continue;
         if (!canRoll(token.actor) || !token.actor.skills[skill]) continue;
-        choices.push({ key: token.uuid, label: token.name || token.actor.name, actor: token.actor, token });
+        const label = token.name || token.actor.name;
+        const base = actorRetriever.get(token.actor.id);
+        const actorName = base && canRoll(base) ? base.name : token.actor.name;
+        choices.push({ key: token.uuid, label, actorName, actor: token.actor, token });
         represented.add(token.actor.id);
     }
     for (const actor of actorRetriever.actors.contents) {
-        if (
-            (actor.type === "character" || actor === foundryApi.currentUser.character) &&
-            !represented.has(actor.id) &&
-            canRoll(actor) &&
-            actor.skills[skill]
-        ) {
+        // A world sheet can belong to an NPC or to the base actor of an unlinked token.
+        const isSource = actor === source && !choices.some((choice) => choice.actor === source);
+        const isCharacter = actor.type === "character" || actor === user.character;
+        if ((isSource || (isCharacter && !represented.has(actor.id))) && canRoll(actor) && actor.skills[skill]) {
             choices.push({ key: actor.uuid, label: actor.name, actor });
         }
     }
     return choices.sort((a, b) => a.label.localeCompare(b.label));
 }
 
-export async function skillCheck(skill: SplittermondSkill, options: SkillRollOptions = {}) {
+export async function skillCheck(skill: SplittermondSkill, options: SkillRollOptions = {}, source?: SplittermondActor) {
     const speaker = foundryApi.getSpeaker({});
-    const actor = foundryApi.getSpeakerActor(speaker);
-    const token = speaker.token ? foundryApi.getToken(speaker.scene, speaker.token) : undefined;
-    if (canRoll(actor) && (token?.object?.controlled || options.askUser === false)) {
-        return actor.skills[skill]?.roll(options);
+    const actor = source ?? foundryApi.getSpeakerActor(speaker);
+    if (options.askUser === false || (options.type && options.type !== "skill")) {
+        if (canRoll(actor)) return actor.skills[skill]?.roll(options);
+        foundryApi.informUser("splittermond.noRollActor");
+        return;
     }
 
-    const choices = rollActors(skill);
-    if (!choices.length || options.askUser === false) {
+    const choices = rollActors(skill, source);
+    if (!choices.length) {
         foundryApi.informUser("splittermond.noRollActor");
         return;
     }
     const label = foundryApi.localize(`splittermond.skillLabel.${skill}`);
+    const selected =
+        choices.length === 1
+            ? choices[0]
+            : (choices.find((choice) => choice.actor === actor && choice.token?.id === speaker.token) ??
+              choices.find((choice) => choice.actor === actor));
     const selection: CheckActorSelection = {
-        actors: choices.map(({ key, label }) => ({ key, label })),
-        selected: choices.find((choice) => choice.actor === actor)?.key ?? "",
+        actors: choices.map(({ key, label, actorName }) => ({
+            key,
+            label,
+            actorName: actorName !== label ? actorName : undefined,
+        })),
+        selected: selected?.key ?? "",
         inputFor(key) {
             const chosen = choices.find((choice) => choice.key === key);
             return (
@@ -81,5 +99,5 @@ export async function skillCheck(skill: SplittermondSkill, options: SkillRollOpt
         foundryApi.informUser("splittermond.noRollActor");
         return;
     }
-    return current.skills[skill].rollWithInput(input, options);
+    return current.skills[skill].rollWithInput(input, options, chosen.token);
 }

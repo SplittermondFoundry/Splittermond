@@ -15,6 +15,7 @@ import { closestData } from "module/data/ClosestDataMixin";
 import { TokenActionBarTemplateData } from "./templateInterface";
 import { ElementToggler } from "./ElementToggler";
 import { actorRetriever } from "module/data/EntityRetriever";
+import { isMember } from "module/util/util";
 import type Skill from "module/actor/skill";
 
 let theInstance: TokenActionBar | null = null;
@@ -291,7 +292,7 @@ export default class TokenActionBar extends SplittermondApplication {
 
     rollSkill(__: PointerEvent, target: HTMLElement) {
         const skill = closestData(target, "skill");
-        this._currentActor?.rollSkill(skill);
+        if (isMember(splittermond.skillGroups.all, skill)) this._currentActor?.rollSkill(skill);
     }
 
     async rollSpell(__: PointerEvent, target: HTMLElement) {

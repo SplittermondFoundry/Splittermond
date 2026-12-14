@@ -47,9 +47,10 @@ function validAttributeValues(...values) {
  * @param {string} rollMode
  * @param {RollResultForSplittermond} roll
  * @param {Record<string,unknown>} data
+ * @param {TokenDocument} [token]
  * @returns {Promise<Record<string,unknown>>}
  */
-export async function prepareCheckMessageData(actor, rollMode, roll, data) {
+export async function prepareCheckMessageData(actor, rollMode, roll, data, token) {
     const totalDegreeOfSuccess = data.degreeOfSuccess.fromRoll + data.degreeOfSuccess.modification;
     let templateContext = {
         ...data,
@@ -199,7 +200,7 @@ export async function prepareCheckMessageData(actor, rollMode, roll, data) {
     }
     let checkMessageData = {
         user: foundryApi.currentUser.id,
-        speaker: ChatMessage.getSpeaker({ actor: actor }),
+        speaker: foundryApi.getSpeaker({ actor, token }),
         rolls: [roll],
         content: await foundryApi.renderer(template, templateContext),
         sound: CONFIG.sounds.dice,

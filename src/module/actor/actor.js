@@ -1,5 +1,6 @@
 import { Dice } from "../check/dice";
 import { Chat } from "../util/chat";
+import { skillCheck } from "../util/skillCheck";
 
 import Attribute from "./attribute";
 import Skill from "./skill";
@@ -1326,9 +1327,7 @@ export default class SplittermondActor extends Actor {
      * @returns {Promise<*>}
      */
     async rollSkill(skillId, options = {}) {
-        let skill = this.skills[skillId];
-        if (!skill) return;
-        return skill.roll(options);
+        return skillCheck(skillId, options, this);
     }
 
     async rollAttack(attackId, options = {}) {

@@ -2,7 +2,8 @@
 
 ### Features
 
-- Angeforderte Fertigkeitsproben erscheinen als hervorgehobene Karte im Chat. Ohne ausgewähltes Token lässt sich die würfelnde Figur direkt im Probendialog wählen.
+- Angeforderte Fertigkeitsproben erscheinen als hervorgehobene Karte im Chat. Bei freien Fertigkeitsproben lässt sich die würfelnde Figur im Dialog suchen und wechseln.
+- Modifikator und Schwierigkeit lassen sich in Schritten von 1, 3 oder 5 ändern.
 
 ### Fixes
 

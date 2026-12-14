@@ -1,6 +1,6 @@
 import { ApplicationRenderContext, TEMPLATE_BASE_PATH } from "module/data/SplittermondApplication";
 import { foundryApi } from "module/api/foundryApi";
-import { changeValue } from "module/util/commonHtmlHandlers";
+import { activateDifficultyWheel, checkValueActions } from "./checkValue";
 import { splittermond } from "module/config";
 import { FoundryDialog, type FoundryDialogType } from "module/api/Application";
 
@@ -17,12 +17,8 @@ interface SkillCheckRequestContext {
 export default class RequestCheckDialog extends FoundryDialog {
     static DEFAULT_OPTIONS = {
         classes: ["splittermond", "dialog", "dialog-request-check"],
-        actions: {
-            "inc-value": RequestCheckDialog.#increaseValue,
-            "dec-value": RequestCheckDialog.#decreaseValue,
-            "inc-value-3": RequestCheckDialog.#increaseBy3,
-            "dec-value-3": RequestCheckDialog.#decreaseBy3,
-        },
+        position: { width: 450 },
+        actions: checkValueActions,
     };
 
     static async create(formData: RequestCheckFormData): Promise<void> {
@@ -83,29 +79,6 @@ export default class RequestCheckDialog extends FoundryDialog {
     protected async _onRender(context: ApplicationRenderContext, options: {}): Promise<void> {
         await super._onRender(context, options);
 
-        this.element.querySelector<HTMLInputElement>('input[name="difficulty"]')?.addEventListener("wheel", (event) => {
-            if (!event.target) return;
-            if (event.deltaY < 0) {
-                RequestCheckDialog.#increaseValue(event, event.target as HTMLElement);
-            } else {
-                RequestCheckDialog.#decreaseValue(event, event.target as HTMLElement);
-            }
-        });
-    }
-
-    static #increaseValue(_event: Event, target: HTMLElement): void {
-        changeValue((value) => value + 1).for(target);
-    }
-
-    static #decreaseValue(_event: Event, target: HTMLElement): void {
-        changeValue((value) => value - 1).for(target);
-    }
-
-    static #increaseBy3(_event: Event, target: HTMLElement): void {
-        changeValue((value) => value + 3).for(target);
-    }
-
-    static #decreaseBy3(_event: Event, target: HTMLElement): void {
-        changeValue((value) => value - 3).for(target);
+        activateDifficultyWheel(this.element);
     }
 }
