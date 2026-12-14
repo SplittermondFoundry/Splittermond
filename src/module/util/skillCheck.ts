@@ -87,7 +87,7 @@ export async function skillCheck(skill: SplittermondSkill, options: SkillRollOpt
         },
     };
     const input = await CheckDialog.create(selection.inputFor(selection.selected), selection);
-    if (!input) return;
+    if (!input) return false;
 
     // Ownership or the scene may have changed while the dialog was open.
     const chosen = choices.find((choice) => choice.key === input.actorKey);

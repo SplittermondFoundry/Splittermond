@@ -31,6 +31,8 @@ import { Cost } from "module/util/costs/Cost";
 import { initAddModifier } from "module/modifiers/modifierAddition";
 import { Chat } from "module/util/chat";
 import { Dice } from "module/check/dice";
+import CheckDialog from "module/apps/dialog/check-dialog";
+import { actorRetriever } from "module/data/EntityRetriever";
 declare const global: any;
 
 describe("SplittermondActor", () => {
@@ -134,6 +136,26 @@ describe("SplittermondActor", () => {
         Object.defineProperty(actor, "items", { value: [], writable: true, configurable: true });
         // Mock update to avoid side effects and allow assertions
         sandbox.spy(actor, "update");
+    });
+
+    it("returns false without rolling when the skill dialog reports cancellation", async () => {
+        sandbox.stub(foundryApi, "localize").callsFake((key) => key);
+        sandbox.stub(foundryApi, "currentUser").get(() => ({ isGM: true }));
+        sandbox.stub(foundryApi, "currentScene").get(() => null);
+        sandbox.stub(foundryApi, "getSpeaker").returns({ actor: null, token: null, scene: "", alias: "" });
+        sandbox.stub(foundryApi, "rollModes").get(() => ({}));
+        sandbox.stub(foundryApi, "settings").get(() => ({ get: () => "public" }));
+        sandbox.stub(actorRetriever, "actors").get(() => ({ contents: [actor] }));
+        actor.prepareBaseData();
+        sandbox.stub(CheckDialog, "create").resolves(null);
+        const roll = sandbox.spy(Dice, "check");
+        const send = sandbox.spy(foundryApi, "createChatMessage");
+
+        const result = await actor.rollSkill("determination");
+
+        expect(result).to.equal(false);
+        expect(roll.called, "cancelled check rolled dice").to.be.false;
+        expect(send.called, "cancelled check posted a message").to.be.false;
     });
 
     describe("getVirtualStatusTokens", () => {
