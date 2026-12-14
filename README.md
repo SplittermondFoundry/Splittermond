@@ -78,7 +78,9 @@ Kampf- und Zauberpatzertabellen sind implementiert. Per Drag-n-Drop können die 
 
 ### Fertigkeitswurf fordern
 
-Im Makro „Fertigkeitsprobe anfordern“ wählt die Spielleitung Fertigkeit und Schwierigkeit. Ein Klick auf die Chatkarte öffnet den Probendialog. Für Proben aus dem Chat oder per Makro ist das ausgewählte Token oder dein zugewiesener Charakter voreingestellt. Beim Wurf vom Charakterbogen oder aus der Tokenleiste ist die jeweilige Figur vorausgewählt.
+Im Makro „Fertigkeitsprobe anfordern“ kannst du die Fertigkeitsliste öffnen und einen Teil des Namens eingeben. Wähle den Treffer per Klick oder mit den Pfeiltasten und Enter. Stelle die Schwierigkeit ein und sende die Anfrage mit „OK“.
+
+Ein Klick auf die Chatkarte öffnet den Probendialog. Für Proben aus dem Chat oder per Makro ist das ausgewählte Token oder dein zugewiesener Charakter voreingestellt. Beim Wurf vom Charakterbogen oder aus der Tokenleiste ist die jeweilige Figur vorausgewählt.
 
 Bei mehreren verfügbaren Figuren kannst du im Probendialog nach Token- oder Charakternamen suchen. Wähle einen Treffer per Klick oder mit den Pfeiltasten und Enter. Zur Auswahl stehen Tokens der aktuellen Szene und Spielercharaktere ohne Token. Spieler sehen nur Figuren, für die sie würfeln dürfen. Die Spielleitung kann auch verborgene Tokens auswählen. Angriffe, Zauber und aktive Abwehr bleiben an die jeweilige Figur gebunden.
 

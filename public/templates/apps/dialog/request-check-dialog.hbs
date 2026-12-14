@@ -1,11 +1,7 @@
 <form>
     <div class="properties-editor">
         <label>{{localize "splittermond.skill"}}</label>
-        <select name="skill">
-            {{#each skills}}
-            <option value="{{key}}" {{#if (eq key ../skill)}}selected{{/if}}>{{label}}</option>
-            {{/each}}
-        </select>
+        {{{skillPicker}}}
         <label>{{localize "splittermond.difficulty"}}</label>
         <div class="row check-value">
             <button type="button" class="button-inline" data-action="dec-value-5">-5</button>

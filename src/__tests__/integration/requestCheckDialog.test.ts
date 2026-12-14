@@ -16,7 +16,7 @@ export function requestCheckDialogTests(context: QuenchBatchContext) {
         const messages: string[] = [];
         let dialog: RequestCheckDialog | CheckDialog | undefined;
 
-        async function openRequest() {
+        async function openRequest(skill = "athletics") {
             const render = sandbox.spy(RequestCheckDialog.prototype, "render");
             const createMessage = foundryApi.createChatMessage.bind(foundryApi);
             sandbox.stub(foundryApi, "createChatMessage").callsFake(async (data) => {
@@ -24,7 +24,7 @@ export function requestCheckDialogTests(context: QuenchBatchContext) {
                 messages.push(message.id);
                 return message;
             });
-            await requestSkillCheck("athletics", 21);
+            await requestSkillCheck(skill, 21);
             dialog = await render.firstCall.returnValue;
             const close = sandbox.spy(dialog, "close");
             const form = dialog.element;
@@ -93,6 +93,50 @@ export function requestCheckDialogTests(context: QuenchBatchContext) {
 
             expect(request.form.isConnected, "request dialog is still open").to.be.false;
             expect(messages, "chat messages sent after cancellation").to.be.empty;
+        });
+
+        it("defaults to the first skill and retains a clicked magic skill when the search is dismissed", async () => {
+            const request = await openRequest("");
+            const skill = request.form.querySelector<HTMLButtonElement>('button[name="skill"]')!;
+            expect(skill.value).to.equal("acrobatics");
+
+            skill.click();
+            request.form.querySelector<HTMLElement>('[data-key="firemagic"]')!.click();
+            skill.click();
+            const search = request.form.querySelector<HTMLInputElement>('[role="combobox"]')!;
+            expect(request.form.querySelector('[aria-selected="true"]')?.id).to.equal(
+                search.getAttribute("aria-activedescendant")
+            );
+            search.value = "[]";
+            search.dispatchEvent(new Event("input", { bubbles: true }));
+            expect(request.form.querySelector<HTMLElement>('[role="status"]')!.hidden).to.be.false;
+            search.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
+
+            expect(skill.getAttribute("aria-expanded")).to.equal("false");
+            expect(skill.value).to.equal("firemagic");
+            await request.submit("cancel");
+            expect(messages).to.be.empty;
+        });
+
+        it("selects a matching skill with Enter and sends the edited request only on confirmation", async () => {
+            const request = await openRequest();
+            const skill = request.form.querySelector<HTMLButtonElement>('button[name="skill"]')!;
+            expect(skill?.textContent?.trim()).to.equal("Athletik");
+            request.form.querySelector<HTMLButtonElement>('[data-action="inc-value-5"]')!.click();
+
+            skill.click();
+            const search = request.form.querySelector<HTMLInputElement>('[role="combobox"]')!;
+            search.value = "KrOb";
+            search.dispatchEvent(new Event("input", { bubbles: true }));
+            const matches = request.form.querySelectorAll<HTMLElement>('[role="option"]:not([hidden])');
+            expect(Array.from(matches, (option) => option.dataset.key)).to.deep.equal(["acrobatics"]);
+            search.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
+
+            expect(skill.textContent?.trim()).to.equal("Akrobatik");
+            expect(messages).to.be.empty;
+            await request.submit("ok");
+            expect(messages).to.have.length(1);
+            expect(foundryApi.messages.get(messages[0]).content).to.contain("@SkillCheck[Akrobatik gegen 26]");
         });
 
         it("posts a highlighted, public skill link without asking for a speaker", async () => {

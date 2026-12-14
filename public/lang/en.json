@@ -18,6 +18,8 @@
         "chooseRollActor": "Choose a character",
         "searchRollActor": "Search for a token or character",
         "noMatchingRollActor": "No matching character found.",
+        "searchSkill": "Search for a skill",
+        "noMatchingSkill": "No matching skill found.",
         "noRollActor": "You have no character who can make this check.",
         "damageType": "damage type",
         "damageCategory": "damage category",

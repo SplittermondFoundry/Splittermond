@@ -21,27 +21,8 @@
                  class="profile-img"/>
         </div>
         {{/if}}
-        {{#if actors}}
-        <div class="actor-picker">
-            <button type="button" aria-haspopup="listbox" aria-expanded="false" aria-controls="actors-{{baseId}}">
-                <span>{{#if selectedActor}}{{selectedActor.label}}{{else}}{{localize "splittermond.chooseRollActor"}}{{/if}}</span>
-                <i class="fa-solid fa-chevron-down" aria-hidden="true"></i>
-            </button>
-            <div class="actor-menu" hidden>
-                <input type="text" role="combobox" autocomplete="off" aria-autocomplete="list" aria-expanded="true"
-                       aria-controls="actors-{{baseId}}" aria-label="{{localize "splittermond.searchRollActor"}}"
-                       placeholder="{{localize "splittermond.searchRollActor"}}">
-                <ul role="listbox" id="actors-{{baseId}}" aria-label="{{localize "splittermond.chooseRollActor"}}">
-                    {{#each actors}}
-                    <li id="actor-{{@root.baseId}}-{{@index}}" role="option" data-key="{{key}}"
-                        aria-selected="{{#if (eq key ../selectedActor.key)}}true{{else}}false{{/if}}">
-                        {{label}}{{#if actorName}} <small>({{actorName}})</small>{{/if}}
-                    </li>
-                    {{/each}}
-                </ul>
-                <div role="status" hidden>{{localize "splittermond.noMatchingRollActor"}}</div>
-            </div>
-        </div>
+        {{#if actorPicker}}
+        {{{actorPicker}}}
         {{else}}
         <div class="character-name">
             {{#if selectedActor}}{{selectedActor.label}}{{else}}{{skill.actor.name}}{{/if}}

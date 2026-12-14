@@ -4,7 +4,7 @@ import { FoundryDialog } from "module/api/Application";
 import { ApplicationRenderContext, TEMPLATE_BASE_PATH } from "module/data/SplittermondApplication";
 import { RollType } from "module/config/check";
 import { activateDifficultyWheel, checkValueActions } from "./checkValue";
-import { activateActorPicker } from "./actorPicker";
+import { activateSearchablePicker, renderSearchablePicker } from "./searchablePicker";
 import type { ChatMessageMode } from "module/api/foundryTypes";
 import { MessageModeKey } from "module/api/ChatMessage";
 import { RollDifficultyType } from "module/util/rollDifficultyParser";
@@ -25,7 +25,7 @@ export interface CheckDialogRollModeEntry {
 
 export interface CheckDialogTemplateContext {
     baseId: string;
-    actors?: CheckActorSelection["actors"];
+    actorPicker?: string;
     selectedActor?: CheckActorSelection["actors"][number];
     skill: {
         actor?: { img: string; name: string };
@@ -132,7 +132,7 @@ export default class CheckDialog extends FoundryDialog {
         return input.presetRollType?.replace(/Grandmaster$/, "") as RollType | undefined;
     }
 
-    static #content(
+    static async #content(
         input: CheckDialogInput,
         selection?: CheckActorSelection,
         difficulty: number | string = input.difficulty
@@ -143,13 +143,24 @@ export default class CheckDialog extends FoundryDialog {
                 { ...mode, selected: key === input.messageMode },
             ])
         );
+        const selectedActor = selection?.actors.find((actor) => actor.key === selection.selected);
         const context: CheckDialogTemplateContext = {
             ...input,
             difficulty,
             baseId: `${new Date().toISOString()}${Math.random()}`,
             rollModes,
-            actors: selection && selection.actors.length > 1 ? selection.actors : undefined,
-            selectedActor: selection?.actors.find((actor) => actor.key === selection.selected),
+            selectedActor,
+            actorPicker:
+                selection && selection.actors.length > 1
+                    ? await renderSearchablePicker({
+                          name: "actor",
+                          options: selection.actors,
+                          selected: selectedActor,
+                          label: "splittermond.chooseRollActor",
+                          searchLabel: "splittermond.searchRollActor",
+                          emptyLabel: "splittermond.noMatchingRollActor",
+                      })
+                    : undefined,
         };
         return foundryApi.renderer(`${TEMPLATE_BASE_PATH}/apps/dialog/check-dialog.hbs`, context);
     }
@@ -237,7 +248,7 @@ export default class CheckDialog extends FoundryDialog {
                 button.classList.toggle("preset", state.class === "preset");
                 button.classList.toggle("not-preset", state.class === "not-preset");
             }
-            activateActorPicker(picker, (key) => this.#changeActor(key, selection));
+            activateSearchablePicker(picker, (key) => this.#changeActor(key, selection));
         }
 
         activateDifficultyWheel(this.element);

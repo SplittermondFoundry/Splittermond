@@ -1,13 +1,18 @@
 import { ApplicationRenderContext, TEMPLATE_BASE_PATH } from "module/data/SplittermondApplication";
 import { foundryApi } from "module/api/foundryApi";
 import { activateDifficultyWheel, checkValueActions } from "./checkValue";
+import { activateSearchablePicker, renderSearchablePicker } from "./searchablePicker";
 import { splittermond } from "module/config";
 import { FoundryDialog, type FoundryDialogType } from "module/api/Application";
 
 interface RequestCheckFormData {
     skill?: string;
     difficulty?: number;
-    skills?: { key: string; label: string }[];
+}
+
+interface RequestCheckTemplateContext {
+    skillPicker: string;
+    difficulty?: number;
 }
 
 interface SkillCheckRequestContext {
@@ -22,17 +27,24 @@ export default class RequestCheckDialog extends FoundryDialog {
     };
 
     static async create(formData: RequestCheckFormData): Promise<void> {
-        const enrichedFormData: RequestCheckFormData = {
-            ...formData,
-            skills: [...splittermond.skillGroups.general, ...splittermond.skillGroups.magic].map((skill: string) => ({
+        const skills = [...splittermond.skillGroups.general, ...splittermond.skillGroups.magic].map(
+            (skill: string) => ({
                 key: skill,
                 label: foundryApi.localize(`splittermond.skillLabel.${skill}`),
-            })),
-        };
-        const html = await foundryApi.renderer(
-            `${TEMPLATE_BASE_PATH}/apps/dialog/request-check-dialog.hbs`,
-            enrichedFormData
+            })
         );
+        const skillPicker = await renderSearchablePicker({
+            name: "skill",
+            options: skills,
+            selected: skills.find((skill) => skill.key === formData.skill) ?? skills[0],
+            label: "splittermond.skill",
+            searchLabel: "splittermond.searchSkill",
+            emptyLabel: "splittermond.noMatchingSkill",
+        });
+        const html = await foundryApi.renderer(`${TEMPLATE_BASE_PATH}/apps/dialog/request-check-dialog.hbs`, {
+            skillPicker,
+            difficulty: formData.difficulty,
+        } satisfies RequestCheckTemplateContext);
 
         const dlg = new this({
             window: {
@@ -55,7 +67,7 @@ export default class RequestCheckDialog extends FoundryDialog {
             submit: async (result: unknown, dialog: FoundryDialogType) => {
                 if (result !== "ok") return;
 
-                const skill = dialog.element.querySelector<HTMLSelectElement>('[name="skill"]')?.value ?? "";
+                const skill = dialog.element.querySelector<HTMLButtonElement>('[name="skill"]')?.value ?? "";
                 const difficulty = parseInt(
                     dialog.element.querySelector<HTMLInputElement>('[name="difficulty"]')?.value ?? ""
                 );
@@ -79,6 +91,7 @@ export default class RequestCheckDialog extends FoundryDialog {
     protected async _onRender(context: ApplicationRenderContext, options: {}): Promise<void> {
         await super._onRender(context, options);
 
+        activateSearchablePicker(this.element.querySelector<HTMLElement>(".skill-picker")!);
         activateDifficultyWheel(this.element);
     }
 }

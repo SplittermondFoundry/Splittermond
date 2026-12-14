@@ -1,7 +1,7 @@
 import { expect } from "chai";
 import { JSDOM } from "jsdom";
 import { createHtml } from "__tests__/handlebarHarness";
-import { activateActorPicker } from "module/apps/dialog/actorPicker";
+import { activateSearchablePicker, type SearchablePickerContext } from "module/apps/dialog/searchablePicker";
 import type { CheckDialogTemplateContext } from "module/apps/dialog/check-dialog";
 
 describe("Skill check actor picker", () => {
@@ -19,7 +19,15 @@ describe("Skill check actor picker", () => {
             rollModes: {},
             emphasis: [],
             skillTooltip: "",
-            actors,
+            actorPicker: createHtml("templates/apps/dialog/searchable-picker.hbs", {
+                id: "actors-check",
+                name: "actor",
+                options: actors,
+                selected: actors[1],
+                label: "splittermond.chooseRollActor",
+                searchLabel: "splittermond.searchRollActor",
+                emptyLabel: "splittermond.noMatchingRollActor",
+            } satisfies SearchablePickerContext),
             selectedActor: actors[1],
         } satisfies CheckDialogTemplateContext);
         const { window } = new JSDOM(html);
@@ -28,7 +36,7 @@ describe("Skill check actor picker", () => {
         const input = picker.querySelector("input")!;
         const trigger = picker.querySelector("button")!;
         const choices: string[] = [];
-        activateActorPicker(picker, async (key) => {
+        activateSearchablePicker(picker, async (key) => {
             choices.push(key);
         });
         trigger.click();

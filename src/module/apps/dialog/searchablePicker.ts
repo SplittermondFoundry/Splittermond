@@ -1,6 +1,28 @@
-export function activateActorPicker(picker: HTMLElement, onSelect: (key: string) => Promise<void>) {
+import { foundryApi } from "module/api/foundryApi";
+import { TEMPLATE_BASE_PATH } from "module/data/SplittermondApplication";
+
+export interface SearchablePickerContext {
+    id: string;
+    name: "actor" | "skill";
+    options: { key: string; label: string; actorName?: string }[];
+    selected?: { key: string; label: string };
+    label: string;
+    searchLabel: string;
+    emptyLabel: string;
+}
+
+let nextPickerId = 0;
+
+export function renderSearchablePicker(context: Omit<SearchablePickerContext, "id">) {
+    return foundryApi.renderer(`${TEMPLATE_BASE_PATH}/apps/dialog/searchable-picker.hbs`, {
+        ...context,
+        id: `splittermond-picker-${++nextPickerId}`,
+    } satisfies SearchablePickerContext);
+}
+
+export function activateSearchablePicker(picker: HTMLElement, onSelect?: (key: string) => Promise<void>) {
     const trigger = picker.querySelector("button")!;
-    const menu = picker.querySelector<HTMLElement>(".actor-menu")!;
+    const menu = picker.querySelector<HTMLElement>(".picker-menu")!;
     const search = menu.querySelector("input")!;
     const list = menu.querySelector("ul")!;
     const empty = menu.querySelector<HTMLElement>('[role="status"]')!;
@@ -45,6 +67,13 @@ export function activateActorPicker(picker: HTMLElement, onSelect: (key: string)
         const key = option?.dataset.key;
         if (!key) return;
         toggle(false);
+        if (!onSelect) {
+            trigger.value = key;
+            trigger.querySelector("span")!.textContent = option.querySelector("span")!.textContent;
+            for (const item of options) item.ariaSelected = String(item === option);
+            trigger.focus();
+            return;
+        }
         trigger.disabled = true;
         try {
             await onSelect(key);
@@ -62,7 +91,20 @@ export function activateActorPicker(picker: HTMLElement, onSelect: (key: string)
         }
     });
     picker.addEventListener("focusout", (event) => {
-        if (!picker.contains(event.relatedTarget as Node | null)) toggle(false);
+        const next = event.relatedTarget;
+        if (menu.hidden || picker.contains(next as Node | null)) return;
+        // Collapsing an inline menu on mousedown would move the pressed button before the click.
+        if (next instanceof HTMLElement && next.matches(":active")) {
+            const close = () => {
+                next.removeEventListener("click", close);
+                next.removeEventListener("blur", close);
+                toggle(false);
+            };
+            next.addEventListener("click", close);
+            next.addEventListener("blur", close);
+        } else {
+            toggle(false);
+        }
     });
     search.addEventListener("input", filter);
     search.addEventListener("keydown", (event) => {
