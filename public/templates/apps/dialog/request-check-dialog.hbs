@@ -1,5 +1,12 @@
 <form>
     <div class="properties-editor">
+        <label>{{localize "splittermond.chatSpeaker"}}</label>
+        <select name="speaker">
+            <option value="">{{localize "splittermond.chooseSpeaker"}}</option>
+            {{#each speakers}}
+            <option value="{{key}}" {{#if (eq key ../speaker)}}selected{{/if}}>{{label}}</option>
+            {{/each}}
+        </select>
         <label>{{localize "splittermond.skill"}}</label>
         <select name="skill">
             {{#each skills}}

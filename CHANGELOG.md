@@ -1,7 +1,12 @@
 ## Unreleased
 
+### Features
+
+- Beim Anfordern einer Fertigkeitsprobe lässt sich ein Spielercharakter auch ohne Token als Chatsprecher auswählen.
+
 ### Fixes
 
+- „Abbrechen“ im Dialog „Fertigkeitsprobe anfordern“ schließt das Fenster, ohne eine Chatnachricht zu senden.
 - Leere Bereiche der Token-Aktionsleiste lassen Mausaktionen auf der darunterliegenden Spielfläche zu.
 - Der Tickzuschlag wird jetzt auch beim Auslösen von Zaubern und Fernkampfangriffen berücksichtigt.
   Zauber ohne verkürzbare Auslösezeit bieten ebenfalls die Tick-Abrechnung an; die Verkürzung bleibt auf zwei Ticks begrenzt.

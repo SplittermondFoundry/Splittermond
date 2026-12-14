@@ -78,7 +78,7 @@ Kampf- und Zauberpatzertabellen sind implementiert. Per Drag-n-Drop können die 
 
 ### Fertigkeitswurf fordern
 
-Der Spielleiter kann mittels Makro einen Fertigkeitswurf fordern. Dafür aktiviert er das Makro und wählt die Fertigkeit und Schwierigkeit. Es wird eine Chatnachricht erstellt auf die die Spieler klicken können um einen Fertigkeitswurf auszuführen
+Im Makro „Fertigkeitsprobe anfordern“ wählt die Spielleitung Fertigkeit und Schwierigkeit. Als Chatsprecher ist das ausgewählte Token oder der eigene Charakter voreingestellt. Auch ohne Token lässt sich ein Spielercharakter auswählen. Die Auswahl bestimmt nur, unter welchem Namen die Anfrage im Chat erscheint. Alle Spieler können über den Link mit ihrer eigenen Figur würfeln.
 
 ![Screenshot](screenshots/request-skill-check.gif)
 
