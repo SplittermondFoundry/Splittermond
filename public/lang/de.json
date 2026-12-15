@@ -788,6 +788,7 @@
         "noMatchingRollActor": "Keine passende Figur gefunden.",
         "searchSkill": "Fertigkeit suchen",
         "noMatchingSkill": "Keine passende Fertigkeit gefunden.",
+        "negativeRequestDifficulty": "Die Schwierigkeit muss mindestens 0 betragen.",
         "noRollActor": "Du hast keine Figur, für die du diese Probe würfeln kannst.",
         "pleaseSelectAToken": "Bitte selektiere ein Token!",
         "applyDamage": "Schaden anwenden",

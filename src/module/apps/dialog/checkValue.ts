@@ -1,7 +1,12 @@
 import { changeValue } from "module/util/commonHtmlHandlers";
 
+function adjustValue(target: HTMLElement, step: number) {
+    const minimum = Number(target.parentElement?.dataset.min ?? -Infinity);
+    changeValue((value) => Math.max(minimum, value + step)).for(target);
+}
+
 function stepBy(step: number) {
-    return (_event: Event, target: HTMLElement) => changeValue((value) => value + step).for(target);
+    return (_event: Event, target: HTMLElement) => adjustValue(target, step);
 }
 
 export const checkValueActions = {
@@ -16,6 +21,6 @@ export const checkValueActions = {
 export function activateDifficultyWheel(form: HTMLElement) {
     const input = form.querySelector<HTMLInputElement>('input[name="difficulty"]');
     input?.addEventListener("wheel", (event) => {
-        changeValue((value) => value - Math.sign(event.deltaY)).for(input);
+        adjustValue(input, -Math.sign(event.deltaY));
     });
 }

@@ -29,7 +29,7 @@ export function requestCheckDialogTests(context: QuenchBatchContext) {
             sandbox.stub(foundryApi, "currentScene").get(() => null);
         }
 
-        async function openRequest(skill = "athletics") {
+        async function openRequest(skill = "athletics", difficulty = 21) {
             const render = sandbox.spy(RequestCheckDialog.prototype, "render");
             const createMessage = foundryApi.createChatMessage.bind(foundryApi);
             sandbox.stub(foundryApi, "createChatMessage").callsFake(async (data) => {
@@ -37,7 +37,7 @@ export function requestCheckDialogTests(context: QuenchBatchContext) {
                 messages.push(message.id);
                 return message;
             });
-            await requestSkillCheck(skill, 21);
+            await requestSkillCheck(skill, difficulty);
             dialog = await render.firstCall.returnValue;
             const close = sandbox.spy(dialog, "close");
             const form = dialog.element;
@@ -106,6 +106,53 @@ export function requestCheckDialogTests(context: QuenchBatchContext) {
 
             expect(request.form.isConnected, "request dialog is still open").to.be.false;
             expect(messages, "chat messages sent after cancellation").to.be.empty;
+        });
+
+        it("keeps a request at zero when stepping below it with buttons or the mouse wheel", async () => {
+            const { form } = await openRequest("athletics", 2);
+            const input = form.querySelector<HTMLInputElement>('[name="difficulty"]')!;
+
+            for (const action of ["dec-value-5", "dec-value-3", "dec-value"]) {
+                form.querySelector<HTMLButtonElement>(`[data-action="${action}"]`)!.click();
+                expect(input.value).to.equal("0");
+            }
+            input.dispatchEvent(new WheelEvent("wheel", { deltaY: 1 }));
+            expect(input.value).to.equal("0");
+            input.dispatchEvent(new WheelEvent("wheel", { deltaY: -1 }));
+            expect(input.value).to.equal("1");
+        });
+
+        it("opens a negative macro preset at zero and posts a usable link without a target", async () => {
+            const request = await openRequest("athletics", -5);
+            expect(request.form.querySelector<HTMLInputElement>('[name="difficulty"]')!.value).to.equal("0");
+
+            await request.submit("ok");
+
+            expect(messages).to.have.length(1);
+            expect(foundryApi.messages.get(messages[0]).content).to.contain("@SkillCheck[Athletik]");
+            const selector = `[data-message-id="${messages[0]}"] .skill-check-request a.rollable`;
+            await passesEventually(() =>
+                expect(document.querySelector<HTMLElement>(selector)?.dataset.difficulty).to.equal("0")
+            );
+        });
+
+        it("keeps a negative entry open for correction without posting a request", async () => {
+            const warn = sandbox.stub(foundryApi, "warnUser");
+            const request = await openRequest();
+            const input = request.form.querySelector<HTMLInputElement>('[name="difficulty"]')!;
+            input.value = "-5";
+
+            request.form.querySelector<HTMLButtonElement>('[data-action="ok"]')!.click();
+
+            await passesEventually(
+                () => expect(warn.calledOnceWith("splittermond.negativeRequestDifficulty")).to.be.true
+            );
+            expect(request.form.isConnected).to.be.true;
+            expect(messages).to.be.empty;
+            input.value = "5";
+            await request.submit("ok");
+            expect(messages).to.have.length(1);
+            expect(foundryApi.messages.get(messages[0]).content).to.contain("@SkillCheck[Athletik gegen 5]");
         });
 
         it("defaults to the first skill and retains a clicked magic skill when the search is dismissed", async () => {

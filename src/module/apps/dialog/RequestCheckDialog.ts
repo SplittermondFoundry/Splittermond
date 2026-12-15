@@ -43,7 +43,7 @@ export default class RequestCheckDialog extends FoundryDialog {
         });
         const html = await foundryApi.renderer(`${TEMPLATE_BASE_PATH}/apps/dialog/request-check-dialog.hbs`, {
             skillPicker,
-            difficulty: formData.difficulty,
+            difficulty: formData.difficulty === undefined ? undefined : Math.max(0, formData.difficulty),
         } satisfies RequestCheckTemplateContext);
 
         const dlg = new this({
@@ -51,6 +51,7 @@ export default class RequestCheckDialog extends FoundryDialog {
                 title: foundryApi.localize("splittermond.requestSkillCheck"),
             },
             content: html,
+            form: { closeOnSubmit: false },
             buttons: [
                 {
                     action: "cancel",
@@ -65,12 +66,21 @@ export default class RequestCheckDialog extends FoundryDialog {
                 },
             ],
             submit: async (result: unknown, dialog: FoundryDialogType) => {
-                if (result !== "ok") return;
+                if (result !== "ok") {
+                    await dialog.close();
+                    return;
+                }
+
+                const input = dialog.element.querySelector<HTMLInputElement>('[name="difficulty"]')!;
+                const value = parseFloat(input.value);
+                if (value < 0) {
+                    foundryApi.warnUser("splittermond.negativeRequestDifficulty");
+                    input.select();
+                    return;
+                }
 
                 const skill = dialog.element.querySelector<HTMLButtonElement>('[name="skill"]')?.value ?? "";
-                const difficulty = parseInt(
-                    dialog.element.querySelector<HTMLInputElement>('[name="difficulty"]')?.value ?? ""
-                );
+                const difficulty = Number.isFinite(value) ? Math.trunc(value) : 0;
                 const skillLabel = foundryApi.localize(`splittermond.skillLabel.${skill}`);
                 const versus = foundryApi.localize("splittermond.versus");
                 const link = difficulty
@@ -83,6 +93,7 @@ export default class RequestCheckDialog extends FoundryDialog {
                         link,
                     } satisfies SkillCheckRequestContext),
                 });
+                await dialog.close();
             },
         });
         dlg.render({ force: true });

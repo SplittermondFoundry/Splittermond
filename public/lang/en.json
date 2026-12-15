@@ -20,6 +20,7 @@
         "noMatchingRollActor": "No matching character found.",
         "searchSkill": "Search for a skill",
         "noMatchingSkill": "No matching skill found.",
+        "negativeRequestDifficulty": "The difficulty must be at least 0.",
         "noRollActor": "You have no character who can make this check.",
         "damageType": "damage type",
         "damageCategory": "damage category",

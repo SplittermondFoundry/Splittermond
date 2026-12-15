@@ -8,6 +8,7 @@
 ### Fixes
 
 - „Abbrechen“ im Dialog „Fertigkeitsprobe anfordern“ schließt das Fenster, ohne eine Chatnachricht zu senden.
+- Die Mindestschwierigkeit für angeforderte Fertigkeitsproben ist 0. Negative Werte führten bisher zu nicht anklickbaren Anfragen im Chat.
 - Leere Bereiche der Token-Aktionsleiste lassen Mausaktionen auf der darunterliegenden Spielfläche zu.
 - Der Tickzuschlag wird jetzt auch beim Auslösen von Zaubern und Fernkampfangriffen berücksichtigt.
   Zauber ohne verkürzbare Auslösezeit bieten ebenfalls die Tick-Abrechnung an; die Verkürzung bleibt auf zwei Ticks begrenzt.
