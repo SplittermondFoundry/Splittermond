@@ -59,7 +59,13 @@ describe("addTicks", () => {
     it("should ask the player for tick addition when askPlayer is true", async () => {
         combat.combatants = { find: () => combatant } as any;
         sandbox.stub(foundryApi, "localize").callsFake((key: string) => key);
-        sandbox.stub(FoundryDialog, "prompt").resolves(10);
+        sandbox.define(
+            FoundryDialog,
+            "prompt",
+            sandbox
+                .stub<Parameters<typeof FoundryDialog.prompt>, ReturnType<typeof FoundryDialog.prompt>>()
+                .resolves(10)
+        );
 
         await addTicks(actor, 3, { askPlayer: true });
         sinon.assert.calledOnceWithExactly(combat.setInitiative, "combatant-id", 20);

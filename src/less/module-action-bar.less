@@ -1,3 +1,15 @@
+#token-action-bar {
+    // Transparent layout space must not intercept canvas input.
+    pointer-events: none;
+
+    [data-action],
+    .token-action-bar-section,
+    .token-action-bar-popup,
+    .tooltip {
+        pointer-events: auto;
+    }
+}
+
 #token-action-bar .token-action-bar {
     position: fixed;
     display: flex;
