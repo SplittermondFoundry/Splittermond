@@ -1,12 +1,13 @@
 import { foundryApi } from "module/api/foundryApi";
+import { splittermond } from "module/config";
 import {
     SplittermondApplication,
     TEMPLATE_BASE_PATH,
     type ApplicationContextOptions,
 } from "module/data/SplittermondApplication";
-import { quickTimeSteps, splitWorldTime } from "./time";
+import { splitWorldTime } from "./time";
 import { formatWorldTime, timeStepContext } from "./presentation";
-import { worldTimeSetting } from "./settings";
+import { hideWorldTime, pauseWorldTime } from "./settings";
 import { advanceWorldTime } from "./service";
 import { WorldTimeMenu } from "./WorldTimeMenu";
 import type { WorldTimeHudContext } from "./templateInterface";
@@ -29,20 +30,20 @@ export class WorldTimeHud extends SplittermondApplication {
         return {
             ...(await super._prepareContext(options)),
             isGM: foundryApi.currentUser.isGM,
-            hidden: worldTimeSetting("hideWorldTime"),
-            paused: worldTimeSetting("pauseWorldTime"),
+            hidden: hideWorldTime.get(),
+            paused: pauseWorldTime.get(),
             busy: this.busy,
             label: formatWorldTime(foundryApi.time.worldTime),
             secondsLabel: foundryApi.format("splittermond.worldTime.seconds", {
                 value: String(splitWorldTime(foundryApi.time.worldTime).second),
             }),
-            steps: quickTimeSteps.map(timeStepContext),
+            steps: splittermond.time.quickTimeSteps.map(timeStepContext),
         };
     }
 
     override async _onRender(): Promise<void> {
         foundryApi.placeWorldTimeHud(this.element);
-        this.element.hidden = worldTimeSetting("hideWorldTime") && !foundryApi.currentUser.isGM;
+        this.element.hidden = hideWorldTime.get() && !foundryApi.currentUser.isGM;
     }
 
     refresh(): Promise<void> {

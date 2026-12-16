@@ -8,9 +8,11 @@ export function initializeWorldTime(): void {
     const refresh = () => {
         void hud?.refresh().catch((error: unknown) => console.error("Splittermond | World time display failed", error));
     };
-    registerWorldTimeSettings(refresh);
+    // Registration is queued until the other system settings have been collected during init.
+    const settingsReady = registerWorldTimeSettings(refresh);
     foundryApi.configureCombatTime(secondsPerTick());
-    foundryApi.hooks.once("ready", () => {
+    foundryApi.hooks.once("ready", async () => {
+        if (!(await settingsReady)) return;
         hud = new WorldTimeHud();
         refresh();
     });

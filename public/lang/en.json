@@ -9,6 +9,46 @@
         }
     },
     "splittermond": {
+        "worldTime": {
+            "title": "World time",
+            "date": "Day {day}, {hour}:{minute}",
+            "dateWithYear": "Year {year}, day {day}, {hour}:{minute}",
+            "minutes": "{value} min",
+            "hours": "{value} h",
+            "oneDay": "1 day",
+            "days": "{value} days",
+            "seconds": "Seconds: {value}",
+            "advance": "Advance time by {time}",
+            "rewind": "Rewind time by {time}",
+            "steps": "Move time forward or back",
+            "set": "Set the current date and time",
+            "setButton": "Set time",
+            "year": "Year",
+            "day": "Day",
+            "hour": "Hour",
+            "minute": "Minute",
+            "second": "Second",
+            "increaseField": "Increase {unit}",
+            "decreaseField": "Decrease {unit}",
+            "changePreview": "Change in world time: {seconds} seconds",
+            "setHint": "A year has 365 days (days 0–364). Changing the time affects ongoing effects. Rewinding time does not restore deleted effects.",
+            "invalidTime": "Enter a valid time using a whole year, a day from 0 to 364, an hour from 0 to 23, and minutes and seconds from 0 to 59.",
+            "changeFailed": "Could not change world time. Check your permissions, time tracking settings and connection."
+        },
+        "settings": {
+            "hideWorldTime": {
+                "name": "Hide world time",
+                "hint": "Hides the clock and quick buttons for everyone. The GM can still open the menu."
+            },
+            "pauseWorldTime": {
+                "name": "Pause time tracking",
+                "hint": "Hides the quick buttons and stops counting combat ticks. The clock and menu button stay visible. Resuming restores the buttons without adding skipped ticks. The GM can still set the time in the menu, and other modules can still change world time."
+            },
+            "worldTimeFromTicks": {
+                "name": "Track time using combat ticks",
+                "hint": "Advances or rewinds world time as combat ticks change. 120 ticks equal 1 minute. Simultaneous combats are tracked independently."
+            }
+        },
         "modifierDeprecatedPlaceholder": "Deprecated: use active effects instead",
         "notATactician": "Not a 'Taktiker'",
         "magicFumbleSorcerer": "Fumbled Spell (Sorcerer)",

@@ -4,11 +4,6 @@ export const SECONDS_PER_DAY = 24 * 60 * 60;
 export const DAYS_PER_YEAR = 365;
 export const SECONDS_PER_YEAR = DAYS_PER_YEAR * SECONDS_PER_DAY;
 
-export const timeSteps = [
-    60, 300, 900, 1800, 3600, 10800, 21600, 28800, 43200, 86400, 259200, 604800, 2592000,
-] as const;
-export const quickTimeSteps = [60, 300, 1800, 21600] as const;
-
 export interface WorldTimeComponents {
     year: number;
     day: number;

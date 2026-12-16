@@ -1,5 +1,5 @@
 import { foundryApi } from "module/api/foundryApi";
-import { worldTimeSetting } from "./settings";
+import { pauseWorldTime } from "./settings";
 import { validWorldTime } from "./time";
 
 let pending: Promise<unknown> = Promise.resolve();
@@ -20,7 +20,7 @@ function changeWorldTime(operation: () => Promise<number>): Promise<number> {
 
 export function advanceWorldTime(seconds: number): Promise<number> {
     return changeWorldTime(() => {
-        if (worldTimeSetting("pauseWorldTime")) throw new Error("World time recording is paused");
+        if (pauseWorldTime.get()) throw new Error("World time recording is paused");
         if (!validWorldTime(seconds) || !validWorldTime(foundryApi.time.worldTime + seconds)) {
             throw new RangeError("Invalid world time");
         }

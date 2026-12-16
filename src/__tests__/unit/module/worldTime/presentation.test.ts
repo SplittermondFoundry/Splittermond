@@ -3,10 +3,32 @@ import sinon from "sinon";
 import { afterEach, beforeEach, describe, it } from "mocha";
 import { JSDOM } from "jsdom";
 import { foundryApi } from "module/api/foundryApi";
+import { splittermond } from "module/config";
 import { formatWorldTime, timeFieldContexts, timeStepContext } from "module/worldTime/presentation";
-import { quickTimeSteps, timeSteps } from "module/worldTime/time";
+import { worldTimeSettings } from "module/worldTime/settings";
 import { createHtml } from "__tests__/handlebarHarness";
 import de from "../../../../../public/lang/de.json";
+import en from "../../../../../public/lang/en.json";
+
+describe("World time translations", () => {
+    function expectTranslations(german: Record<string, string>, english: Record<string, string>) {
+        expect(english).to.have.all.keys(german);
+        for (const [key, text] of Object.entries(german)) {
+            expect(english[key].trim(), key).not.to.be.empty;
+            expect(english[key].match(/\{\w+\}/g) ?? [], key).to.have.members(text.match(/\{\w+\}/g) ?? []);
+        }
+    }
+
+    it("provides the same labels, messages and placeholders in English and German", () => {
+        expectTranslations(de.splittermond.worldTime, en.splittermond.worldTime);
+    });
+
+    it("includes the name and hint of each world time setting in English", () => {
+        for (const { key } of worldTimeSettings) {
+            expectTranslations(de.splittermond.settings[key], en.splittermond.settings[key]);
+        }
+    });
+});
 
 describe("World time presentation", () => {
     beforeEach(() => {
@@ -29,16 +51,18 @@ describe("World time presentation", () => {
         expect(formatWorldTime(369 * 86400 + 14 * 3600 + 50 * 60)).to.equal("Jahr 1, Tag 4, 14:50 Uhr");
     });
 
-    it("shows the four quick steps and keeps all of them in the menu", () => {
+    it("offers the configured menu steps in both directions and keeps the four quick steps in order", () => {
         const context = {
             isGM: true,
             hidden: false,
             label: "Tag 0, 00:00 Uhr",
-            steps: quickTimeSteps.map(timeStepContext),
+            steps: splittermond.time.quickTimeSteps.map(timeStepContext),
         };
         const hud = new JSDOM(createHtml("templates/apps/world-time-hud.hbs", context)).window.document;
         const menu = new JSDOM(
-            createHtml("templates/apps/world-time-menu.hbs", { steps: timeSteps.map(timeStepContext) })
+            createHtml("templates/apps/world-time-menu.hbs", {
+                steps: splittermond.time.timeSteps.map(timeStepContext),
+            })
         ).window.document;
 
         expect(
@@ -49,10 +73,14 @@ describe("World time presentation", () => {
         expect(
             Array.from(hud.querySelectorAll<HTMLElement>('[data-action="advance"]'), (button) => button.textContent)
         ).to.deep.equal(["+1 min", "+5 min", "+30 min", "+6 h"]);
-        for (const seconds of quickTimeSteps) {
-            expect(menu.querySelector(`[data-seconds="${seconds}"]`)).not.to.equal(null);
-            expect(menu.querySelector(`[data-seconds="-${seconds}"]`)).not.to.equal(null);
-        }
+        const menuSteps = Array.from(menu.querySelectorAll<HTMLElement>('[data-action="adjustTime"]'), (button) =>
+            Number(button.dataset.seconds)
+        );
+        expect(menuSteps).to.deep.equal(
+            [60, 300, 900, 1800, 3600, 10800, 21600, 28800, 43200, 86400, 259200, 604800, 2592000].flatMap(
+                (seconds) => [-seconds, seconds]
+            )
+        );
         expect(menu.querySelector<HTMLDetailsElement>(".world-time-extra-steps")!.open).to.equal(false);
     });
 

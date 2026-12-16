@@ -1,7 +1,7 @@
 import { expect } from "chai";
 import type { QuenchBatchContext } from "@ethaks/fvtt-quench";
 import { foundryApi } from "module/api/foundryApi";
-import { setWorldTimeSetting, worldTimeSetting, worldTimeSettingKeys } from "module/worldTime/settings";
+import { hideWorldTime, pauseWorldTime, worldTimeFromTicks, worldTimeSettings } from "module/worldTime/settings";
 import { advanceWorldTime } from "module/worldTime/service";
 import { formatWorldTime } from "module/worldTime/presentation";
 import {
@@ -319,17 +319,20 @@ export function worldTimeTests(this: Mocha.Suite, { it }: QuenchBatchContext) {
         })
     );
 
-    for (const key of ["pauseWorldTime", "worldTimeFromTicks"] as const) {
+    for (const [setting, pausedValue] of [
+        [pauseWorldTime, true],
+        [worldTimeFromTicks, false],
+    ] as const) {
         it(
-            `resumes after ${key} without catching up skipped ticks`,
+            `resumes after ${setting.key} without catching up skipped ticks`,
             withClockCombat(async (combat, _actor, id) => {
                 await combat.startCombat();
                 const baseline = foundryApi.time.worldTime;
-                await setWorldTimeSetting(key, key === "pauseWorldTime");
+                await setting.set(pausedValue);
 
                 await combat.setInitiative(id, 30);
                 expect(foundryApi.time.worldTime).to.equal(baseline);
-                await setWorldTimeSetting(key, key !== "pauseWorldTime");
+                await setting.set(!pausedValue);
                 await combat.setInitiative(id, 31);
 
                 expect(foundryApi.time.worldTime - baseline).to.equal(0.5);
@@ -341,7 +344,7 @@ export function worldTimeTests(this: Mocha.Suite, { it }: QuenchBatchContext) {
         "hiding the clock does not stop combat time",
         withClockCombat(async (combat, _actor, id) => {
             await combat.startCombat();
-            await setWorldTimeSetting("hideWorldTime", true);
+            await hideWorldTime.set(true);
             const baseline = foundryApi.time.worldTime;
 
             await combat.setInitiative(id, 12);
@@ -385,7 +388,7 @@ export function worldTimeTests(this: Mocha.Suite, { it }: QuenchBatchContext) {
         "keeps the menu available when hidden and persists its recording controls",
         withWorldTime(async () => {
             await closeWorldTimeMenu();
-            await setWorldTimeSetting("hideWorldTime", true);
+            await hideWorldTime.set(true);
             await waitForWorldTimeUi();
             expect(worldTimeHud().querySelectorAll("button").length).to.equal(1);
             const menu = await openWorldTimeMenu();
@@ -393,7 +396,7 @@ export function worldTimeTests(this: Mocha.Suite, { it }: QuenchBatchContext) {
             menu.querySelector<HTMLInputElement>('[name="pauseWorldTime"]')!.click();
 
             await passesEventually(() => {
-                expect(worldTimeSetting("pauseWorldTime")).to.equal(true);
+                expect(pauseWorldTime.get()).to.equal(true);
                 expect(menu.querySelector<HTMLButtonElement>('[data-seconds="60"]')!.disabled).to.equal(false);
             });
             await waitForWorldTimeUi();
@@ -413,7 +416,7 @@ export function worldTimeTests(this: Mocha.Suite, { it }: QuenchBatchContext) {
             pauseCheckbox().click();
 
             await passesEventually(() => {
-                expect(worldTimeSetting("pauseWorldTime")).to.equal(true);
+                expect(pauseWorldTime.get()).to.equal(true);
                 expect(worldTimeQuickSteps().length, "paused quick steps are removed from the live HUD").to.equal(0);
                 expect(worldTimeHud().querySelector(".world-time-label")?.checkVisibility()).to.equal(true);
                 expect(worldTimeHud().querySelector<HTMLButtonElement>('[data-action="menu"]')?.disabled).to.equal(
@@ -426,7 +429,7 @@ export function worldTimeTests(this: Mocha.Suite, { it }: QuenchBatchContext) {
             pauseCheckbox().click();
 
             await passesEventually(() => {
-                expect(worldTimeSetting("pauseWorldTime")).to.equal(false);
+                expect(pauseWorldTime.get()).to.equal(false);
                 expect(worldTimeQuickSteps().map((button) => Number(button.dataset.seconds))).to.deep.equal([
                     60, 300, 1800, 21600,
                 ]);
@@ -448,7 +451,7 @@ export function worldTimeTests(this: Mocha.Suite, { it }: QuenchBatchContext) {
     it(
         "sets a 365-day date while paused and keeps the input independent of clock updates",
         withWorldTime(async () => {
-            await setWorldTimeSetting("pauseWorldTime", true);
+            await pauseWorldTime.set(true);
             const menu = await openWorldTimeMenu();
             const draft = { year: 1, day: 4, hour: 14, minute: 50, second: 0 };
             const destination = 369 * 86400 + 14 * 3600 + 50 * 60;
@@ -548,7 +551,7 @@ export function worldTimeTests(this: Mocha.Suite, { it }: QuenchBatchContext) {
     it(
         "adjusts an entered date while paused and discards it when the menu is closed without submitting",
         withWorldTime(async () => {
-            await setWorldTimeSetting("pauseWorldTime", true);
+            await pauseWorldTime.set(true);
             const baseline = foundryApi.time.worldTime;
             const menu = await openWorldTimeMenu();
             setWorldTimeStepsExpanded(true);
@@ -618,7 +621,9 @@ export function worldTimeTests(this: Mocha.Suite, { it }: QuenchBatchContext) {
         withWorldTime(async () => {
             await foundryApi.time.set(123.5);
             await synchronizeWorldTime();
-            for (const key of worldTimeSettingKeys) await setWorldTimeSetting(key, key !== "worldTimeFromTicks");
+            await hideWorldTime.set(true);
+            await pauseWorldTime.set(true);
+            await worldTimeFromTicks.set(false);
             await openWorldTimeMenu();
             setWorldTimeStepsExpanded(true);
             const draft = { year: "7", day: "", hour: "14", minute: "50", second: "0.5" };
@@ -636,7 +641,7 @@ export function worldTimeTests(this: Mocha.Suite, { it }: QuenchBatchContext) {
 
             expect(error).to.equal(failure);
             expect(foundryApi.time.worldTime).to.equal(123.5);
-            expect(worldTimeSettingKeys.map(worldTimeSetting)).to.deep.equal([true, true, false]);
+            expect(worldTimeSettings.map((setting) => setting.get())).to.deep.equal([true, true, false]);
             expect(worldTimeMenu(), "the originally open menu is reopened").not.to.equal(null);
             expect(readWorldTimeFields()).to.deep.equal(draft);
             expect(worldTimeMenu()!.querySelector<HTMLDetailsElement>(".world-time-extra-steps")!.open).to.equal(true);
@@ -659,7 +664,7 @@ export function worldTimeTests(this: Mocha.Suite, { it }: QuenchBatchContext) {
 
             expect(error).to.equal(failure);
             expect(foundryApi.time.worldTime).to.equal(baseline);
-            expect(worldTimeSettingKeys.map(worldTimeSetting)).to.deep.equal([false, false, true]);
+            expect(worldTimeSettings.map((setting) => setting.get())).to.deep.equal([false, false, true]);
             expect(worldTimeMenu()).to.equal(null);
             expect(worldTimeQuickSteps().every((button) => !button.disabled)).to.equal(true);
         })

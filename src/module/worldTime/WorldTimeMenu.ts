@@ -1,4 +1,5 @@
 import { foundryApi } from "module/api/foundryApi";
+import { splittermond } from "module/config";
 import type { ApplicationFormConfiguration } from "module/api/Application";
 import {
     SplittermondApplication,
@@ -6,8 +7,8 @@ import {
     type ApplicationContextOptions,
 } from "module/data/SplittermondApplication";
 import { setWorldTime } from "./service";
-import { setWorldTimeSetting, worldTimeSetting, worldTimeSettingKeys } from "./settings";
-import { joinWorldTime, splitWorldTime, timeSteps, validWorldTime } from "./time";
+import { worldTimeSettings } from "./settings";
+import { joinWorldTime, splitWorldTime, validWorldTime } from "./time";
 import { formatWorldTime, timeFieldContexts, timeStepContext } from "./presentation";
 import type { WorldTimeMenuContext } from "./templateInterface";
 
@@ -34,23 +35,23 @@ export class WorldTimeMenu extends SplittermondApplication {
             ...(await super._prepareContext(options)),
             label: formatWorldTime(foundryApi.time.worldTime),
             fields: timeFieldContexts(foundryApi.time.worldTime),
-            steps: timeSteps.map(timeStepContext),
-            settings: worldTimeSettingKeys.map((key) => ({
+            steps: splittermond.time.timeSteps.map(timeStepContext),
+            settings: worldTimeSettings.map(({ key, get }) => ({
                 key,
                 label: `splittermond.settings.${key}.name`,
                 hint: `splittermond.settings.${key}.hint`,
-                checked: worldTimeSetting(key),
+                checked: get(),
             })),
         };
     }
 
     override async _onRender(): Promise<void> {
-        for (const key of worldTimeSettingKeys) {
+        for (const { key, set } of worldTimeSettings) {
             this.element.querySelector<HTMLInputElement>(`[name="${key}"]`)?.addEventListener("change", (event) => {
                 const input = event.currentTarget;
                 if (!(input instanceof HTMLInputElement)) return;
                 const checked = input.checked;
-                void this.perform(() => setWorldTimeSetting(key, checked));
+                void this.perform(() => set(checked));
             });
         }
         this.element.querySelectorAll<HTMLInputElement>(".world-time-fields input").forEach((input) => {
@@ -89,10 +90,10 @@ export class WorldTimeMenu extends SplittermondApplication {
                     : foundryApi.format("splittermond.worldTime.changePreview", {
                           seconds: String(destination - foundryApi.time.worldTime),
                       });
-        for (const key of worldTimeSettingKeys) {
+        for (const { key, get } of worldTimeSettings) {
             const input = this.element.querySelector<HTMLInputElement>(`[name="${key}"]`);
             if (input) {
-                input.checked = worldTimeSetting(key);
+                input.checked = get();
                 input.disabled = this.busy;
             }
         }

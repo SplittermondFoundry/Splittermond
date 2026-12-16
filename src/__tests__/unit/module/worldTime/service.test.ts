@@ -2,6 +2,8 @@ import { expect } from "chai";
 import sinon from "sinon";
 import { afterEach, beforeEach, describe, it } from "mocha";
 import { foundryApi } from "module/api/foundryApi";
+import { settings } from "module/settings";
+import { pauseWorldTime, recordsCombatTime, registerWorldTimeSettings } from "module/worldTime/settings";
 import { advanceWorldTime, setWorldTime } from "module/worldTime/service";
 
 describe("World time controls", () => {
@@ -10,13 +12,16 @@ describe("World time controls", () => {
     let isGM: boolean;
     const advance = sinon.stub<[number], Promise<number>>();
     const set = sinon.stub<[number], Promise<number>>();
+    const setPaused = sinon.stub<[boolean], Promise<void>>();
 
-    beforeEach(() => {
+    beforeEach(async () => {
         seconds = 0;
         paused = false;
         isGM = true;
         advance.reset();
         set.reset();
+        setPaused.reset();
+        setPaused.resolves();
         advance.callsFake(async (delta) => {
             await Promise.resolve();
             seconds += delta;
@@ -34,7 +39,11 @@ describe("World time controls", () => {
             set,
         }));
         sinon.stub(foundryApi, "currentUser").get(() => ({ isGM }));
-        sinon.stub(foundryApi, "settings").get(() => ({ get: () => paused }));
+        sinon.stub(settings, "registerBoolean").callsFake(async (key, options) => ({
+            get: () => (key === "pauseWorldTime" ? paused : Boolean(options.default)),
+            set: key === "pauseWorldTime" ? setPaused : sinon.stub().resolves(),
+        }));
+        await registerWorldTimeSettings(() => {});
     });
     afterEach(() => sinon.restore());
 
@@ -60,9 +69,37 @@ describe("World time controls", () => {
         const result = await advanceWorldTime(60).catch((error: unknown) => error);
         await setWorldTime(120.5);
 
-        expect(result).to.be.instanceOf(Error);
+        expect(result).to.have.property("message", "World time recording is paused");
         expect(advance.called).to.equal(false);
         expect(seconds).to.equal(120.5);
+    });
+
+    it("counts combat ticks only after the registered settings are available", async () => {
+        const ready = registerWorldTimeSettings(() => {});
+
+        expect(recordsCombatTime()).to.be.false;
+        await ready;
+        expect(recordsCombatTime()).to.be.true;
+    });
+
+    it("blocks players from changing the recording setting", async () => {
+        isGM = false;
+
+        const result = await pauseWorldTime.set(true).catch((error: unknown) => error);
+
+        expect(result).to.have.property("message", "Only a GM may configure world time");
+        expect(setPaused.called).to.be.false;
+    });
+
+    it("reports a failed save from the registered setter without pausing combat time", async () => {
+        const failure = new Error("Setting could not be saved");
+        setPaused.rejects(failure);
+
+        const result = await pauseWorldTime.set(true).catch((error: unknown) => error);
+
+        expect(setPaused.calledOnceWithExactly(true)).to.be.true;
+        expect(result).to.equal(failure);
+        expect(recordsCombatTime()).to.be.true;
     });
 
     it("can change time again after a failed request", async () => {

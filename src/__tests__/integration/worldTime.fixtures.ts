@@ -4,7 +4,7 @@ import { FoundryCombat } from "module/api/Combat";
 import { ChatMessage } from "module/api/ChatMessage";
 import SplittermondCombat from "module/combat/combat";
 import type SplittermondActor from "module/actor/actor";
-import { worldTimeSettingKeys, worldTimeSetting, setWorldTimeSetting } from "module/worldTime/settings";
+import { hideWorldTime, pauseWorldTime, worldTimeFromTicks, worldTimeSettings } from "module/worldTime/settings";
 import { formatWorldTime } from "module/worldTime/presentation";
 import { queueWorldTimeChange } from "module/worldTime/service";
 import { withActor } from "./fixtures";
@@ -79,8 +79,8 @@ export async function waitForWorldTimeUi(): Promise<void> {
     await passesEventually(() => {
         expect(document.querySelectorAll(".world-time-hud").length).to.equal(1);
         expect(document.querySelectorAll(".world-time-menu").length).to.be.at.most(1);
-        const hidden = worldTimeSetting("hideWorldTime");
-        const paused = worldTimeSetting("pauseWorldTime");
+        const hidden = hideWorldTime.get();
+        const paused = pauseWorldTime.get();
         const label = worldTimeHud().querySelector(".world-time-label");
         expect(label?.textContent ?? null).to.equal(hidden ? null : formatWorldTime(foundryApi.time.worldTime));
         expect(worldTimeQuickSteps().map((button) => Number(button.dataset.seconds))).to.deep.equal(
@@ -93,9 +93,9 @@ export async function waitForWorldTimeUi(): Promise<void> {
                 formatWorldTime(foundryApi.time.worldTime)
             );
             expect(menu.querySelectorAll("button:disabled").length).to.equal(0);
-            for (const key of worldTimeSettingKeys) {
+            for (const { key, get } of worldTimeSettings) {
                 const input = menu.querySelector<HTMLInputElement>(`[name="${key}"]`)!;
-                expect(input.checked).to.equal(worldTimeSetting(key));
+                expect(input.checked).to.equal(get());
                 expect(input.disabled).to.equal(false);
             }
         }
@@ -126,14 +126,19 @@ export function withWorldTime(test: () => Promise<void>) {
     return async () => {
         await waitForWorldTimeUi();
         const originalTime = foundryApi.time.worldTime;
-        const originalSettings = worldTimeSettingKeys.map((key) => ({ key, value: worldTimeSetting(key) }));
+        const restoreSettings = worldTimeSettings.map(({ get, set }) => {
+            const value = get();
+            return () => set(value);
+        });
         // Preserve raw input, including an empty or invalid draft that must never be submitted by cleanup.
         const originalDraft = worldTimeMenu() ? readWorldTimeFields() : null;
         const originalStepsExpanded =
             worldTimeMenu()?.querySelector<HTMLDetailsElement>(".world-time-extra-steps")?.open ?? false;
         const errors: unknown[] = [];
         try {
-            for (const key of worldTimeSettingKeys) await setWorldTimeSetting(key, key === "worldTimeFromTicks");
+            await hideWorldTime.set(false);
+            await pauseWorldTime.set(false);
+            await worldTimeFromTicks.set(true);
             await waitForWorldTimeUi();
             await test();
         } catch (error) {
@@ -142,11 +147,7 @@ export function withWorldTime(test: () => Promise<void>) {
             const restore = [
                 waitForWorldTimeUi,
                 () => queueWorldTimeChange(() => foundryApi.time.set(originalTime)),
-                ...originalSettings.map(
-                    ({ key, value }) =>
-                        () =>
-                            setWorldTimeSetting(key, value)
-                ),
+                ...restoreSettings,
                 waitForWorldTimeUi,
                 async () => {
                     if (originalDraft) {
