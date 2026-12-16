@@ -67,13 +67,18 @@ export default class SplittermondCharacterSheet extends SplittermondActorSheet {
     async _prepareContext() {
         const sheetData = await super._prepareContext();
 
-        sheetData.characterDetails = ["hairColor", "eyeColor", "skinColor", "height", "weight", "birthplace"].map(
-            (field) => ({
-                name: `system.${field}`,
+        sheetData.characterDetails = [
+            ...Object.entries(sheetData.system.appearance).map(([field, value]) => ({
+                name: `system.appearance.${field}`,
                 label: `splittermond.biographyDetails.${field}`,
-                value: sheetData.system[field],
-            })
-        );
+                value,
+            })),
+            {
+                name: "system.birthplace",
+                label: "splittermond.biographyDetails.birthplace",
+                value: sheetData.system.birthplace,
+            },
+        ];
 
         sheetData.hasRestActions = true;
         sheetData.system.experience.heroLevelName = foundryApi.localize(

@@ -5,11 +5,15 @@ import type { BiographyTemplateData } from "module/actor/sheets/biographyTemplat
 
 describe("Biography editor", () => {
     const characterDetails: NonNullable<BiographyTemplateData["characterDetails"]> = [
-        { name: "system.hairColor", label: "splittermond.biographyDetails.hairColor", value: 'weißblond "<hell>"' },
-        { name: "system.eyeColor", label: "splittermond.biographyDetails.eyeColor", value: "blau" },
-        { name: "system.skinColor", label: "splittermond.biographyDetails.skinColor", value: "hell" },
-        { name: "system.height", label: "splittermond.biographyDetails.height", value: "1,92 m" },
-        { name: "system.weight", label: "splittermond.biographyDetails.weight", value: "70 kg" },
+        {
+            name: "system.appearance.hairColor",
+            label: "splittermond.biographyDetails.hairColor",
+            value: 'weißblond "<hell>"',
+        },
+        { name: "system.appearance.eyeColor", label: "splittermond.biographyDetails.eyeColor", value: "blau" },
+        { name: "system.appearance.skinColor", label: "splittermond.biographyDetails.skinColor", value: "hell" },
+        { name: "system.appearance.height", label: "splittermond.biographyDetails.height", value: "1,92 m" },
+        { name: "system.appearance.weight", label: "splittermond.biographyDetails.weight", value: "70 kg" },
         { name: "system.birthplace", label: "splittermond.biographyDetails.birthplace", value: "Tairion" },
     ];
     const editor = { target: "system.biography", value: "<p>Geschichte</p>", content: "<p>Geschichte</p>" };

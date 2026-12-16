@@ -29,11 +29,13 @@ export function biographyTest({ describe, it, expect }: QuenchBatchContext) {
         items: [],
     };
     const details: CharacterBiography = {
-        hairColor: "weißblond",
-        eyeColor: "blau",
-        skinColor: "hell",
-        height: "1,92 m",
-        weight: "70 kg",
+        appearance: {
+            hairColor: "weißblond",
+            eyeColor: "blau",
+            skinColor: "hell",
+            height: "1,92 m",
+            weight: "70 kg",
+        },
         birthplace: "Tairion",
     };
 
@@ -43,12 +45,15 @@ export function biographyTest({ describe, it, expect }: QuenchBatchContext) {
         it(
             "initializes missing details and retains them through updates and a DataModel roundtrip",
             withActor(async (actor) => {
-                for (const field of Object.keys(details)) {
-                    expect(actor.system.toObject(), `${field} defaults for older characters`).to.have.property(
-                        field,
-                        ""
-                    );
-                }
+                const system = actor.system as CharacterDataModel;
+                expect(system.appearance).to.deep.equal({
+                    hairColor: "",
+                    eyeColor: "",
+                    skinColor: "",
+                    height: "",
+                    weight: "",
+                });
+                expect(system.birthplace).to.equal("");
 
                 await actor.update({ system: details });
                 await actor.update({ "system.sex": "weiblich" });
@@ -67,11 +72,13 @@ export function biographyTest({ describe, it, expect }: QuenchBatchContext) {
                 withActor(async (actor) => {
                     await actor.update({
                         system: {
-                            hairColor: "braun",
-                            eyeColor: "grün",
-                            skinColor: "gebräunt",
-                            height: "1,75 m",
-                            weight: "80 kg",
+                            appearance: {
+                                hairColor: "braun",
+                                eyeColor: "grün",
+                                skinColor: "gebräunt",
+                                height: "1,75 m",
+                                weight: "80 kg",
+                            },
                             birthplace: "Arwingen",
                             species: { size: 5 },
                         },
@@ -88,7 +95,10 @@ export function biographyTest({ describe, it, expect }: QuenchBatchContext) {
 
                     await actor.importFromJSON(JSON.stringify(data), mode.update);
 
-                    expect(actor.system.toObject()).to.deep.contain({ ...details, height: "192 cm" });
+                    expect(actor.system.toObject()).to.deep.contain({
+                        ...details,
+                        appearance: { ...details.appearance, height: "192 cm" },
+                    });
                     expect((actor.system as CharacterDataModel).species.size).to.equal(5);
                 })
             );
@@ -105,7 +115,7 @@ export function biographyTest({ describe, it, expect }: QuenchBatchContext) {
 
                 expect(actor.system.toObject()).to.deep.contain({
                     ...details,
-                    eyeColor: "braun",
+                    appearance: { ...details.appearance, eyeColor: "braun" },
                     biography: "<p>Eigene Geschichte</p>",
                 });
             })
@@ -119,26 +129,45 @@ export function biographyTest({ describe, it, expect }: QuenchBatchContext) {
                 try {
                     await sheet.render({ force: true });
                     sheet.changeTab("editor", "primary");
-                    for (const [field, value] of Object.entries(details)) {
+                    const fields = {
+                        "appearance.hairColor": details.appearance.hairColor,
+                        "appearance.eyeColor": details.appearance.eyeColor,
+                        "appearance.skinColor": details.appearance.skinColor,
+                        "appearance.height": details.appearance.height,
+                        "appearance.weight": details.appearance.weight,
+                        birthplace: details.birthplace,
+                    };
+                    for (const [field, value] of Object.entries(fields)) {
                         const selector = `.character-details input[name='system.${field}']`;
                         const input = sheet.element.querySelector<HTMLInputElement>(selector);
                         expect(input, `${field} input is rendered`).to.exist;
                         input!.value = value;
                         input!.dispatchEvent(new Event("change", { bubbles: true }));
                         await passesEventually(() => {
-                            expect(actor.system.toObject()).to.have.property(field, value);
+                            expect(actor.system.toObject()).to.have.nested.property(field, value);
                             expect(sheet.element.querySelector<HTMLInputElement>(selector)?.value).to.equal(value);
                         });
                     }
                     await sheet.close();
                     await sheet.render({ force: true });
                     sheet.changeTab("editor", "primary");
-                    for (const [field, value] of Object.entries(details)) {
+                    for (const [field, value] of Object.entries(fields)) {
                         expect(
                             sheet.element.querySelector<HTMLInputElement>(`input[name='system.${field}']`)?.value
                         ).to.equal(value);
                     }
 
+                    const hair = sheet.element.querySelector<HTMLInputElement>(
+                        "input[name='system.appearance.hairColor']"
+                    )!;
+                    hair.value = "";
+                    hair.dispatchEvent(new Event("change", { bubbles: true }));
+                    await passesEventually(() =>
+                        expect((actor.system as CharacterDataModel).appearance).to.deep.equal({
+                            ...details.appearance,
+                            hairColor: "",
+                        })
+                    );
                     const birthplace = sheet.element.querySelector<HTMLInputElement>(
                         "input[name='system.birthplace']"
                     )!;
@@ -158,7 +187,7 @@ export function biographyTest({ describe, it, expect }: QuenchBatchContext) {
             withActor(async (actor) => {
                 const readOnlyDetails = {
                     ...details,
-                    hairColor: "dunkelkastanienbraun",
+                    appearance: { ...details.appearance, hairColor: "dunkelkastanienbraun" },
                     birthplace: "Kristallmondhafen",
                 };
                 await actor.update({
@@ -169,7 +198,7 @@ export function biographyTest({ describe, it, expect }: QuenchBatchContext) {
                     await sheet.render({ force: true });
                     sheet.changeTab("editor", "primary");
                     expect(sheet.element.querySelector(".character-details input")).to.be.null;
-                    for (const value of Object.values(readOnlyDetails)) {
+                    for (const value of [...Object.values(readOnlyDetails.appearance), readOnlyDetails.birthplace]) {
                         expect(sheet.element.querySelector(".character-details")?.textContent).to.include(value);
                     }
                     for (const label of sheet.element.querySelectorAll(".character-details label")) {

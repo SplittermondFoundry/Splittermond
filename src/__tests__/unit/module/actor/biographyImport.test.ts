@@ -13,13 +13,25 @@ describe("Genesis biography import", () => {
         });
 
         expect(result).to.deep.equal({
-            hairColor: "weißblond",
-            eyeColor: "blau",
-            skinColor: "hell",
+            appearance: {
+                hairColor: "weißblond",
+                eyeColor: "blau",
+                skinColor: "hell",
+                height: "192 cm",
+                weight: "70 kg",
+            },
             birthplace: "Tairion",
-            height: "192 cm",
-            weight: "70 kg",
         });
+    });
+
+    it("only updates the supplied appearance field", () => {
+        expect(genesisBiographyImport({ eyeColor: "braun", size: 0 })).to.deep.equal({
+            appearance: { eyeColor: "braun" },
+        });
+    });
+
+    it("imports a birthplace without adding an empty appearance object", () => {
+        expect(genesisBiographyImport({ birthplace: " Tairion " })).to.deep.equal({ birthplace: "Tairion" });
     });
 
     for (const value of [undefined, null, "", "  ", 0, false, {}]) {

@@ -137,11 +137,13 @@ function createCharacterData(
         culture: "Urban",
         education: "Scholar",
         biography: "<p>Test biography</p>",
-        hairColor: "",
-        eyeColor: "",
-        skinColor: "",
-        height: "",
-        weight: "",
+        appearance: {
+            hairColor: "",
+            eyeColor: "",
+            skinColor: "",
+            height: "",
+            weight: "",
+        },
         birthplace: "",
         attributes: {
             charisma: attribute(2),

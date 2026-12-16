@@ -2,8 +2,8 @@ import type { CharacterBiography } from "module/actor/dataModel/CharacterDataMod
 
 export interface BiographyTemplateData {
     characterDetails?: {
-        name: `system.${keyof CharacterBiography}`;
-        label: `splittermond.biographyDetails.${keyof CharacterBiography}`;
+        name: `system.appearance.${keyof CharacterBiography["appearance"]}` | "system.birthplace";
+        label: `splittermond.biographyDetails.${keyof CharacterBiography["appearance"] | "birthplace"}`;
         value: string;
     }[];
 }
