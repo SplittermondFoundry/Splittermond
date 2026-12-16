@@ -1,9 +1,7 @@
-import { parseModifiers } from "module/modifiers/parsing";
+import { parseModifiers, stringifyModifier, stringifyModifierValue, type Value } from "module/modifiers/parsing";
 import type { ModifierDefinition } from "./catalogue";
-import { isRoll } from "module/api/Roll";
 import { normalizeValue } from "module/modifiers/parsing/normalizer";
 import { parseCostString } from "module/util/costs/costParser";
-import { foundryApi } from "module/api/foundryApi";
 import { isUnscaledFeature } from "./featureValue";
 
 export interface ModifierInput {
@@ -28,7 +26,7 @@ export function buildModifier(
         delete attributes[attribute];
         return buildModifier(variant.definition, { ...input, attributes }, onError);
     }
-    const fragments = [definition.path];
+    const attributes: Record<string, Value> = {};
     const keys = Object.keys({ ...definition.requiredAttributes, ...definition.optionalAttributes }).filter(
         (key) => key !== "value"
     );
@@ -39,15 +37,12 @@ export function buildModifier(
                 return invalid(key, "required");
             continue;
         }
-        const quoted = quoteAttribute(value);
-        if (!quoted) return invalid(key, "attributeSyntax");
-        fragments.push(`${key}=${quoted}`);
+        attributes[key] = value;
     }
     if (Object.prototype.hasOwnProperty.call(definition.requiredAttributes, "value")) {
         // Feature modifiers need a positive value internally, including features without a level.
         const value = isUnscaledFeature(definition, input.attributes.feature) ? "1" : input.value.trim();
         if (!value) return invalid("value", "required");
-        if (/[=,\r\n]/.test(value)) return invalid("value", "valueSyntax");
         const numeric = Number(value);
         if (
             /^item\.(addFeature|mergeFeature)$/i.test(definition.path) &&
@@ -61,42 +56,30 @@ export function buildModifier(
             !Number.isInteger(numeric)
         )
             return invalid("value", "fumbleLevels");
-        const normalizedValue = Number.isFinite(numeric) ? String(numeric) : value;
+        const normalizedValue = Number.isFinite(numeric) ? numeric : value;
         const valueChoices = definition.requiredAttributes.value?.values;
-        if (valueChoices?.length && !valueChoices.some((choice) => choice.value === normalizedValue))
+        if (valueChoices?.length && !valueChoices.some((choice) => choice.value === String(normalizedValue)))
             return invalid("value", "valueChoice");
-        const explicitSign = !definition.cost && !definition.path.toLowerCase().endsWith(".multiplier") && numeric >= 0;
-        const compactValue = value.replace(/\s+/g, "");
-        const rollValue =
-            /\s/.test(value) && foundryApi.rollInfra.validate(value.replace(/[Ww]/g, "d")) ? compactValue : value;
-        fragments.push(Number.isFinite(numeric) ? `${explicitSign ? "+" : ""}${numeric}` : rollValue);
+        attributes.value = normalizedValue;
     }
-    const result = fragments.join(" ");
-    const parsed = parseModifiers(result);
-    if (parsed.errors.length || parsed.modifiers.length !== 1) return invalid("value", "valueSyntax");
-    const modifier = parsed.modifiers[0];
-    if (definition.cost && typeof modifier.attributes.value === "string") {
-        const value = normalizeValue(modifier.attributes.value);
+
+    const result = stringifyModifier(
+        { path: definition.path, attributes },
+        {
+            explicitSign: !definition.isCostModifier && !definition.path.toLowerCase().endsWith(".multiplier"),
+        }
+    );
+    if ("invalidAttribute" in result) {
+        const key = result.invalidAttribute;
+        return invalid(key, key === "value" ? "valueSyntax" : "attributeSyntax");
+    }
+    if (definition.isCostModifier && typeof result.value === "string") {
+        const value = normalizeValue(result.value);
         // The cost parser represents malformed cost strings as zero instead of reporting an error.
         if (typeof value === "string" && parseCostString(value).toString() === "0")
             return invalid("value", "costSyntax");
     }
-    const expectedKeys = keys.filter((key) => input.attributes[key]?.trim());
-    if (Object.prototype.hasOwnProperty.call(definition.requiredAttributes, "value")) expectedKeys.push("value");
-    if (Object.keys(modifier.attributes).length !== expectedKeys.length) return invalid("value", "valueSyntax");
-    if (expectedKeys.some((key) => !(key in modifier.attributes))) return invalid("value", "valueSyntax");
-    const invalidAttribute = keys.find(
-        (key) => input.attributes[key]?.trim() && modifier.attributes[key] !== input.attributes[key].trim()
-    );
-    if (invalidAttribute) return invalid(invalidAttribute, "attributeSyntax");
-    return result;
-}
-
-function quoteAttribute(value: string): string | null {
-    if (value.includes("=") || /[\r\n]/.test(value)) return null;
-    const quote = value.includes('"') ? "'" : '"';
-    if (value.includes(quote)) return null;
-    return `${quote}${value}${quote}`;
+    return result.text;
 }
 
 export function readModifierInput(
@@ -120,12 +103,7 @@ export function readModifierInput(
     }
     let value = "";
     for (const [key, parsedValue] of Object.entries(modifier.attributes)) {
-        const text =
-            typeof parsedValue === "object"
-                ? isRoll(parsedValue)
-                    ? parsedValue.formula.replace(/\s+/g, "")
-                    : `${parsedValue.sign < 0 ? "-" : ""}\${${parsedValue.propertyPath}}`
-                : String(parsedValue);
+        const text = stringifyModifierValue(parsedValue);
         if (key === "value") value = text;
         else attributes[key] = text;
     }

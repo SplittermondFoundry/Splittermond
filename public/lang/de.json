@@ -362,7 +362,6 @@
                 "woundmalus_nbrlevels": "Setzt die Anzahl der Gesundheitsstufen direkt auf 1, 3 oder 5. Andere positive Werte werden nicht unterstützt.",
                 "woundmalus_mod": "Negative Werte verringern die Abzüge durch Wundabzug bis höchstens 0.",
                 "woundmalus_levelmod": "Verschiebt die berechnete Wundstufe, ohne Lebenspunkte zu verändern. +1 bedeutet eine Stufe schwerer verwundet.",
-                "initiativewoundmalus": "Wirkt als Eingabe derzeit nicht auf die Initiative; deren interner Wundabzug funktioniert weiterhin. Für allgemeine Initiativeänderungen initiative verwenden.",
                 "focusregeneration_bonus": "Addiert Punkte zur Fokusregeneration bei Ruhe.",
                 "healthregeneration_bonus": "Addiert Punkte zur Lebensregeneration bei Ruhe.",
                 "tickmalus": "Ändert den allgemeinen Tick-Zuschlag.",

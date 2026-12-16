@@ -10,45 +10,48 @@ import { openModifierHelper } from "module/modifierHelper";
 import { ModifierHelper } from "module/modifierHelper/ModifierHelper";
 import sinon from "sinon";
 
-function control<T extends HTMLElement>(element: ParentNode, selector: string): T {
+function getElement<T extends HTMLElement>(element: ParentNode, selector: string): T {
     const result = element.querySelector<T>(selector);
-    if (!result) throw new Error(`Missing control ${selector}`);
+    if (!result) throw new Error(`Missing element ${selector}`);
     return result;
 }
 
 function helperElement(): HTMLElement {
-    return control(document, ".modifier-helper");
+    return getElement(document, ".modifier-helper");
 }
 
 function change(element: ParentNode, selector: string, value: string) {
-    const input = control<HTMLInputElement | HTMLSelectElement>(element, selector);
+    const input = getElement<HTMLInputElement | HTMLSelectElement>(element, selector);
     input.value = value;
     input.dispatchEvent(new Event("input", { bubbles: true }));
     input.dispatchEvent(new Event("change", { bubbles: true }));
 }
 
 async function selectModifier(path: string, expectedField: string) {
-    const picker = control<HTMLDetailsElement>(helperElement(), ".modifier-picker-main");
-    if (!picker.open) control<HTMLElement>(picker, "summary").click();
+    const picker = getElement<HTMLDetailsElement>(helperElement(), ".modifier-picker-main");
+    if (!picker.open) getElement<HTMLElement>(picker, "summary").click();
     const segments = path.split(".");
     const option = [...picker.querySelectorAll<HTMLElement>("[data-modifier-path]")]
         .filter((entry) => path === entry.dataset.modifierPath || path.startsWith(`${entry.dataset.modifierPath}.`))
         .sort((a, b) => b.dataset.modifierPath!.length - a.dataset.modifierPath!.length)[0];
     if (!option) throw new Error(`Missing modifier option ${path}`);
     const depth = option.dataset.modifierPath!.split(".").length;
-    const heading = control<HTMLButtonElement>(picker, `[data-category-heading="${option.dataset.category}"]`);
+    const heading = getElement<HTMLButtonElement>(picker, `[data-category-heading="${option.dataset.category}"]`);
     if (option.hidden) {
         if (heading.hidden)
-            control<HTMLButtonElement>(picker, `[data-category-heading="${heading.dataset.categoryParent}"]`).click();
+            getElement<HTMLButtonElement>(
+                picker,
+                `[data-category-heading="${heading.dataset.categoryParent}"]`
+            ).click();
         if (option.hidden) heading.click();
     }
-    const previous = control<HTMLElement>(helperElement(), ".modifier-helper-content");
+    const previous = getElement<HTMLElement>(helperElement(), ".modifier-helper-content");
     const changesGroup = option.getAttribute("aria-selected") !== "true";
     option.click();
     if (changesGroup)
         await passesEventually(
             () => {
-                if (control(helperElement(), ".modifier-helper-content") === previous)
+                if (getElement(helperElement(), ".modifier-helper-content") === previous)
                     throw new Error("Modifier render is still pending");
             },
             2000,
@@ -58,18 +61,18 @@ async function selectModifier(path: string, expectedField: string) {
         const parent = segments.slice(0, index).join(".");
         await selectVariant(parent, segments.slice(0, index + 1).join("."));
     }
-    await passesEventually(() => control(helperElement(), expectedField), 2000, 50);
+    await passesEventually(() => getElement(helperElement(), expectedField), 2000, 50);
 }
 
 async function selectVariant(parent: string, path: string) {
     const selector = `[data-path-parent="${parent}"]`;
-    await passesEventually(() => control(helperElement(), selector), 2000, 50);
-    const previous = control<HTMLElement>(helperElement(), selector);
+    await passesEventually(() => getElement(helperElement(), selector), 2000, 50);
+    const previous = getElement<HTMLElement>(helperElement(), selector);
     previous.click();
-    control<HTMLElement>(previous.closest(".modifier-picker")!, `[data-picker-value="${path}"]`).click();
+    getElement<HTMLElement>(previous.closest(".modifier-picker")!, `[data-picker-value="${path}"]`).click();
     await passesEventually(
         () => {
-            if (control(helperElement(), selector) === previous) throw new Error("Variant render is still pending");
+            if (getElement(helperElement(), selector) === previous) throw new Error("Variant render is still pending");
         },
         2000,
         50
@@ -89,12 +92,12 @@ async function closeHelper() {
 }
 
 async function draftAction(action: string, index?: number) {
-    const previous = control<HTMLElement>(helperElement(), ".modifier-helper-content");
+    const previous = getElement<HTMLElement>(helperElement(), ".modifier-helper-content");
     const entry = index === undefined ? "" : `[data-index="${index}"]`;
-    control<HTMLButtonElement>(previous, `[data-action="${action}"]${entry}`).click();
+    getElement<HTMLButtonElement>(previous, `[data-action="${action}"]${entry}`).click();
     await passesEventually(
         () => {
-            if (control(helperElement(), ".modifier-helper-content") === previous)
+            if (getElement(helperElement(), ".modifier-helper-content") === previous)
                 throw new Error("Draft render is still pending");
         },
         2000,
@@ -115,24 +118,24 @@ export function modifierHelperTest(context: QuenchBatchContext) {
                     const sheet = effect.sheet as SplittermondActiveEffectConfig;
                     try {
                         await sheet.render(true);
-                        control<HTMLButtonElement>(sheet.element, "[data-action=modifier-helper]").click();
+                        getElement<HTMLButtonElement>(sheet.element, "[data-action=modifier-helper]").click();
                         await passesEventually(helperElement, 2000, 50);
-                        const picker = control<HTMLDetailsElement>(helperElement(), ".modifier-picker-main");
+                        const picker = getElement<HTMLDetailsElement>(helperElement(), ".modifier-picker-main");
                         expect(picker.open).to.equal(true);
                         await passesEventually(
                             () =>
                                 expect(
-                                    control<HTMLElement>(picker, ".modifier-picker-popup").clientHeight
+                                    getElement<HTMLElement>(picker, ".modifier-picker-popup").clientHeight
                                 ).to.be.greaterThan(100),
                             2000,
                             50
                         );
                         expect(helperElement().querySelector("[data-action=addModifier]")).to.equal(null);
                         expect(
-                            control<HTMLElement>(helperElement(), ".modifier-picker-main summary span").textContent
+                            getElement<HTMLElement>(helperElement(), ".modifier-picker-main summary span").textContent
                         ).to.equal("Bitte auswählen");
                         expect(
-                            control<HTMLButtonElement>(helperElement(), "[data-action=applyModifier]").disabled
+                            getElement<HTMLButtonElement>(helperElement(), "[data-action=applyModifier]").disabled
                         ).to.equal(true);
                         expect(
                             helperElement().querySelector("[data-attribute], [name=modifierValue], output")
@@ -149,9 +152,12 @@ export function modifierHelperTest(context: QuenchBatchContext) {
                         expect(headings.every((heading) => heading.getAttribute("aria-expanded") === "false")).to.equal(
                             true
                         );
+                        expect(picker.querySelector('[data-modifier-path="actor.initiativewoundmalus"]')).to.equal(
+                            null
+                        );
                         await selectModifier("actor.woundmalus", '[data-path-parent="actor.woundmalus"]');
                         expect(
-                            control<HTMLElement>(helperElement(), '[data-path-parent="actor.woundmalus"] span')
+                            getElement<HTMLElement>(helperElement(), '[data-path-parent="actor.woundmalus"] span')
                                 .textContent
                         ).to.equal("Bitte auswählen");
                         expect(
@@ -166,9 +172,9 @@ export function modifierHelperTest(context: QuenchBatchContext) {
                             "actor.woundmalus.nbrLevels",
                         ]);
                         expect(helperElement().querySelector("[name=modifierValue]")).to.equal(null);
-                        control<HTMLButtonElement>(helperElement(), "[data-action=applyModifier]").click();
+                        getElement<HTMLButtonElement>(helperElement(), "[data-action=applyModifier]").click();
                         expect(
-                            control(helperElement(), '[data-path-parent="actor.woundmalus"]').getAttribute(
+                            getElement(helperElement(), '[data-path-parent="actor.woundmalus"]').getAttribute(
                                 "aria-invalid"
                             )
                         ).to.equal("true");
@@ -177,22 +183,22 @@ export function modifierHelperTest(context: QuenchBatchContext) {
                         expect(helperElement().querySelector("[name=modifierValue]")).to.equal(null);
                         expect(helperElement().querySelector(".modifier-variant-picker")).to.equal(null);
                         expect(
-                            control<HTMLElement>(helperElement(), ".modifier-picker-main summary").dataset.pathValue
+                            getElement<HTMLElement>(helperElement(), ".modifier-picker-main summary").dataset.pathValue
                         ).to.equal("check.require");
-                        const type = control<HTMLSelectElement>(helperElement(), "[data-attribute=type]");
+                        const type = getElement<HTMLSelectElement>(helperElement(), "[data-attribute=type]");
                         const label = type.closest(".modifier-helper-control")!;
-                        expect(control<HTMLElement>(label, ".modifier-helper-label").textContent).to.include(
+                        expect(getElement<HTMLElement>(label, ".modifier-helper-label").textContent).to.include(
                             "Probenart (Optional)"
                         );
-                        const hint = control<HTMLElement>(label, ".modifier-helper-hint");
+                        const hint = getElement<HTMLElement>(label, ".modifier-helper-hint");
                         expect(hint.textContent).to.include("Probenart");
                         expect(hint.getBoundingClientRect().top).to.be.at.least(type.getBoundingClientRect().bottom);
                         expect(hint.getBoundingClientRect().height).to.be.greaterThan(0);
                         change(helperElement(), "[data-attribute=rollType]", "standard");
-                        expect(control<HTMLOutputElement>(helperElement(), "output").value).to.equal(
+                        expect(getElement<HTMLOutputElement>(helperElement(), "output").value).to.equal(
                             'check.require rollType="standard"'
                         );
-                        control<HTMLButtonElement>(helperElement(), "[data-action=applyModifier]").click();
+                        getElement<HTMLButtonElement>(helperElement(), "[data-action=applyModifier]").click();
                         await passesEventually(
                             () => {
                                 expect(effect.getFlag("splittermond", "rawInput")).to.equal(
@@ -224,27 +230,29 @@ export function modifierHelperTest(context: QuenchBatchContext) {
                     const sheet = effect.sheet as SplittermondActiveEffectConfig;
                     try {
                         await sheet.render(true);
-                        control<HTMLButtonElement>(sheet.element, "[data-action=modifier-helper]").click();
+                        getElement<HTMLButtonElement>(sheet.element, "[data-action=modifier-helper]").click();
                         await passesEventually(helperElement, 2000, 50);
-                        const picker = control<HTMLDetailsElement>(
+                        const picker = getElement<HTMLDetailsElement>(
                             helperElement(),
                             '[data-attribute-picker="feature"]'
                         );
                         expect(helperElement().querySelector("[data-action=addFeature]")).to.equal(null);
-                        const featureBounds = control<HTMLElement>(picker, "summary").getBoundingClientRect();
-                        const valueBounds = control<HTMLInputElement>(
+                        const featureBounds = getElement<HTMLElement>(picker, "summary").getBoundingClientRect();
+                        const valueBounds = getElement<HTMLInputElement>(
                             helperElement(),
                             "[name=modifierValue]"
                         ).getBoundingClientRect();
                         expect(valueBounds.top).to.be.closeTo(featureBounds.top, 1);
                         expect(valueBounds.left).to.be.greaterThan(featureBounds.right);
-                        expect(control<HTMLElement>(picker, "summary span").textContent).to.equal("Kritisch [Stufe]");
-                        control<HTMLElement>(picker, "summary").click();
-                        const list = control<HTMLElement>(picker, ".modifier-picker-list");
+                        expect(getElement<HTMLElement>(picker, "summary span").textContent).to.equal(
+                            "Kritisch [Stufe]"
+                        );
+                        getElement<HTMLElement>(picker, "summary").click();
+                        const list = getElement<HTMLElement>(picker, ".modifier-picker-list");
                         await passesEventually(() => expect(list.clientHeight).to.be.greaterThan(0), 2000, 50);
                         expect(list.scrollHeight).to.be.greaterThan(list.clientHeight);
                         expect(getComputedStyle(list).overflowY).to.equal("auto");
-                        const mainList = control<HTMLElement>(
+                        const mainList = getElement<HTMLElement>(
                             helperElement(),
                             ".modifier-picker-main .modifier-picker-list"
                         );
@@ -260,15 +268,15 @@ export function modifierHelperTest(context: QuenchBatchContext) {
                         );
                         expect(visible.map((option) => option.dataset.pickerValue)).to.deep.equal(["Scharf"]);
                         visible[0].click();
-                        expect(control<HTMLInputElement>(helperElement(), "[data-attribute=feature]").value).to.equal(
-                            "Scharf"
-                        );
+                        expect(
+                            getElement<HTMLInputElement>(helperElement(), "[data-attribute=feature]").value
+                        ).to.equal("Scharf");
                         expect(picker.open).to.equal(false);
-                        expect(control<HTMLElement>(picker, "summary span").textContent).to.equal("Scharf [Stufe]");
-                        expect(control<HTMLOutputElement>(helperElement(), "output").value).to.equal(
+                        expect(getElement<HTMLElement>(picker, "summary span").textContent).to.equal("Scharf [Stufe]");
+                        expect(getElement<HTMLOutputElement>(helperElement(), "output").value).to.equal(
                             'item.addFeature feature="Scharf" +2'
                         );
-                        control<HTMLButtonElement>(helperElement(), "[data-action=applyModifier]").click();
+                        getElement<HTMLButtonElement>(helperElement(), "[data-action=applyModifier]").click();
                         await passesEventually(
                             () => {
                                 expect(effect.getFlag("splittermond", "rawInput")).to.equal(
@@ -280,20 +288,20 @@ export function modifierHelperTest(context: QuenchBatchContext) {
                             2500,
                             50
                         );
-                        control<HTMLButtonElement>(sheet.element, "[data-action=modifier-helper]").click();
+                        getElement<HTMLButtonElement>(sheet.element, "[data-action=modifier-helper]").click();
                         await passesEventually(helperElement, 2000, 50);
                         expect(
-                            control<HTMLElement>(helperElement(), '[data-attribute-picker="feature"] summary span')
+                            getElement<HTMLElement>(helperElement(), '[data-attribute-picker="feature"] summary span')
                                 .textContent
                         ).to.equal("Scharf [Stufe]");
-                        expect(control<HTMLInputElement>(helperElement(), "[data-attribute=feature]").value).to.equal(
-                            "Scharf"
-                        );
+                        expect(
+                            getElement<HTMLInputElement>(helperElement(), "[data-attribute=feature]").value
+                        ).to.equal("Scharf");
                         await selectModifier("check.result", "[data-attribute=category]");
                         expect(helperElement().querySelector(".modifier-variant-picker")).to.equal(null);
                         expect(helperElement().querySelector('[data-attribute-picker="feature"]')).to.equal(null);
                         expect(
-                            control<HTMLElement>(helperElement(), ".modifier-picker-main summary").dataset.pathValue
+                            getElement<HTMLElement>(helperElement(), ".modifier-picker-main summary").dataset.pathValue
                         ).to.equal("check.result");
                     } finally {
                         await closeHelper();
@@ -317,10 +325,10 @@ export function modifierHelperTest(context: QuenchBatchContext) {
                     const raw = 'actor.skills attribute1="agility" attribute2="strength" skill="acrobatics" +2';
                     try {
                         await sheet.render(true);
-                        control<HTMLButtonElement>(sheet.element, "[data-action=modifier-helper]").click();
+                        getElement<HTMLButtonElement>(sheet.element, "[data-action=modifier-helper]").click();
                         await passesEventually(helperElement, 2000, 50);
                         expect(
-                            control<HTMLElement>(helperElement(), ".modifier-picker-main summary").dataset.pathValue
+                            getElement<HTMLElement>(helperElement(), ".modifier-picker-main summary").dataset.pathValue
                         ).to.equal("actor.skills.magic");
                         expect(helperElement().querySelector(".modifier-variant-picker")).to.equal(null);
                         await selectModifier("actor.skills", "[data-attribute=attribute1]");
@@ -331,14 +339,17 @@ export function modifierHelperTest(context: QuenchBatchContext) {
                         ).to.deep.equal(["attribute1", "attribute2", "skill", "emphasis"]);
                         change(helperElement(), "[data-attribute=attribute1]", "agility");
                         change(helperElement(), "[data-attribute=attribute2]", "strength");
-                        const skills = control<HTMLDetailsElement>(helperElement(), '[data-attribute-picker="skill"]');
-                        control<HTMLElement>(skills, "summary").click();
+                        const skills = getElement<HTMLDetailsElement>(
+                            helperElement(),
+                            '[data-attribute-picker="skill"]'
+                        );
+                        getElement<HTMLElement>(skills, "summary").click();
                         expect(
                             [...skills.querySelectorAll<HTMLElement>("[data-choice-category]")].map((group) =>
                                 group.getAttribute("aria-label")
                             )
                         ).to.deep.equal(["Allgemeine Fertigkeiten", "Kampffertigkeiten", "Magieschulen"]);
-                        const skillList = control<HTMLElement>(skills, ".modifier-picker-list");
+                        const skillList = getElement<HTMLElement>(skills, ".modifier-picker-list");
                         await passesEventually(() => expect(skillList.clientHeight).to.be.greaterThan(0), 2000, 50);
                         expect(getComputedStyle(skillList).overflowY).to.equal("auto");
                         for (const heading of skills.querySelectorAll("[data-category-heading]"))
@@ -346,11 +357,11 @@ export function modifierHelperTest(context: QuenchBatchContext) {
                         expect(
                             skills.querySelector("[data-choice-category] [data-picker-value]:not([hidden])")
                         ).to.equal(null);
-                        const magicHeading = control<HTMLButtonElement>(skills, '[data-category-heading="magic"]');
+                        const magicHeading = getElement<HTMLButtonElement>(skills, '[data-category-heading="magic"]');
                         magicHeading.click();
                         expect(skills.open).to.equal(true);
                         expect(magicHeading.getAttribute("aria-expanded")).to.equal("true");
-                        const firstMagic = control<HTMLElement>(
+                        const firstMagic = getElement<HTMLElement>(
                             skills,
                             '[data-choice-category="magic"] [data-picker-value]'
                         );
@@ -366,26 +377,27 @@ export function modifierHelperTest(context: QuenchBatchContext) {
                                 .map((group) => group.dataset.choiceCategory)
                         ).to.deep.equal(["general"]);
                         expect(
-                            control(skills, '[data-category-heading="general"]').getAttribute("aria-expanded")
+                            getElement(skills, '[data-category-heading="general"]').getAttribute("aria-expanded")
                         ).to.equal("true");
-                        const search = control<HTMLInputElement>(skills, 'input[type="search"]');
+                        const search = getElement<HTMLInputElement>(skills, 'input[type="search"]');
                         search.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true }));
-                        expect(document.activeElement).to.equal(control(skills, '[data-picker-value="acrobatics"]'));
+                        expect(document.activeElement).to.equal(getElement(skills, '[data-picker-value="acrobatics"]'));
                         document.activeElement!.dispatchEvent(
                             new KeyboardEvent("keydown", { key: "Enter", bubbles: true })
                         );
                         expect(skills.open).to.equal(false);
                         expect(
-                            control(skills, '[data-category-heading="general"]').getAttribute("aria-expanded")
+                            getElement(skills, '[data-category-heading="general"]').getAttribute("aria-expanded")
                         ).to.equal("false");
                         expect(magicHeading.getAttribute("aria-expanded")).to.equal("true");
-                        expect(control<HTMLElement>(skills, "summary").textContent).to.include("Akrobatik");
+                        expect(getElement<HTMLElement>(skills, "summary").textContent).to.include("Akrobatik");
                         change(helperElement(), "[name=modifierValue]", "2");
-                        expect(control<HTMLOutputElement>(helperElement(), "output").value).to.equal(raw);
+                        expect(getElement<HTMLOutputElement>(helperElement(), "output").value).to.equal(raw);
                         expect(
-                            control<HTMLElement>(helperElement(), '[data-attribute-picker="skill"] summary').textContent
+                            getElement<HTMLElement>(helperElement(), '[data-attribute-picker="skill"] summary')
+                                .textContent
                         ).to.include("Akrobatik");
-                        control<HTMLButtonElement>(helperElement(), "[data-action=applyModifier]").click();
+                        getElement<HTMLButtonElement>(helperElement(), "[data-action=applyModifier]").click();
                         await passesEventually(
                             () => {
                                 expect(effect.getFlag("splittermond", "rawInput")).to.equal(raw);
@@ -401,19 +413,19 @@ export function modifierHelperTest(context: QuenchBatchContext) {
                             2500,
                             50
                         );
-                        control<HTMLButtonElement>(sheet.element, "[data-action=modifier-helper]").click();
+                        getElement<HTMLButtonElement>(sheet.element, "[data-action=modifier-helper]").click();
                         await passesEventually(helperElement, 2000, 50);
                         expect(helperElement().querySelector(".modifier-variant-picker")).to.equal(null);
                         expect(
-                            control<HTMLSelectElement>(helperElement(), "[data-attribute=attribute1]").value
+                            getElement<HTMLSelectElement>(helperElement(), "[data-attribute=attribute1]").value
                         ).to.equal("agility");
                         expect(
-                            control<HTMLSelectElement>(helperElement(), "[data-attribute=attribute2]").value
+                            getElement<HTMLSelectElement>(helperElement(), "[data-attribute=attribute2]").value
                         ).to.equal("strength");
-                        expect(control<HTMLSelectElement>(helperElement(), "[data-attribute=skill]").value).to.equal(
+                        expect(getElement<HTMLSelectElement>(helperElement(), "[data-attribute=skill]").value).to.equal(
                             "acrobatics"
                         );
-                        expect(control<HTMLOutputElement>(helperElement(), "output").value).to.equal(raw);
+                        expect(getElement<HTMLOutputElement>(helperElement(), "output").value).to.equal(raw);
                     } finally {
                         await closeHelper();
                         await sheet.close();
@@ -436,20 +448,20 @@ export function modifierHelperTest(context: QuenchBatchContext) {
                     const raw = 'actor.splinterpoints.bonus skill="acrobatics" +5';
                     try {
                         await sheet.render(true);
-                        control<HTMLButtonElement>(sheet.element, "[data-action=modifier-helper]").click();
+                        getElement<HTMLButtonElement>(sheet.element, "[data-action=modifier-helper]").click();
                         await passesEventually(helperElement, 2000, 50);
                         expect(helperElement().querySelector("[data-attribute=skill]")).to.equal(null);
-                        expect(control<HTMLOutputElement>(helperElement(), "output").value).to.equal(
+                        expect(getElement<HTMLOutputElement>(helperElement(), "output").value).to.equal(
                             "actor.splinterpoints +2"
                         );
                         await selectVariant("actor.splinterpoints", "actor.splinterpoints.bonus");
-                        expect(control<HTMLSelectElement>(helperElement(), "[data-attribute=skill]").value).to.equal(
+                        expect(getElement<HTMLSelectElement>(helperElement(), "[data-attribute=skill]").value).to.equal(
                             "acrobatics"
                         );
                         change(helperElement(), "[data-attribute=skill]", "acrobatics");
                         change(helperElement(), "[name=modifierValue]", "5");
-                        expect(control<HTMLOutputElement>(helperElement(), "output").value).to.equal(raw);
-                        control<HTMLButtonElement>(helperElement(), "[data-action=applyModifier]").click();
+                        expect(getElement<HTMLOutputElement>(helperElement(), "output").value).to.equal(raw);
+                        getElement<HTMLButtonElement>(helperElement(), "[data-action=applyModifier]").click();
                         await passesEventually(
                             () => {
                                 expect(effect.getFlag("splittermond", "rawInput")).to.equal(raw);
@@ -461,14 +473,14 @@ export function modifierHelperTest(context: QuenchBatchContext) {
                             2500,
                             50
                         );
-                        control<HTMLButtonElement>(sheet.element, "[data-action=modifier-helper]").click();
+                        getElement<HTMLButtonElement>(sheet.element, "[data-action=modifier-helper]").click();
                         await passesEventually(helperElement, 2000, 50);
-                        expect(control<HTMLSelectElement>(helperElement(), "[data-attribute=skill]").value).to.equal(
+                        expect(getElement<HTMLSelectElement>(helperElement(), "[data-attribute=skill]").value).to.equal(
                             "acrobatics"
                         );
                         await selectVariant("actor.splinterpoints", "actor.splinterpoints");
                         expect(helperElement().querySelector("[data-attribute=skill]")).to.equal(null);
-                        expect(control<HTMLOutputElement>(helperElement(), "output").value).to.equal(
+                        expect(getElement<HTMLOutputElement>(helperElement(), "output").value).to.equal(
                             "actor.splinterpoints +5"
                         );
                         await closeHelper();
@@ -499,21 +511,21 @@ export function modifierHelperTest(context: QuenchBatchContext) {
                         const sheet = effect.sheet as SplittermondActiveEffectConfig;
                         try {
                             await sheet.render(true);
-                            control<HTMLButtonElement>(sheet.element, "[data-action=modifier-helper]").click();
+                            getElement<HTMLButtonElement>(sheet.element, "[data-action=modifier-helper]").click();
                             await passesEventually(helperElement, 2000, 50);
                             expect(
-                                control<HTMLElement>(helperElement(), ".modifier-picker summary span").textContent
+                                getElement<HTMLElement>(helperElement(), ".modifier-picker summary span").textContent
                             ).to.equal(group);
                             await selectVariant(group, variant);
                             await passesEventually(
                                 () =>
-                                    expect(control<HTMLOutputElement>(helperElement(), "output").value).to.equal(
+                                    expect(getElement<HTMLOutputElement>(helperElement(), "output").value).to.equal(
                                         `${canonical} +3`
                                     ),
                                 2000,
                                 50
                             );
-                            control<HTMLButtonElement>(helperElement(), "[data-action=applyModifier]").click();
+                            getElement<HTMLButtonElement>(helperElement(), "[data-action=applyModifier]").click();
                             await passesEventually(
                                 () => {
                                     expect(effect.getFlag("splittermond", "rawInput")).to.equal(`${canonical} +3`);
@@ -529,10 +541,11 @@ export function modifierHelperTest(context: QuenchBatchContext) {
                                 2000,
                                 50
                             );
-                            control<HTMLButtonElement>(sheet.element, "[data-action=modifier-helper]").click();
+                            getElement<HTMLButtonElement>(sheet.element, "[data-action=modifier-helper]").click();
                             await passesEventually(helperElement, 2000, 50);
                             expect(
-                                control<HTMLElement>(helperElement(), `[data-path-parent="${group}"]`).dataset.pathValue
+                                getElement<HTMLElement>(helperElement(), `[data-path-parent="${group}"]`).dataset
+                                    .pathValue
                             ).to.equal(variant);
                         } finally {
                             await closeHelper();
@@ -556,10 +569,10 @@ export function modifierHelperTest(context: QuenchBatchContext) {
                     const sheet = effect.sheet as SplittermondActiveEffectConfig;
                     try {
                         await sheet.render(true);
-                        control<HTMLButtonElement>(sheet.element, "[data-action=modifier-helper]").click();
+                        getElement<HTMLButtonElement>(sheet.element, "[data-action=modifier-helper]").click();
                         await passesEventually(helperElement, 2000, 50);
                         await selectVariant("actor.woundmalus", "actor.woundmalus.nbrLevels");
-                        const select = control<HTMLSelectElement>(helperElement(), "select[name=modifierValue]");
+                        const select = getElement<HTMLSelectElement>(helperElement(), "select[name=modifierValue]");
                         expect(
                             [...select.options]
                                 .filter((option) => !option.disabled && option.value)
@@ -569,16 +582,16 @@ export function modifierHelperTest(context: QuenchBatchContext) {
                         expect(select.selectedOptions[0].disabled).to.equal(true);
                         expect(select.getAttribute("aria-invalid")).to.equal("true");
                         expect(helperElement().querySelector("input[name=modifierValue]")).to.equal(null);
-                        expect(control<HTMLOutputElement>(helperElement(), "output").value).to.equal("");
-                        control<HTMLButtonElement>(helperElement(), "[data-action=applyModifier]").click();
+                        expect(getElement<HTMLOutputElement>(helperElement(), "output").value).to.equal("");
+                        getElement<HTMLButtonElement>(helperElement(), "[data-action=applyModifier]").click();
                         expect(effect.getFlag("splittermond", "rawInput")).to.equal("woundmalus.mod +2");
                         change(helperElement(), "[name=modifierValue]", "3");
-                        expect(control(helperElement(), "[name=modifierValue]")).to.equal(select);
+                        expect(getElement(helperElement(), "[name=modifierValue]")).to.equal(select);
                         expect(select.getAttribute("aria-invalid")).to.equal("false");
-                        expect(control<HTMLOutputElement>(helperElement(), "output").value).to.equal(
+                        expect(getElement<HTMLOutputElement>(helperElement(), "output").value).to.equal(
                             "actor.woundmalus.nbrLevels +3"
                         );
-                        control<HTMLButtonElement>(helperElement(), "[data-action=applyModifier]").click();
+                        getElement<HTMLButtonElement>(helperElement(), "[data-action=applyModifier]").click();
                         await passesEventually(
                             () => {
                                 expect(effect.getFlag("splittermond", "rawInput")).to.equal(
@@ -592,10 +605,10 @@ export function modifierHelperTest(context: QuenchBatchContext) {
                             2500,
                             50
                         );
-                        control<HTMLButtonElement>(sheet.element, "[data-action=modifier-helper]").click();
+                        getElement<HTMLButtonElement>(sheet.element, "[data-action=modifier-helper]").click();
                         await passesEventually(helperElement, 2000, 50);
                         expect(
-                            control<HTMLSelectElement>(helperElement(), "select[name=modifierValue]").value
+                            getElement<HTMLSelectElement>(helperElement(), "select[name=modifierValue]").value
                         ).to.equal("3");
                     } finally {
                         await closeHelper();
@@ -617,25 +630,28 @@ export function modifierHelperTest(context: QuenchBatchContext) {
                     const sheet = effect.sheet as SplittermondActiveEffectConfig;
                     try {
                         await sheet.render(true);
-                        control<HTMLButtonElement>(sheet.element, "[data-action=modifier-helper]").click();
+                        getElement<HTMLButtonElement>(sheet.element, "[data-action=modifier-helper]").click();
                         await passesEventually(helperElement, 2000, 50);
                         await selectModifier("item.castDuration", "[data-attribute=unit]");
-                        expect(control<HTMLSelectElement>(helperElement(), "[data-attribute=unit]").value).to.equal(
+                        expect(getElement<HTMLSelectElement>(helperElement(), "[data-attribute=unit]").value).to.equal(
                             "T"
                         );
-                        const skills = control<HTMLDetailsElement>(helperElement(), '[data-attribute-picker="skill"]');
-                        control<HTMLElement>(skills, "summary").click();
+                        const skills = getElement<HTMLDetailsElement>(
+                            helperElement(),
+                            '[data-attribute-picker="skill"]'
+                        );
+                        getElement<HTMLElement>(skills, "summary").click();
                         expect(skills.querySelector('[data-picker-value="acrobatics"]')).to.equal(null);
                         expect(skills.querySelector("[data-category-heading]")).to.equal(null);
-                        control<HTMLElement>(skills, '[data-picker-value="arcanelore"]').click();
+                        getElement<HTMLElement>(skills, '[data-picker-value="arcanelore"]').click();
                         change(helperElement(), "[name=modifierValue]", "2");
                         await selectVariant("item.castDuration", "item.castDuration.multiplier");
                         expect(helperElement().querySelector("[data-attribute=unit]")).to.equal(null);
                         await selectVariant("item.castDuration", "item.castDuration");
-                        expect(control<HTMLSelectElement>(helperElement(), "[data-attribute=unit]").value).to.equal(
+                        expect(getElement<HTMLSelectElement>(helperElement(), "[data-attribute=unit]").value).to.equal(
                             "T"
                         );
-                        control<HTMLButtonElement>(helperElement(), "[data-action=applyModifier]").click();
+                        getElement<HTMLButtonElement>(helperElement(), "[data-action=applyModifier]").click();
                         await passesEventually(
                             () => {
                                 expect(effect.system.modifiers[0].attributes.unit).to.equal("T");
@@ -645,12 +661,12 @@ export function modifierHelperTest(context: QuenchBatchContext) {
                             2500,
                             50
                         );
-                        control<HTMLButtonElement>(sheet.element, "[data-action=modifier-helper]").click();
+                        getElement<HTMLButtonElement>(sheet.element, "[data-action=modifier-helper]").click();
                         await passesEventually(helperElement, 2000, 50);
-                        expect(control<HTMLSelectElement>(helperElement(), "[data-attribute=unit]").value).to.equal(
+                        expect(getElement<HTMLSelectElement>(helperElement(), "[data-attribute=unit]").value).to.equal(
                             "T"
                         );
-                        expect(control<HTMLOutputElement>(helperElement(), "output").value).to.equal(
+                        expect(getElement<HTMLOutputElement>(helperElement(), "output").value).to.equal(
                             'item.castDuration unit="T" skill="arcanelore" +2'
                         );
                     } finally {
@@ -674,21 +690,21 @@ export function modifierHelperTest(context: QuenchBatchContext) {
                     const sheet = effect.sheet as SplittermondActiveEffectConfig;
                     try {
                         await sheet.render(true);
-                        control<HTMLButtonElement>(sheet.element, "[data-action=modifier-helper]").click();
+                        getElement<HTMLButtonElement>(sheet.element, "[data-action=modifier-helper]").click();
                         await passesEventually(helperElement, 2000, 50);
-                        const unit = control<HTMLElement>(
+                        const unit = getElement<HTMLElement>(
                             helperElement(),
                             "[data-attribute=unit]"
                         ).getBoundingClientRect();
-                        const value = control<HTMLElement>(
+                        const value = getElement<HTMLElement>(
                             helperElement(),
                             "[name=modifierValue]"
                         ).getBoundingClientRect();
-                        const skill = control<HTMLElement>(
+                        const skill = getElement<HTMLElement>(
                             helperElement(),
                             '[data-attribute-picker="skill"] summary'
                         ).getBoundingClientRect();
-                        const item = control<HTMLElement>(
+                        const item = getElement<HTMLElement>(
                             helperElement(),
                             "[data-attribute=item]"
                         ).getBoundingClientRect();
@@ -698,14 +714,17 @@ export function modifierHelperTest(context: QuenchBatchContext) {
                         expect(item.top).to.be.greaterThan(skill.bottom);
                         change(helperElement(), "[data-attribute=unit]", "min");
                         change(helperElement(), "[name=modifierValue]", "3");
-                        control<HTMLElement>(helperElement(), ".modifier-picker summary").click();
+                        getElement<HTMLElement>(helperElement(), ".modifier-picker summary").click();
                         change(helperElement(), "[name=modifierSearch]", "item");
-                        control<HTMLInputElement>(helperElement(), "[name=modifierSort][value=alphabetical]").click();
-                        control<HTMLElement>(helperElement(), ".modifier-picker summary").click();
+                        getElement<HTMLInputElement>(
+                            helperElement(),
+                            "[name=modifierSort][value=alphabetical]"
+                        ).click();
+                        getElement<HTMLElement>(helperElement(), ".modifier-picker summary").click();
                         await selectVariant("item.castDuration", "item.castDuration.multiplier");
                         await passesEventually(
                             () =>
-                                expect(control<HTMLOutputElement>(helperElement(), "output").value).to.equal(
+                                expect(getElement<HTMLOutputElement>(helperElement(), "output").value).to.equal(
                                     "item.castDuration.multiplier 3"
                                 ),
                             2000,
@@ -714,13 +733,13 @@ export function modifierHelperTest(context: QuenchBatchContext) {
                         expect(helperElement().querySelector("[data-attribute=unit]")).to.equal(null);
                         expect(helperElement().querySelector("[data-attribute=itemType]")).to.equal(null);
                         expect(
-                            control<HTMLInputElement>(helperElement(), "[name=modifierSort][value=alphabetical]")
+                            getElement<HTMLInputElement>(helperElement(), "[name=modifierSort][value=alphabetical]")
                                 .checked
                         ).to.equal(true);
-                        expect(control<HTMLInputElement>(helperElement(), "[name=modifierSearch]").value).to.equal(
+                        expect(getElement<HTMLInputElement>(helperElement(), "[name=modifierSearch]").value).to.equal(
                             "item"
                         );
-                        control<HTMLButtonElement>(helperElement(), "[data-action=applyModifier]").click();
+                        getElement<HTMLButtonElement>(helperElement(), "[data-action=applyModifier]").click();
                         await passesEventually(
                             () => {
                                 expect(effect.system.modifiers[0].path).to.equal("item.castDuration.multiplier");
@@ -751,16 +770,16 @@ export function modifierHelperTest(context: QuenchBatchContext) {
                         const sheet = effect.sheet as SplittermondActiveEffectConfig;
                         try {
                             await sheet.render(true);
-                            control<HTMLButtonElement>(sheet.element, "[data-action=modifier-helper]").click();
+                            getElement<HTMLButtonElement>(sheet.element, "[data-action=modifier-helper]").click();
                             await passesEventually(helperElement, 2000, 50);
                             expect(
-                                control<HTMLElement>(helperElement(), ".modifier-picker summary span").textContent
+                                getElement<HTMLElement>(helperElement(), ".modifier-picker summary span").textContent
                             ).to.equal(family);
                             expect(
-                                control<HTMLSelectElement>(helperElement(), "[data-attribute=damageType]").value
+                                getElement<HTMLSelectElement>(helperElement(), "[data-attribute=damageType]").value
                             ).to.equal("cold");
                             change(helperElement(), "[data-attribute=damageType]", "electric");
-                            control<HTMLButtonElement>(helperElement(), "[data-action=applyModifier]").click();
+                            getElement<HTMLButtonElement>(helperElement(), "[data-action=applyModifier]").click();
                             await passesEventually(
                                 () => {
                                     expect(effect.getFlag("splittermond", "rawInput")).to.equal(
@@ -776,10 +795,10 @@ export function modifierHelperTest(context: QuenchBatchContext) {
                                 2000,
                                 50
                             );
-                            control<HTMLButtonElement>(sheet.element, "[data-action=modifier-helper]").click();
+                            getElement<HTMLButtonElement>(sheet.element, "[data-action=modifier-helper]").click();
                             await passesEventually(helperElement, 2000, 50);
                             expect(
-                                control<HTMLSelectElement>(helperElement(), "[data-attribute=damageType]").value
+                                getElement<HTMLSelectElement>(helperElement(), "[data-attribute=damageType]").value
                             ).to.equal("electric");
                         } finally {
                             await closeHelper();
@@ -803,20 +822,23 @@ export function modifierHelperTest(context: QuenchBatchContext) {
                     const sheet = effect.sheet as SplittermondActiveEffectConfig;
                     try {
                         await sheet.render(true);
-                        control<HTMLButtonElement>(sheet.element, "[data-action=modifier-helper]").click();
+                        getElement<HTMLButtonElement>(sheet.element, "[data-action=modifier-helper]").click();
                         await passesEventually(helperElement, 2000, 50);
                         expect(
-                            control<HTMLElement>(helperElement(), ".modifier-picker summary span").textContent
+                            getElement<HTMLElement>(helperElement(), ".modifier-picker summary span").textContent
                         ).to.equal("defense");
                         await selectModifier("focus.reduction", "[data-attribute=type]");
                         change(helperElement(), "[name=modifierValue]", "K1V1");
-                        const skills = control<HTMLDetailsElement>(helperElement(), '[data-attribute-picker="skill"]');
-                        control<HTMLElement>(skills, "summary").click();
+                        const skills = getElement<HTMLDetailsElement>(
+                            helperElement(),
+                            '[data-attribute-picker="skill"]'
+                        );
+                        getElement<HTMLElement>(skills, "summary").click();
                         expect(skills.querySelector("[data-category-heading]")).to.equal(null);
                         expect(skills.querySelector('[data-picker-value="arcanelore"]')).to.equal(null);
                         change(skills, 'input[type="search"]', "feuer");
-                        control<HTMLElement>(skills, '[data-picker-value="firemagic"]').click();
-                        control<HTMLButtonElement>(helperElement(), "[data-action=applyModifier]").click();
+                        getElement<HTMLElement>(skills, '[data-picker-value="firemagic"]').click();
+                        getElement<HTMLButtonElement>(helperElement(), "[data-action=applyModifier]").click();
                         await passesEventually(
                             () => {
                                 expect(effect.system.costModifiers).to.have.length(1);
@@ -830,12 +852,12 @@ export function modifierHelperTest(context: QuenchBatchContext) {
                         );
                         await sheet.close();
                         await sheet.render(true);
-                        control<HTMLButtonElement>(sheet.element, "[data-action=modifier-helper]").click();
+                        getElement<HTMLButtonElement>(sheet.element, "[data-action=modifier-helper]").click();
                         await passesEventually(helperElement, 2000, 50);
-                        expect(control<HTMLInputElement>(helperElement(), "[name=modifierValue]").value).to.equal(
+                        expect(getElement<HTMLInputElement>(helperElement(), "[name=modifierValue]").value).to.equal(
                             "K1V1"
                         );
-                        expect(control<HTMLSelectElement>(helperElement(), "[data-attribute=skill]").value).to.equal(
+                        expect(getElement<HTMLSelectElement>(helperElement(), "[data-attribute=skill]").value).to.equal(
                             "firemagic"
                         );
                     } finally {
@@ -855,24 +877,24 @@ export function modifierHelperTest(context: QuenchBatchContext) {
                 const sheet = item.sheet as SplittermondItemEffectsSheet;
                 try {
                     await sheet.render(true);
-                    control<HTMLInputElement>(sheet.element, ".effect-modifier-input").value = "defense +1";
-                    control<HTMLButtonElement>(sheet.element, "[data-action=modifier-helper]").click();
+                    getElement<HTMLInputElement>(sheet.element, ".effect-modifier-input").value = "defense +1";
+                    getElement<HTMLButtonElement>(sheet.element, "[data-action=modifier-helper]").click();
                     await passesEventually(helperElement, 2000, 50);
                     await selectModifier("item.damage", "[data-attribute=damageType]");
                     change(helperElement(), "[name=modifierValue]", "2");
                     change(helperElement(), "[data-attribute=itemType]", "weapon");
-                    control<HTMLButtonElement>(helperElement(), "[data-action=applyModifier]").click();
+                    getElement<HTMLButtonElement>(helperElement(), "[data-action=applyModifier]").click();
                     await passesEventually(
                         () => {
-                            expect(control<HTMLInputElement>(sheet.element, ".effect-modifier-input").value).to.equal(
-                                'defense +1, item.damage itemType="weapon" +2'
-                            );
+                            expect(
+                                getElement<HTMLInputElement>(sheet.element, ".effect-modifier-input").value
+                            ).to.equal('defense +1, item.damage itemType="weapon" +2');
                         },
                         2000,
                         50
                     );
                     expect(item.effects.size).to.equal(0);
-                    control<HTMLButtonElement>(sheet.element, "[data-action=add-effect]").click();
+                    getElement<HTMLButtonElement>(sheet.element, "[data-action=add-effect]").click();
                     await passesEventually(() => expect(item.effects.size).to.equal(2), 2500, 50);
                     const effects = item.effects.contents as SplittermondActiveEffect[];
                     expect(
@@ -898,43 +920,43 @@ export function modifierHelperTest(context: QuenchBatchContext) {
                 const sheet = armor.sheet as SplittermondItemEffectsSheet;
                 try {
                     await sheet.render(true);
-                    control<HTMLButtonElement>(sheet.element, "[data-action=modifier-helper]").click();
+                    getElement<HTMLButtonElement>(sheet.element, "[data-action=modifier-helper]").click();
                     await passesEventually(helperElement, 2000, 50);
                     await selectModifier("item.addFeature", "[data-attribute=feature]");
-                    expect(control<HTMLInputElement>(helperElement(), "[data-attribute=item]").value).to.equal(
+                    expect(getElement<HTMLInputElement>(helperElement(), "[data-attribute=item]").value).to.equal(
                         armor.name
                     );
-                    const picker = control<HTMLElement>(helperElement(), '[data-attribute-picker="feature"]');
+                    const picker = getElement<HTMLElement>(helperElement(), '[data-attribute-picker="feature"]');
                     expect(picker.querySelector('[data-picker-value="Stabil"]')).not.to.equal(null);
                     expect(picker.querySelector('[data-picker-value="Dornen"]')).to.equal(null);
                     expect(picker.querySelector('[data-picker-value="Behinderung"]')).to.equal(null);
-                    control<HTMLElement>(picker, "summary").click();
-                    control<HTMLElement>(picker, '[data-picker-value="Kälteschutz"]').click();
-                    await passesEventually(() => control(helperElement(), "select[name=modifierValue]"), 2000, 50);
-                    const value = control<HTMLSelectElement>(helperElement(), "select[name=modifierValue]");
+                    getElement<HTMLElement>(picker, "summary").click();
+                    getElement<HTMLElement>(picker, '[data-picker-value="Kälteschutz"]').click();
+                    await passesEventually(() => getElement(helperElement(), "select[name=modifierValue]"), 2000, 50);
+                    const value = getElement<HTMLSelectElement>(helperElement(), "select[name=modifierValue]");
                     expect(value.value).to.equal("1");
                     expect([...value.options].map((option) => option.value)).to.deep.equal(["", "1", "2"]);
-                    const checkbox = control<HTMLInputElement>(helperElement(), "[data-adjustment-enabled]");
+                    const checkbox = getElement<HTMLInputElement>(helperElement(), "[data-adjustment-enabled]");
                     expect(checkbox.getBoundingClientRect().width).to.equal(20);
                     expect(checkbox.getBoundingClientRect().height).to.equal(20);
                     change(helperElement(), "[name=modifierValue]", "2");
                     const feature = 'item.addFeature feature="Kälteschutz" item="Helper cold armor" +2';
-                    expect(control<HTMLOutputElement>(helperElement(), "output").value).to.equal(
+                    expect(getElement<HTMLOutputElement>(helperElement(), "output").value).to.equal(
                         `${feature}, handicap +2`
                     );
                     checkbox.click();
-                    expect(control<HTMLOutputElement>(helperElement(), "output").value).to.equal(feature);
+                    expect(getElement<HTMLOutputElement>(helperElement(), "output").value).to.equal(feature);
                     checkbox.click();
-                    control<HTMLButtonElement>(helperElement(), "[data-action=applyModifier]").click();
+                    getElement<HTMLButtonElement>(helperElement(), "[data-action=applyModifier]").click();
                     await passesEventually(
                         () =>
-                            expect(control<HTMLInputElement>(sheet.element, ".effect-modifier-input").value).to.equal(
-                                `${feature}, handicap +2`
-                            ),
+                            expect(
+                                getElement<HTMLInputElement>(sheet.element, ".effect-modifier-input").value
+                            ).to.equal(`${feature}, handicap +2`),
                         2000,
                         50
                     );
-                    control<HTMLButtonElement>(sheet.element, "[data-action=add-effect]").click();
+                    getElement<HTMLButtonElement>(sheet.element, "[data-action=add-effect]").click();
                     await passesEventually(
                         () => {
                             const effects = armor.effects.contents as SplittermondActiveEffect[];
@@ -970,22 +992,22 @@ export function modifierHelperTest(context: QuenchBatchContext) {
                 const sheet = effect.sheet as SplittermondActiveEffectConfig;
                 try {
                     await sheet.render(true);
-                    control<HTMLButtonElement>(sheet.element, "[data-action=modifier-helper]").click();
+                    getElement<HTMLButtonElement>(sheet.element, "[data-action=modifier-helper]").click();
                     await passesEventually(helperElement, 2000, 50);
-                    expect(control<HTMLInputElement>(helperElement(), "[data-attribute=item]").value).to.equal("");
-                    expect(control<HTMLElement>(helperElement(), "[data-feature-adjustment] p").textContent).to.equal(
-                        "Höchstens einmal."
-                    );
-                    const picker = control<HTMLElement>(helperElement(), '[data-attribute-picker="feature"]');
+                    expect(getElement<HTMLInputElement>(helperElement(), "[data-attribute=item]").value).to.equal("");
+                    expect(
+                        getElement<HTMLElement>(helperElement(), "[data-feature-adjustment] p").textContent
+                    ).to.equal("Höchstens einmal.");
+                    const picker = getElement<HTMLElement>(helperElement(), '[data-attribute-picker="feature"]');
                     expect(picker.querySelector('[data-picker-value="Gehärtet"]')).not.to.equal(null);
                     expect(picker.querySelector('[data-picker-value="Deckung"]')).not.to.equal(null);
                     expect(picker.querySelector('[data-picker-value="Stabil"]')).to.equal(null);
                     expect(picker.querySelector('[data-picker-value="Verbesserte Exaktheit"]')).to.equal(null);
-                    expect(control<HTMLOutputElement>(helperElement(), "output").value).to.equal(
+                    expect(getElement<HTMLOutputElement>(helperElement(), "output").value).to.equal(
                         'item.mergeFeature feature="Verbesserte Defensive" +1'
                     );
                     await selectModifier("item.addFeature", "[data-attribute=feature]");
-                    expect(control<HTMLInputElement>(helperElement(), "[data-attribute=item]").value).to.equal(
+                    expect(getElement<HTMLInputElement>(helperElement(), "[data-attribute=item]").value).to.equal(
                         shield.name
                     );
                 } finally {
@@ -1013,39 +1035,46 @@ export function modifierHelperTest(context: QuenchBatchContext) {
                     let effectSheet: SplittermondActiveEffectConfig | undefined;
                     try {
                         await sheet.render(true);
-                        control<HTMLButtonElement>(sheet.element, "[data-action=modifier-helper]").click();
+                        getElement<HTMLButtonElement>(sheet.element, "[data-action=modifier-helper]").click();
                         await passesEventually(helperElement, 2000, 50);
                         await selectModifier(path, "[data-attribute=feature]");
-                        const picker = control<HTMLElement>(helperElement(), '[data-attribute-picker="feature"]');
-                        control<HTMLElement>(picker, "summary").click();
+                        const picker = getElement<HTMLElement>(helperElement(), '[data-attribute-picker="feature"]');
+                        getElement<HTMLElement>(picker, "summary").click();
                         change(picker, 'input[type="search"]', "Verbesserter Kritischer Schaden");
-                        control<HTMLElement>(picker, '[data-picker-value="Verbesserter Kritischer Schaden"]').click();
-                        await passesEventually(() => control(helperElement(), "[data-adjustment-enabled]"), 2000, 50);
+                        getElement<HTMLElement>(
+                            picker,
+                            '[data-picker-value="Verbesserter Kritischer Schaden"]'
+                        ).click();
+                        await passesEventually(
+                            () => getElement(helperElement(), "[data-adjustment-enabled]"),
+                            2000,
+                            50
+                        );
                         expect(
-                            control<HTMLInputElement>(helperElement(), "[data-adjustment-enabled]").checked
+                            getElement<HTMLInputElement>(helperElement(), "[data-adjustment-enabled]").checked
                         ).to.equal(true);
-                        expect(control<HTMLInputElement>(helperElement(), "[data-attribute=item]").value).to.equal(
+                        expect(getElement<HTMLInputElement>(helperElement(), "[data-attribute=item]").value).to.equal(
                             weapon.name
                         );
                         const raw = `${path} feature="Verbesserter Kritischer Schaden" item="Helper improved critical" +1, item.addFeature feature="Kritisch" item="Helper improved critical" +2`;
-                        expect(control<HTMLOutputElement>(helperElement(), "output").value).to.equal(raw);
+                        expect(getElement<HTMLOutputElement>(helperElement(), "output").value).to.equal(raw);
                         await draftAction("addModifier");
                         await draftAction("editModifier", 0);
                         expect(helperElement().querySelector("[data-feature-row]")).to.equal(null);
                         expect(
-                            control<HTMLInputElement>(helperElement(), "[data-adjustment-enabled]").checked
+                            getElement<HTMLInputElement>(helperElement(), "[data-adjustment-enabled]").checked
                         ).to.equal(true);
-                        expect(control<HTMLOutputElement>(helperElement(), "output").value).to.equal(raw);
-                        control<HTMLButtonElement>(helperElement(), "[data-action=applyModifier]").click();
+                        expect(getElement<HTMLOutputElement>(helperElement(), "output").value).to.equal(raw);
+                        getElement<HTMLButtonElement>(helperElement(), "[data-action=applyModifier]").click();
                         await passesEventually(
                             () =>
                                 expect(
-                                    control<HTMLInputElement>(sheet.element, ".effect-modifier-input").value
+                                    getElement<HTMLInputElement>(sheet.element, ".effect-modifier-input").value
                                 ).to.equal(raw),
                             2000,
                             50
                         );
-                        control<HTMLButtonElement>(sheet.element, "[data-action=add-effect]").click();
+                        getElement<HTMLButtonElement>(sheet.element, "[data-action=add-effect]").click();
                         await passesEventually(
                             () => {
                                 expect(weapon.effects.size).to.equal(2);
@@ -1064,12 +1093,12 @@ export function modifierHelperTest(context: QuenchBatchContext) {
                         )!;
                         effectSheet = effect.sheet as SplittermondActiveEffectConfig;
                         await effectSheet.render(true);
-                        control<HTMLButtonElement>(effectSheet.element, "[data-action=modifier-helper]").click();
+                        getElement<HTMLButtonElement>(effectSheet.element, "[data-action=modifier-helper]").click();
                         await passesEventually(helperElement, 2000, 50);
-                        const checkbox = control<HTMLInputElement>(helperElement(), "[data-adjustment-enabled]");
+                        const checkbox = getElement<HTMLInputElement>(helperElement(), "[data-adjustment-enabled]");
                         expect(checkbox.checked).to.equal(false);
                         expect(checkbox.disabled).to.equal(true);
-                        expect(control<HTMLOutputElement>(helperElement(), "output").value).to.equal(
+                        expect(getElement<HTMLOutputElement>(helperElement(), "output").value).to.equal(
                             raw.split(", ")[0]
                         );
                     } finally {
@@ -1090,36 +1119,36 @@ export function modifierHelperTest(context: QuenchBatchContext) {
                 const sheet = item.sheet as SplittermondItemEffectsSheet;
                 try {
                     await sheet.render(true);
-                    control<HTMLButtonElement>(sheet.element, "[data-action=modifier-helper]").click();
+                    getElement<HTMLButtonElement>(sheet.element, "[data-action=modifier-helper]").click();
                     await passesEventually(helperElement, 2000, 50);
                     await selectModifier("item.addFeature", "[data-attribute=feature]");
                     change(helperElement(), "[data-attribute=feature]", "Fertigkeitsbonus");
                     await passesEventually(
-                        () => control(helperElement(), "[data-feature-adjustment] [data-attribute=skill]"),
+                        () => getElement(helperElement(), "[data-feature-adjustment] [data-attribute=skill]"),
                         2000,
                         50
                     );
-                    const value = control<HTMLSelectElement>(helperElement(), "[name=modifierValue]");
+                    const value = getElement<HTMLSelectElement>(helperElement(), "[name=modifierValue]");
                     expect(value.tagName).to.equal("SELECT");
                     expect(value.value).to.equal("1");
                     expect([...value.options].map((option) => option.value)).to.deep.equal(["", "1", "2", "3"]);
-                    const adjustment = control<HTMLElement>(helperElement(), "[data-feature-adjustment]");
-                    const picker = control<HTMLElement>(adjustment, '[data-attribute-picker="skill"]');
-                    control<HTMLElement>(picker, "summary").click();
+                    const adjustment = getElement<HTMLElement>(helperElement(), "[data-feature-adjustment]");
+                    const picker = getElement<HTMLElement>(adjustment, '[data-attribute-picker="skill"]');
+                    getElement<HTMLElement>(picker, "summary").click();
                     change(picker, 'input[type="search"]', "Akrobatik");
-                    control<HTMLElement>(picker, '[data-picker-value="acrobatics"]').click();
+                    getElement<HTMLElement>(picker, '[data-picker-value="acrobatics"]').click();
                     change(adjustment, "[data-attribute=emphasis]", "Balance");
                     change(helperElement(), "[name=modifierValue]", "2");
                     change(helperElement(), "[data-attribute=item]", item.name);
                     const raw =
                         'item.addFeature feature="Fertigkeitsbonus" item="Helper skill improvement" +2, actor.skills skill="acrobatics" emphasis="Balance" +2';
-                    expect(control<HTMLOutputElement>(helperElement(), "output").value).to.equal(raw);
-                    control<HTMLButtonElement>(helperElement(), "[data-action=applyModifier]").click();
+                    expect(getElement<HTMLOutputElement>(helperElement(), "output").value).to.equal(raw);
+                    getElement<HTMLButtonElement>(helperElement(), "[data-action=applyModifier]").click();
                     await passesEventually(
                         () =>
-                            expect(control<HTMLInputElement>(sheet.element, ".effect-modifier-input").value).to.equal(
-                                raw
-                            ),
+                            expect(
+                                getElement<HTMLInputElement>(sheet.element, ".effect-modifier-input").value
+                            ).to.equal(raw),
                         2000,
                         50
                     );
@@ -1128,7 +1157,7 @@ export function modifierHelperTest(context: QuenchBatchContext) {
                         2000,
                         50
                     );
-                    control<HTMLButtonElement>(sheet.element, "[data-action=add-effect]").click();
+                    getElement<HTMLButtonElement>(sheet.element, "[data-action=add-effect]").click();
                     await passesEventually(
                         () => {
                             expect(item.effects.size).to.equal(2);
@@ -1161,11 +1190,11 @@ export function modifierHelperTest(context: QuenchBatchContext) {
                     { name: "Helper multiple modifiers", type: "weapon" },
                 ])) as SplittermondItem[];
                 const sheet = item.sheet as SplittermondItemEffectsSheet;
-                const input = () => control<HTMLInputElement>(sheet.element, ".effect-modifier-input");
+                const input = () => getElement<HTMLInputElement>(sheet.element, ".effect-modifier-input");
                 try {
                     await sheet.render(true);
                     input().value = "defense +1";
-                    control<HTMLButtonElement>(sheet.element, "[data-action=modifier-helper]").click();
+                    getElement<HTMLButtonElement>(sheet.element, "[data-action=modifier-helper]").click();
                     await passesEventually(helperElement, 2000, 50);
                     await selectModifier("item.damage", "[name=modifierValue]");
                     change(helperElement(), "[data-attribute=item]", "Sword, Shield");
@@ -1175,22 +1204,24 @@ export function modifierHelperTest(context: QuenchBatchContext) {
                     change(helperElement(), "[name=modifierValue]", "K1V1");
                     change(helperElement(), "[data-attribute=skill]", "firemagic");
                     await draftAction("editModifier", 0);
-                    expect(control<HTMLInputElement>(helperElement(), "[data-attribute=item]").value).to.equal(
+                    expect(getElement<HTMLInputElement>(helperElement(), "[data-attribute=item]").value).to.equal(
                         "Sword, Shield"
                     );
                     change(helperElement(), "[name=modifierValue]", "3");
                     await draftAction("editModifier", 1);
-                    expect(control<HTMLInputElement>(helperElement(), "[name=modifierValue]").value).to.equal("K1V1");
+                    expect(getElement<HTMLInputElement>(helperElement(), "[name=modifierValue]").value).to.equal(
+                        "K1V1"
+                    );
                     await draftAction("addModifier");
                     await selectModifier("speed", "[name=modifierValue]");
                     await draftAction("removeModifier", 2);
                     expect(input().value).to.equal("defense +1");
                     expect(item.effects.size).to.equal(0);
                     const draft = 'item.damage item="Sword, Shield" +3, focus.reduction skill="firemagic" K1V1';
-                    expect(control<HTMLOutputElement>(helperElement(), "output").value).to.equal(draft);
-                    control<HTMLButtonElement>(helperElement(), "[data-action=applyModifier]").click();
+                    expect(getElement<HTMLOutputElement>(helperElement(), "output").value).to.equal(draft);
+                    getElement<HTMLButtonElement>(helperElement(), "[data-action=applyModifier]").click();
                     await passesEventually(() => expect(input().value).to.equal(`defense +1, ${draft}`), 2000, 50);
-                    control<HTMLButtonElement>(sheet.element, "[data-action=add-effect]").click();
+                    getElement<HTMLButtonElement>(sheet.element, "[data-action=add-effect]").click();
                     await passesEventually(
                         () => {
                             const effects = item.effects.contents as SplittermondActiveEffect[];
@@ -1239,35 +1270,35 @@ export function modifierHelperTest(context: QuenchBatchContext) {
                 const sheet = weapon.sheet as SplittermondItemEffectsSheet;
                 try {
                     await sheet.render(true);
-                    control<HTMLButtonElement>(sheet.element, "[data-action=modifier-helper]").click();
+                    getElement<HTMLButtonElement>(sheet.element, "[data-action=modifier-helper]").click();
                     await passesEventually(helperElement, 2000, 50);
                     for (const [feature, value] of [
                         ["Scharf", "2"],
                         ["Kritisch", "3"],
                     ]) {
                         await selectModifier("item.addFeature", "[data-attribute=feature]");
-                        const picker = control<HTMLDetailsElement>(
+                        const picker = getElement<HTMLDetailsElement>(
                             helperElement(),
                             '[data-attribute-picker="feature"]'
                         );
-                        control<HTMLElement>(picker, "summary").click();
-                        control<HTMLElement>(picker, `[data-picker-value="${feature}"]`).click();
+                        getElement<HTMLElement>(picker, "summary").click();
+                        getElement<HTMLElement>(picker, `[data-picker-value="${feature}"]`).click();
                         change(helperElement(), "[name=modifierValue]", value);
                         if (feature === "Scharf") await draftAction("addModifier");
                     }
                     const raw =
                         'item.addFeature feature="Scharf" item="Helper multiple features" +2, item.addFeature feature="Kritisch" item="Helper multiple features" +3';
-                    expect(control<HTMLOutputElement>(helperElement(), "output").value).to.equal(raw);
-                    control<HTMLButtonElement>(helperElement(), "[data-action=applyModifier]").click();
+                    expect(getElement<HTMLOutputElement>(helperElement(), "output").value).to.equal(raw);
+                    getElement<HTMLButtonElement>(helperElement(), "[data-action=applyModifier]").click();
                     await passesEventually(
                         () =>
-                            expect(control<HTMLInputElement>(sheet.element, ".effect-modifier-input").value).to.equal(
-                                raw
-                            ),
+                            expect(
+                                getElement<HTMLInputElement>(sheet.element, ".effect-modifier-input").value
+                            ).to.equal(raw),
                         2000,
                         50
                     );
-                    control<HTMLButtonElement>(sheet.element, "[data-action=add-effect]").click();
+                    getElement<HTMLButtonElement>(sheet.element, "[data-action=add-effect]").click();
                     await passesEventually(
                         () => {
                             expect(weapon.effects.size).to.equal(2);
@@ -1294,73 +1325,75 @@ export function modifierHelperTest(context: QuenchBatchContext) {
                     const sheet = weapon.sheet as SplittermondItemEffectsSheet;
                     try {
                         await sheet.render(true);
-                        control<HTMLButtonElement>(sheet.element, "[data-action=modifier-helper]").click();
+                        getElement<HTMLButtonElement>(sheet.element, "[data-action=modifier-helper]").click();
                         await passesEventually(helperElement, 2000, 50);
                         await selectModifier(path, "[data-attribute=feature]");
                         change(helperElement(), "[data-attribute=feature]", "Wuchtig");
-                        expect(control<HTMLInputElement>(helperElement(), "[name=modifierValue]").required).to.equal(
+                        expect(getElement<HTMLInputElement>(helperElement(), "[name=modifierValue]").required).to.equal(
                             false
                         );
                         expect(
-                            control<HTMLElement>(helperElement(), ".modifier-helper-value").getBoundingClientRect()
+                            getElement<HTMLElement>(helperElement(), ".modifier-helper-value").getBoundingClientRect()
                                 .height
                         ).to.equal(0);
                         expect(
-                            control<HTMLElement>(
+                            getElement<HTMLElement>(
                                 helperElement(),
                                 '[data-attribute-picker="feature"]'
                             ).getBoundingClientRect().width
                         ).to.be.closeTo(
-                            control<HTMLElement>(helperElement(), ".modifier-helper-field-grid").getBoundingClientRect()
-                                .width,
+                            getElement<HTMLElement>(
+                                helperElement(),
+                                ".modifier-helper-field-grid"
+                            ).getBoundingClientRect().width,
                             1
                         );
                         await draftAction("addFeature");
-                        const firstRow = control<HTMLElement>(helperElement(), "[data-feature-row]");
+                        const firstRow = getElement<HTMLElement>(helperElement(), "[data-feature-row]");
                         change(firstRow, "[data-attribute=feature]", "Freihändig");
-                        expect(control<HTMLInputElement>(firstRow, "[name=modifierValue]").value).to.equal("");
-                        expect(control<HTMLInputElement>(firstRow, "[name=modifierValue]").required).to.equal(false);
+                        expect(getElement<HTMLInputElement>(firstRow, "[name=modifierValue]").value).to.equal("");
+                        expect(getElement<HTMLInputElement>(firstRow, "[name=modifierValue]").required).to.equal(false);
                         expect(
-                            control<HTMLElement>(firstRow, ".modifier-helper-value").getBoundingClientRect().height
+                            getElement<HTMLElement>(firstRow, ".modifier-helper-value").getBoundingClientRect().height
                         ).to.equal(0);
                         await draftAction("addFeature");
                         const rows = [...helperElement().querySelectorAll<HTMLElement>("[data-feature-row]")];
                         change(rows[1], "[data-attribute=feature]", "Kritisch");
-                        expect(control<HTMLInputElement>(rows[1], "[name=modifierValue]").required).to.equal(true);
+                        expect(getElement<HTMLInputElement>(rows[1], "[name=modifierValue]").required).to.equal(true);
                         expect(
-                            control<HTMLElement>(rows[1], ".modifier-helper-value").getBoundingClientRect().height
+                            getElement<HTMLElement>(rows[1], ".modifier-helper-value").getBoundingClientRect().height
                         ).to.be.greaterThan(20);
                         change(rows[1], "[name=modifierValue]", "3");
                         change(rows[1], "[data-attribute=feature]", "Wuchtig");
                         expect(
-                            control<HTMLElement>(rows[1], ".modifier-helper-value").getBoundingClientRect().height
+                            getElement<HTMLElement>(rows[1], ".modifier-helper-value").getBoundingClientRect().height
                         ).to.equal(0);
-                        expect(control<HTMLOutputElement>(helperElement(), "output").value).to.include(
+                        expect(getElement<HTMLOutputElement>(helperElement(), "output").value).to.include(
                             `${path} feature="Wuchtig" item="Helper unscaled features" +1`
                         );
                         change(rows[1], "[data-attribute=feature]", "Kritisch");
-                        expect(control<HTMLInputElement>(rows[1], "[name=modifierValue]").value).to.equal("3");
+                        expect(getElement<HTMLInputElement>(rows[1], "[name=modifierValue]").value).to.equal("3");
                         const raw = `${path} feature="Wuchtig" item="Helper unscaled features" +1, ${path} feature="Freihändig" item="Helper unscaled features" +1, ${path} feature="Kritisch" item="Helper unscaled features" +3`;
-                        expect(control<HTMLOutputElement>(helperElement(), "output").value).to.equal(raw);
+                        expect(getElement<HTMLOutputElement>(helperElement(), "output").value).to.equal(raw);
                         await draftAction("addModifier");
                         await draftAction("editModifier", 0);
-                        expect(control<HTMLInputElement>(helperElement(), "[name=modifierValue]").required).to.equal(
+                        expect(getElement<HTMLInputElement>(helperElement(), "[name=modifierValue]").required).to.equal(
                             false
                         );
                         expect(
-                            control<HTMLElement>(helperElement(), ".modifier-helper-value").getBoundingClientRect()
+                            getElement<HTMLElement>(helperElement(), ".modifier-helper-value").getBoundingClientRect()
                                 .height
                         ).to.equal(0);
-                        control<HTMLButtonElement>(helperElement(), "[data-action=applyModifier]").click();
+                        getElement<HTMLButtonElement>(helperElement(), "[data-action=applyModifier]").click();
                         await passesEventually(
                             () =>
                                 expect(
-                                    control<HTMLInputElement>(sheet.element, ".effect-modifier-input").value
+                                    getElement<HTMLInputElement>(sheet.element, ".effect-modifier-input").value
                                 ).to.equal(raw),
                             2000,
                             50
                         );
-                        control<HTMLButtonElement>(sheet.element, "[data-action=add-effect]").click();
+                        getElement<HTMLButtonElement>(sheet.element, "[data-action=add-effect]").click();
                         await passesEventually(
                             () => {
                                 expect(weapon.effects.size).to.equal(3);
@@ -1400,30 +1433,30 @@ export function modifierHelperTest(context: QuenchBatchContext) {
                     const sheet = weapon.sheet as SplittermondItemEffectsSheet;
                     try {
                         await sheet.render(true);
-                        control<HTMLButtonElement>(sheet.element, "[data-action=modifier-helper]").click();
+                        getElement<HTMLButtonElement>(sheet.element, "[data-action=modifier-helper]").click();
                         await passesEventually(helperElement, 2000, 50);
                         await selectModifier(path, "[data-attribute=feature]");
-                        const firstPicker = control<HTMLDetailsElement>(
+                        const firstPicker = getElement<HTMLDetailsElement>(
                             helperElement(),
                             '[data-attribute-picker="feature"]'
                         );
-                        control<HTMLElement>(firstPicker, "summary").click();
-                        control<HTMLElement>(firstPicker, '[data-picker-value="Scharf"]').click();
-                        const primaryValue = control<HTMLInputElement>(helperElement(), "[name=modifierValue]");
+                        getElement<HTMLElement>(firstPicker, "summary").click();
+                        getElement<HTMLElement>(firstPicker, '[data-picker-value="Scharf"]').click();
+                        const primaryValue = getElement<HTMLInputElement>(helperElement(), "[name=modifierValue]");
                         for (const invalid of ["-2", "1.5"]) {
                             change(helperElement(), "[name=modifierValue]", invalid);
                             expect(primaryValue.getAttribute("aria-invalid")).to.equal("true");
                             expect(
-                                control<HTMLElement>(
+                                getElement<HTMLElement>(
                                     helperElement(),
                                     `[id="${primaryValue.getAttribute("aria-errormessage")}"]`
                                 ).textContent
                             ).to.equal("Bitte eine positive ganze Zahl als Merkmalsstufe angeben.");
-                            control<HTMLButtonElement>(helperElement(), "[data-action=applyModifier]").click();
+                            getElement<HTMLButtonElement>(helperElement(), "[data-action=applyModifier]").click();
                             expect(document.body.contains(helperElement())).to.equal(true);
-                            expect(control<HTMLInputElement>(sheet.element, ".effect-modifier-input").value).to.equal(
-                                ""
-                            );
+                            expect(
+                                getElement<HTMLInputElement>(sheet.element, ".effect-modifier-input").value
+                            ).to.equal("");
                             expect(weapon.effects.size).to.equal(0);
                         }
                         change(helperElement(), "[name=modifierValue]", "2");
@@ -1431,59 +1464,62 @@ export function modifierHelperTest(context: QuenchBatchContext) {
                         change(helperElement(), "[data-attribute=itemType]", "weapon");
                         change(helperElement(), "[data-attribute=skill]", "blades");
                         await draftAction("addFeature");
-                        let row = control<HTMLElement>(helperElement(), "[data-feature-row]");
-                        const value = control<HTMLInputElement>(row, "[name=modifierValue]");
-                        const picker = control<HTMLDetailsElement>(row, '[data-attribute-picker="feature"]');
-                        expect(document.activeElement).to.equal(control(picker, "summary"));
+                        let row = getElement<HTMLElement>(helperElement(), "[data-feature-row]");
+                        const value = getElement<HTMLInputElement>(row, "[name=modifierValue]");
+                        const picker = getElement<HTMLDetailsElement>(row, '[data-attribute-picker="feature"]');
+                        expect(document.activeElement).to.equal(getElement(picker, "summary"));
                         expect(value.getBoundingClientRect().top).to.be.closeTo(
-                            control<HTMLElement>(picker, "summary").getBoundingClientRect().top,
+                            getElement<HTMLElement>(picker, "summary").getBoundingClientRect().top,
                             1
                         );
                         expect(
-                            control<HTMLElement>(row, "[data-action=removeFeature]").getBoundingClientRect().bottom
+                            getElement<HTMLElement>(row, "[data-action=removeFeature]").getBoundingClientRect().bottom
                         ).to.be.at.most(value.getBoundingClientRect().top);
-                        control<HTMLElement>(picker, "summary").click();
+                        getElement<HTMLElement>(picker, "summary").click();
                         change(picker, 'input[type="search"]', "kritisch");
-                        control<HTMLElement>(picker, '[data-picker-value="Kritisch"]').click();
+                        getElement<HTMLElement>(picker, '[data-picker-value="Kritisch"]').click();
                         for (const invalid of ["-2", "1.5", "0"]) {
                             change(row, "[name=modifierValue]", invalid);
                             expect(
-                                control<HTMLElement>(row, ".modifier-helper-value .modifier-helper-error").textContent
+                                getElement<HTMLElement>(row, ".modifier-helper-value .modifier-helper-error")
+                                    .textContent
                             ).to.equal("Bitte eine positive ganze Zahl als Merkmalsstufe angeben.");
                             expect(value.getAttribute("aria-invalid")).to.equal("true");
-                            control<HTMLButtonElement>(helperElement(), "[data-action=applyModifier]").click();
+                            getElement<HTMLButtonElement>(helperElement(), "[data-action=applyModifier]").click();
                             expect(document.body.contains(helperElement())).to.equal(true);
-                            expect(control<HTMLInputElement>(sheet.element, ".effect-modifier-input").value).to.equal(
-                                ""
-                            );
+                            expect(
+                                getElement<HTMLInputElement>(sheet.element, ".effect-modifier-input").value
+                            ).to.equal("");
                             expect(weapon.effects.size).to.equal(0);
                         }
                         change(row, "[name=modifierValue]", "3");
                         await draftAction("addFeature");
                         const rows = [...helperElement().querySelectorAll<HTMLElement>("[data-feature-row]")];
-                        control<HTMLButtonElement>(rows[1], "[data-action=removeFeature]").click();
+                        getElement<HTMLButtonElement>(rows[1], "[data-action=removeFeature]").click();
                         await passesEventually(
                             () => expect(helperElement().querySelectorAll("[data-feature-row]")).to.have.length(1),
                             2000,
                             50
                         );
                         const raw = `${path} feature="Scharf" item="Helper feature rows" itemType="weapon" skill="blades" +2, ${path} feature="Kritisch" item="Helper feature rows" itemType="weapon" skill="blades" +3`;
-                        expect(control<HTMLOutputElement>(helperElement(), "output").value).to.equal(raw);
+                        expect(getElement<HTMLOutputElement>(helperElement(), "output").value).to.equal(raw);
                         await draftAction("addModifier");
                         await draftAction("editModifier", 0);
-                        row = control<HTMLElement>(helperElement(), "[data-feature-row]");
-                        expect(control<HTMLInputElement>(row, "[data-attribute=feature]").value).to.equal("Kritisch");
-                        expect(control<HTMLInputElement>(row, "[name=modifierValue]").value).to.equal("3");
-                        control<HTMLButtonElement>(helperElement(), "[data-action=applyModifier]").click();
+                        row = getElement<HTMLElement>(helperElement(), "[data-feature-row]");
+                        expect(getElement<HTMLInputElement>(row, "[data-attribute=feature]").value).to.equal(
+                            "Kritisch"
+                        );
+                        expect(getElement<HTMLInputElement>(row, "[name=modifierValue]").value).to.equal("3");
+                        getElement<HTMLButtonElement>(helperElement(), "[data-action=applyModifier]").click();
                         await passesEventually(
                             () =>
                                 expect(
-                                    control<HTMLInputElement>(sheet.element, ".effect-modifier-input").value
+                                    getElement<HTMLInputElement>(sheet.element, ".effect-modifier-input").value
                                 ).to.equal(raw),
                             2000,
                             50
                         );
-                        control<HTMLButtonElement>(sheet.element, "[data-action=add-effect]").click();
+                        getElement<HTMLButtonElement>(sheet.element, "[data-action=add-effect]").click();
                         await passesEventually(
                             () => {
                                 expect(weapon.effects.size).to.equal(2);
@@ -1513,34 +1549,37 @@ export function modifierHelperTest(context: QuenchBatchContext) {
                     const sheet = effect.sheet as SplittermondActiveEffectConfig;
                     try {
                         await sheet.render(true);
-                        control<HTMLButtonElement>(sheet.element, "[data-action=modifier-helper]").click();
+                        getElement<HTMLButtonElement>(sheet.element, "[data-action=modifier-helper]").click();
                         await passesEventually(helperElement, 2000, 50);
                         await selectModifier("lowerfumbleresult", "[name=modifierValue]");
-                        const picker = control<HTMLDetailsElement>(helperElement(), '[data-attribute-picker="skill"]');
-                        control<HTMLElement>(picker, "summary").click();
+                        const picker = getElement<HTMLDetailsElement>(
+                            helperElement(),
+                            '[data-attribute-picker="skill"]'
+                        );
+                        getElement<HTMLElement>(picker, "summary").click();
                         expect(picker.querySelector('[data-picker-value="blades"]')).to.equal(null);
                         expect(picker.querySelector('[data-picker-value="acrobatics"]')).to.equal(null);
                         expect(picker.querySelector('[data-picker-value="firemagic"]')).not.to.equal(null);
-                        control<HTMLElement>(picker, '[data-picker-value="arcanelore"]').click();
-                        const value = control<HTMLInputElement>(helperElement(), "[name=modifierValue]");
+                        getElement<HTMLElement>(picker, '[data-picker-value="arcanelore"]').click();
+                        const value = getElement<HTMLInputElement>(helperElement(), "[name=modifierValue]");
                         for (const invalid of ["1.5", "-0.5"]) {
                             change(helperElement(), "[name=modifierValue]", invalid);
                             expect(value.getAttribute("aria-invalid")).to.equal("true");
                             expect(
-                                control<HTMLElement>(
+                                getElement<HTMLElement>(
                                     helperElement(),
                                     `[id="${value.getAttribute("aria-errormessage")}"]`
                                 ).textContent
                             ).to.equal("Bitte eine ganze Zahl als Anzahl der Tabellenstufen angeben.");
-                            control<HTMLButtonElement>(helperElement(), "[data-action=applyModifier]").click();
+                            getElement<HTMLButtonElement>(helperElement(), "[data-action=applyModifier]").click();
                             expect(document.body.contains(helperElement())).to.equal(true);
                             expect(effect.system.modifiers).to.have.length(0);
                         }
                         change(helperElement(), "[name=modifierValue]", "2");
                         expect(value.getAttribute("aria-invalid")).not.to.equal("true");
                         const raw = 'lowerfumbleresult skill="arcanelore" +2';
-                        expect(control<HTMLOutputElement>(helperElement(), "output").value).to.equal(raw);
-                        control<HTMLButtonElement>(helperElement(), "[data-action=applyModifier]").click();
+                        expect(getElement<HTMLOutputElement>(helperElement(), "output").value).to.equal(raw);
+                        getElement<HTMLButtonElement>(helperElement(), "[data-action=applyModifier]").click();
                         await passesEventually(
                             () => {
                                 expect(effect.getFlag("splittermond", "rawInput")).to.equal(raw);
@@ -1564,10 +1603,11 @@ export function modifierHelperTest(context: QuenchBatchContext) {
                                 .getModifiers()
                                 .sum()
                         ).to.equal(0);
-                        control<HTMLButtonElement>(sheet.element, "[data-action=modifier-helper]").click();
+                        getElement<HTMLButtonElement>(sheet.element, "[data-action=modifier-helper]").click();
                         await passesEventually(helperElement, 2000, 50);
                         expect(
-                            control<HTMLElement>(helperElement(), '[data-attribute-picker="skill"] summary').textContent
+                            getElement<HTMLElement>(helperElement(), '[data-attribute-picker="skill"] summary')
+                                .textContent
                         ).to.include("Arkane Kunde");
                     } finally {
                         await closeHelper();
@@ -1589,7 +1629,7 @@ export function modifierHelperTest(context: QuenchBatchContext) {
                 await passesEventually(helperElement, 2000, 50);
                 for (const path of ["item.defenseTickCost", "item.weaponspeed", "lowerfumbleresult"]) {
                     await selectModifier(path, "[name=modifierValue]");
-                    const value = control<HTMLInputElement>(helper.element, "[name=modifierValue]");
+                    const value = getElement<HTMLInputElement>(helper.element, "[name=modifierValue]");
                     expect(helper.element.querySelectorAll("[name=modifierValue]")).to.have.length(1);
                     for (const width of [760, 480]) {
                         helper.setPosition({ width, height: 860, top: 30, left: 30 });
@@ -1608,10 +1648,10 @@ export function modifierHelperTest(context: QuenchBatchContext) {
                     const skill = path === "lowerfumbleresult" ? "firemagic" : "blades";
                     change(helper.element, "[data-attribute=skill]", skill);
                     change(helper.element, "[name=modifierValue]", "-3");
-                    expect(control<HTMLOutputElement>(helper.element, "output").value).to.equal(
+                    expect(getElement<HTMLOutputElement>(helper.element, "output").value).to.equal(
                         `${path} skill="${skill}" -3`
                     );
-                    expect(control<HTMLInputElement>(helper.element, "[name=modifierValue]")).to.equal(value);
+                    expect(getElement<HTMLInputElement>(helper.element, "[name=modifierValue]")).to.equal(value);
                 }
             } finally {
                 await helper.close();
@@ -1630,15 +1670,15 @@ export function modifierHelperTest(context: QuenchBatchContext) {
                 await passesEventually(helperElement, 2000, 50);
                 await selectModifier("item.castDuration", "[data-attribute=unit]");
                 helper.setPosition({ width: 760, height: 860, top: 30, left: 30 });
-                const body = control<HTMLElement>(helper.element, ".modifier-helper-body");
-                const skills = control<HTMLDetailsElement>(body, '[data-attribute-picker="skill"]');
-                control<HTMLElement>(skills, "summary").click();
+                const body = getElement<HTMLElement>(helper.element, ".modifier-helper-body");
+                const skills = getElement<HTMLDetailsElement>(body, '[data-attribute-picker="skill"]');
+                getElement<HTMLElement>(skills, "summary").click();
                 expect(skills.querySelector("[data-category-heading]")).to.equal(null);
-                expect(control<HTMLElement>(skills, '[data-picker-value="arcanelore"]').hidden).to.equal(false);
+                expect(getElement<HTMLElement>(skills, '[data-picker-value="arcanelore"]').hidden).to.equal(false);
                 await passesEventually(
                     () => {
-                        const list = control<HTMLElement>(skills, ".modifier-picker-list").getBoundingClientRect();
-                        const popup = control<HTMLElement>(skills, ".modifier-picker-popup").getBoundingClientRect();
+                        const list = getElement<HTMLElement>(skills, ".modifier-picker-list").getBoundingClientRect();
+                        const popup = getElement<HTMLElement>(skills, ".modifier-picker-popup").getBoundingClientRect();
                         const options = [
                             ...skills.querySelectorAll<HTMLElement>('[data-picker-value]:not([data-picker-value=""])'),
                         ];
@@ -1676,19 +1716,19 @@ export function modifierHelperTest(context: QuenchBatchContext) {
                     change(helper.element, "[data-attribute=feature]", "Scharf");
                     change(helper.element, "[name=modifierValue]", "2");
                     for (const row of helper.element.querySelectorAll<HTMLElement>("[data-feature-row]")) {
-                        const feature = control<HTMLElement>(row, '[data-attribute-picker="feature"]');
+                        const feature = getElement<HTMLElement>(row, '[data-attribute-picker="feature"]');
                         expect(feature.parentElement!.querySelector(".modifier-helper-hint")).to.equal(null);
                         change(row, "[data-attribute=feature]", "Kritisch");
                         change(row, "[name=modifierValue]", "3");
                     }
                     for (const width of [760, 480]) {
                         helper.setPosition({ width, height: 600, top: 30, left: 30 });
-                        const root = control<HTMLElement>(helper.element, ".modifier-helper-content");
-                        const body = control<HTMLElement>(root, ".modifier-helper-body");
-                        const header = control<HTMLElement>(root, ".modifier-helper-selection");
-                        const footer = control<HTMLElement>(root, ".form-footer");
-                        const bottom = control<HTMLElement>(root, ".modifier-helper-bottom");
-                        const preview = control<HTMLOutputElement>(bottom, "output");
+                        const root = getElement<HTMLElement>(helper.element, ".modifier-helper-content");
+                        const body = getElement<HTMLElement>(root, ".modifier-helper-body");
+                        const header = getElement<HTMLElement>(root, ".modifier-helper-selection");
+                        const footer = getElement<HTMLElement>(root, ".form-footer");
+                        const bottom = getElement<HTMLElement>(root, ".modifier-helper-bottom");
+                        const preview = getElement<HTMLOutputElement>(bottom, "output");
                         const bottomTop = bottom.getBoundingClientRect().top;
                         const previewTop = preview.getBoundingClientRect().top;
                         const headerTop = header.getBoundingClientRect().top;
@@ -1711,29 +1751,30 @@ export function modifierHelperTest(context: QuenchBatchContext) {
                         );
                         for (const button of footer.querySelectorAll("button"))
                             expect(button.getBoundingClientRect().height).to.be.greaterThan(0);
-                        const main = control<HTMLDetailsElement>(root, ".modifier-picker-main");
-                        control<HTMLElement>(main, "summary").click();
+                        const main = getElement<HTMLDetailsElement>(root, ".modifier-picker-main");
+                        getElement<HTMLElement>(main, "summary").click();
                         await passesEventually(
                             () =>
                                 expect(
-                                    control<HTMLElement>(main, ".modifier-picker-popup").getBoundingClientRect().bottom
+                                    getElement<HTMLElement>(main, ".modifier-picker-popup").getBoundingClientRect()
+                                        .bottom
                                 ).to.be.at.most(bottomTop),
                             2000,
                             50
                         );
-                        control<HTMLElement>(main, "summary").click();
+                        getElement<HTMLElement>(main, "summary").click();
                         const rows = [...root.querySelectorAll<HTMLElement>("[data-feature-row]")];
                         const row = rows[rows.length - 1];
-                        const picker = control<HTMLDetailsElement>(row, '[data-attribute-picker="feature"]');
-                        control<HTMLElement>(picker, "summary").scrollIntoView({ block: "center" });
-                        control<HTMLElement>(picker, "summary").click();
+                        const picker = getElement<HTMLDetailsElement>(row, '[data-attribute-picker="feature"]');
+                        getElement<HTMLElement>(picker, "summary").scrollIntoView({ block: "center" });
+                        getElement<HTMLElement>(picker, "summary").click();
                         await passesEventually(
                             () => {
-                                const popup = control<HTMLElement>(
+                                const popup = getElement<HTMLElement>(
                                     picker,
                                     ".modifier-picker-popup"
                                 ).getBoundingClientRect();
-                                const anchor = control<HTMLElement>(picker, "summary").getBoundingClientRect();
+                                const anchor = getElement<HTMLElement>(picker, "summary").getBoundingClientRect();
                                 const bounds = body.getBoundingClientRect();
                                 expect(popup.height).to.be.closeTo(
                                     Math.max(anchor.top - bounds.top - 4, bounds.bottom - anchor.bottom - 4),
@@ -1745,10 +1786,10 @@ export function modifierHelperTest(context: QuenchBatchContext) {
                             2000,
                             50
                         );
-                        control<HTMLElement>(picker, "summary").click();
+                        getElement<HTMLElement>(picker, "summary").click();
                     }
                     await selectModifier("item.damage", "[data-attribute=features]");
-                    expect(control<HTMLElement>(helper.element, ".modifier-helper-body").scrollTop).to.equal(0);
+                    expect(getElement<HTMLElement>(helper.element, ".modifier-helper-body").scrollTop).to.equal(0);
                 } finally {
                     await helper.close();
                 }
@@ -1794,7 +1835,7 @@ export function modifierHelperTest(context: QuenchBatchContext) {
                     try {
                         await sheet.render(true);
                         expect(sheet.element.querySelector("[data-action=modifier-helper-property]")).to.equal(null);
-                        control<HTMLButtonElement>(sheet.element, "[data-action=modifier-helper]").click();
+                        getElement<HTMLButtonElement>(sheet.element, "[data-action=modifier-helper]").click();
                         await passesEventually(helperElement, 2000, 50);
                         await selectModifier("resistance", "[data-attribute=damageType]");
                         change(helperElement(), "[data-attribute=damageType]", "cold");
@@ -1802,11 +1843,11 @@ export function modifierHelperTest(context: QuenchBatchContext) {
                         await draftAction("addModifier");
                         await selectModifier("speed", "[name=modifierValue]");
                         change(helperElement(), "[name=modifierValue]", "3");
-                        control<HTMLButtonElement>(helperElement(), "[data-action=applyModifier]").click();
-                        expect(control<HTMLInputElement>(sheet.element, ".effect-modifier-input").value).to.equal(
+                        getElement<HTMLButtonElement>(helperElement(), "[data-action=applyModifier]").click();
+                        expect(getElement<HTMLInputElement>(sheet.element, ".effect-modifier-input").value).to.equal(
                             "resistance.cold +2, speed +3"
                         );
-                        control<HTMLButtonElement>(sheet.element, "[data-action=add-effect]").click();
+                        getElement<HTMLButtonElement>(sheet.element, "[data-action=add-effect]").click();
                         const verifyEffects = () => {
                             const effects = item.effects.contents as SplittermondActiveEffect[];
                             expect(effects).to.have.length(3);
@@ -1828,7 +1869,7 @@ export function modifierHelperTest(context: QuenchBatchContext) {
                         await passesEventually(
                             () => {
                                 expect(
-                                    control<HTMLInputElement>(sheet.element, '[name="system.modifier"]').value
+                                    getElement<HTMLInputElement>(sheet.element, '[name="system.modifier"]').value
                                 ).to.equal(initial);
                                 verifyEffects();
                             },
@@ -1856,7 +1897,7 @@ export function modifierHelperTest(context: QuenchBatchContext) {
                         );
                         await sheet.close();
                         await sheet.render(true);
-                        expect(control<HTMLInputElement>(sheet.element, '[name="system.modifier"]').value).to.equal(
+                        expect(getElement<HTMLInputElement>(sheet.element, '[name="system.modifier"]').value).to.equal(
                             initial
                         );
                     } finally {
@@ -1880,29 +1921,31 @@ export function modifierHelperTest(context: QuenchBatchContext) {
                     const sheet = effect.sheet as SplittermondActiveEffectConfig;
                     try {
                         await sheet.render(true);
-                        control<HTMLButtonElement>(sheet.element, "[data-action=modifier-helper]").click();
+                        getElement<HTMLButtonElement>(sheet.element, "[data-action=modifier-helper]").click();
                         await passesEventually(helperElement, 2000, 50);
-                        const field = control<HTMLInputElement>(helperElement(), "[data-attribute=spellType]");
+                        const field = getElement<HTMLInputElement>(helperElement(), "[data-attribute=spellType]");
                         change(helperElement(), "[data-attribute=item]", "Test item");
                         change(helperElement(), "[data-attribute=spellType]", "Schaden");
                         expect(field.getAttribute("aria-invalid")).to.equal("true");
-                        expect(control<HTMLElement>(helperElement(), "[data-error-for=spellType]").hidden).to.equal(
+                        expect(getElement<HTMLElement>(helperElement(), "[data-error-for=spellType]").hidden).to.equal(
                             false
                         );
-                        const hint = control<HTMLElement>(
+                        const hint = getElement<HTMLElement>(
                             field.closest(".modifier-helper-control")!,
                             ".modifier-helper-hint"
                         );
                         expect(hint.textContent).to.include("Zaubertypus");
                         expect(hint.hidden).to.equal(false);
                         change(helperElement(), "[data-attribute=item]", "");
-                        expect(control<HTMLInputElement>(helperElement(), "[data-attribute=spellType]")).to.equal(
+                        expect(getElement<HTMLInputElement>(helperElement(), "[data-attribute=spellType]")).to.equal(
                             field
                         );
                         expect(field.getAttribute("aria-invalid")).to.equal("false");
                         expect(hint.textContent).to.include("Zaubertypus");
-                        expect(control<HTMLInputElement>(helperElement(), "[name=modifierValue]").value).to.equal("2");
-                        control<HTMLButtonElement>(helperElement(), "[data-action=applyModifier]").click();
+                        expect(getElement<HTMLInputElement>(helperElement(), "[name=modifierValue]").value).to.equal(
+                            "2"
+                        );
+                        getElement<HTMLButtonElement>(helperElement(), "[data-action=applyModifier]").click();
                         await passesEventually(
                             () => expect(effect.system.modifiers[0].attributes.spellType).to.equal("schaden"),
                             2500,
@@ -1929,16 +1972,16 @@ export function modifierHelperTest(context: QuenchBatchContext) {
                     const sheet = effect.sheet as SplittermondActiveEffectConfig;
                     try {
                         await sheet.render(true);
-                        control<HTMLButtonElement>(sheet.element, "[data-action=modifier-helper]").click();
+                        getElement<HTMLButtonElement>(sheet.element, "[data-action=modifier-helper]").click();
                         await passesEventually(helperElement, 2000, 50);
                         await selectModifier("check.require", "[data-attribute=rollType]");
-                        control<HTMLButtonElement>(helperElement(), "[data-action=applyModifier]").click();
+                        getElement<HTMLButtonElement>(helperElement(), "[data-action=applyModifier]").click();
                         expect(helperElement()).to.exist;
-                        expect(control<HTMLElement>(helperElement(), "[data-error-for=rollType]").hidden).to.equal(
+                        expect(getElement<HTMLElement>(helperElement(), "[data-error-for=rollType]").hidden).to.equal(
                             false
                         );
                         expect(
-                            control<HTMLElement>(helperElement(), "[data-attribute=rollType]").getAttribute(
+                            getElement<HTMLElement>(helperElement(), "[data-attribute=rollType]").getAttribute(
                                 "aria-invalid"
                             )
                         ).to.equal("true");
@@ -1979,10 +2022,10 @@ export function modifierHelperTest(context: QuenchBatchContext) {
                 },
                 async (effect) => {
                     const sheet = effect.sheet as SplittermondActiveEffectConfig;
-                    const valueInput = () => control<HTMLInputElement>(helperElement(), "[name=modifierValue]");
+                    const valueInput = () => getElement<HTMLInputElement>(helperElement(), "[name=modifierValue]");
                     try {
                         await sheet.render(true);
-                        control<HTMLButtonElement>(sheet.element, "[data-action=modifier-helper]").click();
+                        getElement<HTMLButtonElement>(sheet.element, "[data-action=modifier-helper]").click();
                         await passesEventually(helperElement, 2000, 50);
                         const field = valueInput();
                         expect(field.type).to.equal("text");
@@ -1996,11 +2039,11 @@ export function modifierHelperTest(context: QuenchBatchContext) {
                             change(helperElement(), "[name=modifierValue]", value);
                             expect(valueInput()).to.equal(field);
                             expect(field.getAttribute("aria-invalid")).to.equal("false");
-                            expect(control<HTMLOutputElement>(helperElement(), "output").value).to.equal(
+                            expect(getElement<HTMLOutputElement>(helperElement(), "output").value).to.equal(
                                 `item.damage ${expected}`
                             );
                         }
-                        control<HTMLButtonElement>(helperElement(), "[data-action=applyModifier]").click();
+                        getElement<HTMLButtonElement>(helperElement(), "[data-action=applyModifier]").click();
                         await passesEventually(
                             () => {
                                 expect(effect.getFlag("splittermond", "rawInput")).to.equal("item.damage 2W6+1");
@@ -2034,20 +2077,20 @@ export function modifierHelperTest(context: QuenchBatchContext) {
                         // DOM insertion alone does not guarantee that listeners and positioning are ready.
                         const rendering = sinon.spy(ModifierHelper.prototype, "render");
                         try {
-                            control<HTMLButtonElement>(sheet.element, "[data-action=modifier-helper]").click();
+                            getElement<HTMLButtonElement>(sheet.element, "[data-action=modifier-helper]").click();
                             await rendering.firstCall.returnValue;
                         } finally {
                             rendering.restore();
                         }
-                        const value = control<HTMLInputElement>(helperElement(), "[name=modifierValue]");
-                        const item = control<HTMLInputElement>(helperElement(), "[data-attribute=item]");
+                        const value = getElement<HTMLInputElement>(helperElement(), "[name=modifierValue]");
+                        const item = getElement<HTMLInputElement>(helperElement(), "[data-attribute=item]");
                         expect(value.closest(".modifier-helper-attributes")).not.to.equal(null);
                         expect(value.getBoundingClientRect().bottom).to.be.at.most(item.getBoundingClientRect().top);
                         expect(value.placeholder).to.equal("bspw. 2W6 +2 oder +5");
                         change(helperElement(), "[name=modifierValue]", "2W6 +2");
-                        const input = control<HTMLInputElement>(helperElement(), "[data-attribute=features]");
+                        const input = getElement<HTMLInputElement>(helperElement(), "[data-attribute=features]");
                         const picker = input.closest<HTMLElement>(".modifier-feature-combobox")!;
-                        const list = control<HTMLElement>(picker, ".modifier-picker-list");
+                        const list = getElement<HTMLElement>(picker, ".modifier-picker-list");
                         // Native focus() omits the focus event while Foundry's browser window is inactive.
                         input.dispatchEvent(new FocusEvent("focus"));
                         expect(input.getAttribute("aria-expanded"), "feature suggestions open on focus").to.equal(
@@ -2063,10 +2106,10 @@ export function modifierHelperTest(context: QuenchBatchContext) {
                         );
                         expect(list.scrollHeight).to.be.greaterThan(list.clientHeight);
                         expect(getComputedStyle(list).overflowY).to.equal("auto");
-                        expect(control<HTMLElement>(picker, '[data-picker-value="Scharf"]').textContent).to.equal(
+                        expect(getElement<HTMLElement>(picker, '[data-picker-value="Scharf"]').textContent).to.equal(
                             "Scharf [Stufe]"
                         );
-                        control<HTMLElement>(picker, '[data-picker-value="Scharf"]').click();
+                        getElement<HTMLElement>(picker, '[data-picker-value="Scharf"]').click();
                         expect(input.value).to.equal("Scharf");
                         expect(input.getAttribute("aria-expanded")).to.equal("false");
                         change(picker, "[data-attribute=features]", "Scharf 2,");
@@ -2082,8 +2125,8 @@ export function modifierHelperTest(context: QuenchBatchContext) {
                         expect(input.value).to.equal("Scharf 2, Kritisch");
                         expect(document.activeElement).to.equal(input);
                         change(picker, "[data-attribute=features]", "Scharf 2, Kritisch 3");
-                        expect(control<HTMLOutputElement>(helperElement(), "output").value).to.equal(raw);
-                        control<HTMLButtonElement>(helperElement(), "[data-action=applyModifier]").click();
+                        expect(getElement<HTMLOutputElement>(helperElement(), "output").value).to.equal(raw);
+                        getElement<HTMLButtonElement>(helperElement(), "[data-action=applyModifier]").click();
                         await passesEventually(
                             () => {
                                 expect(effect.getFlag("splittermond", "rawInput")).to.equal(raw);
@@ -2097,12 +2140,12 @@ export function modifierHelperTest(context: QuenchBatchContext) {
                             2500,
                             50
                         );
-                        control<HTMLButtonElement>(sheet.element, "[data-action=modifier-helper]").click();
+                        getElement<HTMLButtonElement>(sheet.element, "[data-action=modifier-helper]").click();
                         await passesEventually(helperElement, 2000, 50);
-                        expect(control<HTMLInputElement>(helperElement(), "[data-attribute=features]").value).to.equal(
-                            "Scharf 2, Kritisch 3"
-                        );
-                        expect(control<HTMLInputElement>(helperElement(), "[name=modifierValue]").value).to.equal(
+                        expect(
+                            getElement<HTMLInputElement>(helperElement(), "[data-attribute=features]").value
+                        ).to.equal("Scharf 2, Kritisch 3");
+                        expect(getElement<HTMLInputElement>(helperElement(), "[name=modifierValue]").value).to.equal(
                             "2d6+2"
                         );
                     } finally {
@@ -2126,25 +2169,25 @@ export function modifierHelperTest(context: QuenchBatchContext) {
                     const sheet = effect.sheet as SplittermondActiveEffectConfig;
                     try {
                         await sheet.render(true);
-                        control<HTMLButtonElement>(sheet.element, "[data-action=modifier-helper]").click();
+                        getElement<HTMLButtonElement>(sheet.element, "[data-action=modifier-helper]").click();
                         await passesEventually(helperElement, 2000, 50);
-                        const features = control<HTMLInputElement>(helperElement(), "[data-attribute=features]");
+                        const features = getElement<HTMLInputElement>(helperElement(), "[data-attribute=features]");
                         expect(features.closest(".modifier-helper-control")!.textContent).to.include(
                             "Merkmale des Zusatzschadens"
                         );
                         expect(features.closest(".modifier-helper-control")!.textContent).to.include("W6: 3, W10: 5");
-                        const value = control<HTMLInputElement>(helperElement(), "[name=modifierValue]");
-                        const hint = control<HTMLElement>(helperElement(), "[data-value-hint]");
+                        const value = getElement<HTMLInputElement>(helperElement(), "[name=modifierValue]");
+                        const hint = getElement<HTMLElement>(helperElement(), "[data-value-hint]");
                         expect(hint.hidden).to.equal(false);
                         expect(hint.textContent).to.include("feste Zahl");
                         expect(hint.getBoundingClientRect().top).to.be.at.least(value.getBoundingClientRect().bottom);
                         change(helperElement(), "[name=modifierValue]", "1W6");
                         expect(hint.hidden).to.equal(true);
-                        expect(control(helperElement(), "[name=modifierValue]")).to.equal(value);
+                        expect(getElement(helperElement(), "[name=modifierValue]")).to.equal(value);
                         change(helperElement(), "[name=modifierValue]", "5");
                         expect(hint.hidden).to.equal(false);
                         expect(value.getAttribute("aria-invalid")).to.equal("false");
-                        control<HTMLButtonElement>(helperElement(), "[data-action=applyModifier]").click();
+                        getElement<HTMLButtonElement>(helperElement(), "[data-action=applyModifier]").click();
                         await passesEventually(
                             () => {
                                 expect(document.querySelector(".modifier-helper")).to.equal(null);
@@ -2157,14 +2200,14 @@ export function modifierHelperTest(context: QuenchBatchContext) {
                             2500,
                             50
                         );
-                        control<HTMLButtonElement>(sheet.element, "[data-action=modifier-helper]").click();
+                        getElement<HTMLButtonElement>(sheet.element, "[data-action=modifier-helper]").click();
                         await passesEventually(helperElement, 2000, 50);
-                        expect(control<HTMLElement>(helperElement(), "[data-value-hint]").hidden).to.equal(false);
+                        expect(getElement<HTMLElement>(helperElement(), "[data-value-hint]").hidden).to.equal(false);
                         await selectModifier("item.mergeFeature", "[data-attribute=feature]");
                         await passesEventually(
                             () => {
                                 expect(helperElement().querySelector("[data-attribute=features]")).to.equal(null);
-                                expect(control<HTMLElement>(helperElement(), "[data-value-hint]").hidden).to.equal(
+                                expect(getElement<HTMLElement>(helperElement(), "[data-value-hint]").hidden).to.equal(
                                     true
                                 );
                             },
@@ -2197,11 +2240,11 @@ export function modifierHelperTest(context: QuenchBatchContext) {
                 try {
                     await passesEventually(() => expect(helper.rendered).to.equal(true), 2000, 50);
                     helper.setPosition({ width: 640, height: 560, top: 30, left: 30 });
-                    const picker = control<HTMLDetailsElement>(helper.element, selector);
-                    const summary = control<HTMLElement>(picker, "summary");
-                    const list = control<HTMLElement>(picker, ".modifier-picker-list");
-                    const selected = control<HTMLElement>(picker, '[data-picker-value][aria-selected="true"]');
-                    const body = control<HTMLElement>(helper.element, ".modifier-helper-body");
+                    const picker = getElement<HTMLDetailsElement>(helper.element, selector);
+                    const summary = getElement<HTMLElement>(picker, "summary");
+                    const list = getElement<HTMLElement>(picker, ".modifier-picker-list");
+                    const selected = getElement<HTMLElement>(picker, '[data-picker-value][aria-selected="true"]');
+                    const body = getElement<HTMLElement>(helper.element, ".modifier-helper-body");
                     const scrollTop = body.scrollTop;
                     const assertVisible = () => {
                         const bounds = selected.getBoundingClientRect();
@@ -2246,18 +2289,18 @@ export function modifierHelperTest(context: QuenchBatchContext) {
             try {
                 await passesEventually(() => expect(helper.rendered).to.equal(true), 2000, 50);
                 helper.setPosition({ width: 640, height: 480, top: 30, left: 30 });
-                const picker = control<HTMLDetailsElement>(helper.element, ".modifier-picker-main");
-                const popup = control<HTMLElement>(picker, ".modifier-picker-popup");
+                const picker = getElement<HTMLDetailsElement>(helper.element, ".modifier-picker-main");
+                const popup = getElement<HTMLElement>(picker, ".modifier-picker-popup");
                 expect(picker.open).to.equal(false);
-                control<HTMLElement>(picker, "summary").click();
+                getElement<HTMLElement>(picker, "summary").click();
                 const visibleHeadings = () =>
                     [...picker.querySelectorAll<HTMLElement>("[data-category-heading]")]
                         .filter((heading) => !heading.hidden)
                         .map((heading) => heading.dataset.categoryHeading);
                 expect(visibleHeadings()).to.deep.equal(["skills", "other"]);
-                control<HTMLButtonElement>(picker, '[data-category-heading="skills"]').click();
+                getElement<HTMLButtonElement>(picker, '[data-category-heading="skills"]').click();
                 expect(visibleHeadings()).to.deep.equal(["skills", "general", "magic", "fighting", "other"]);
-                control<HTMLButtonElement>(picker, '[data-category-heading="general"]').click();
+                getElement<HTMLButtonElement>(picker, '[data-category-heading="general"]').click();
                 await passesEventually(
                     () => {
                         expect(Number.parseFloat(popup.style.maxHeight)).to.be.greaterThan(100);
@@ -2274,49 +2317,51 @@ export function modifierHelperTest(context: QuenchBatchContext) {
                         expect(size.height).to.be.greaterThan(initialSize.height + 100);
                         expect(size.width).to.be.greaterThan(initialSize.width + 100);
                         expect(size.bottom).to.be.at.most(
-                            control<HTMLElement>(helper.element, ".modifier-helper-content").getBoundingClientRect()
+                            getElement<HTMLElement>(helper.element, ".modifier-helper-content").getBoundingClientRect()
                                 .bottom
                         );
                     },
                     2000,
                     50
                 );
-                const magic = control<HTMLButtonElement>(picker, '[data-category-heading="magic"]');
+                const magic = getElement<HTMLButtonElement>(picker, '[data-category-heading="magic"]');
                 magic.click();
                 expect(getComputedStyle(magic).position).to.equal("sticky");
                 const categoryStyle = getComputedStyle(magic);
-                const buttonStyle = getComputedStyle(control(helper.element, "[data-action=cancel]"));
+                const buttonStyle = getComputedStyle(getElement(helper.element, "[data-action=cancel]"));
                 expect(
                     categoryStyle.backgroundImage === buttonStyle.backgroundImage,
                     "native category texture"
                 ).to.equal(true);
                 expect(categoryStyle.fontFamily).to.equal(buttonStyle.fontFamily);
                 expect(categoryStyle.color).to.equal(buttonStyle.color);
-                const list = control<HTMLElement>(picker, ".modifier-picker-list");
-                const first = control<HTMLElement>(list, '[data-modifier-path="actor.skills.magic"]');
+                const list = getElement<HTMLElement>(picker, ".modifier-picker-list");
+                const first = getElement<HTMLElement>(list, '[data-modifier-path="actor.skills.magic"]');
                 expect(Math.abs(magic.getBoundingClientRect().top - list.getBoundingClientRect().top)).to.be.lessThan(
                     2
                 );
                 expect(
                     Math.abs(first.getBoundingClientRect().top - magic.getBoundingClientRect().bottom)
                 ).to.be.lessThan(2);
-                const search = control<HTMLInputElement>(picker, "[name=modifierSearch]");
+                const search = getElement<HTMLInputElement>(picker, "[name=modifierSearch]");
                 search.focus();
                 search.dispatchEvent(new FocusEvent("focusout", { bubbles: true, relatedTarget: null }));
-                control<HTMLInputElement>(picker, "[name=modifierSort][value=alphabetical]").closest("label")!.click();
+                getElement<HTMLInputElement>(picker, "[name=modifierSort][value=alphabetical]")
+                    .closest("label")!
+                    .click();
                 expect(picker.open).to.equal(true);
-                expect(control<HTMLInputElement>(picker, "[name=modifierSort][value=alphabetical]").checked).to.equal(
-                    true
-                );
-                expect(control<HTMLInputElement>(helper.element, "[name=modifierValue]").value).to.equal("2");
-                control<HTMLInputElement>(picker, "[name=modifierSort][value=category]").closest("label")!.click();
-                control<HTMLButtonElement>(picker, '[data-category-heading="general"]').click();
                 expect(
-                    control<HTMLButtonElement>(picker, '[data-category-heading="general"]').getAttribute(
+                    getElement<HTMLInputElement>(picker, "[name=modifierSort][value=alphabetical]").checked
+                ).to.equal(true);
+                expect(getElement<HTMLInputElement>(helper.element, "[name=modifierValue]").value).to.equal("2");
+                getElement<HTMLInputElement>(picker, "[name=modifierSort][value=category]").closest("label")!.click();
+                getElement<HTMLButtonElement>(picker, '[data-category-heading="general"]').click();
+                expect(
+                    getElement<HTMLButtonElement>(picker, '[data-category-heading="general"]').getAttribute(
                         "aria-expanded"
                     )
                 ).to.equal("false");
-                expect(control<HTMLElement>(picker, '[data-modifier-path="acrobatics"]').hidden).to.equal(true);
+                expect(getElement<HTMLElement>(picker, '[data-modifier-path="acrobatics"]').hidden).to.equal(true);
                 expect(picker.open).to.equal(true);
             } finally {
                 await helper.close();
@@ -2334,17 +2379,17 @@ export function modifierHelperTest(context: QuenchBatchContext) {
             try {
                 await passesEventually(helperElement, 2000, 50);
                 const height = helper.element.getBoundingClientRect().height;
-                expect(control<HTMLDetailsElement>(helperElement(), ".modifier-picker-main").open).to.equal(true);
-                control<HTMLButtonElement>(helperElement(), '[data-category-heading="other"]').click();
-                const list = control<HTMLElement>(helperElement(), ".modifier-picker-main .modifier-picker-list");
+                expect(getElement<HTMLDetailsElement>(helperElement(), ".modifier-picker-main").open).to.equal(true);
+                getElement<HTMLButtonElement>(helperElement(), '[data-category-heading="other"]').click();
+                const list = getElement<HTMLElement>(helperElement(), ".modifier-picker-main .modifier-picker-list");
                 await passesEventually(() => expect(list.clientHeight).to.be.greaterThan(240), 2000, 50);
                 expect(list.querySelector('[data-modifier-path="item"]')).to.equal(null);
                 const itemFunctions = [...list.querySelectorAll<HTMLElement>('[data-modifier-path^="item."]')];
                 expect(itemFunctions).to.have.length(6);
                 expect(itemFunctions.every((option) => !option.hidden)).to.equal(true);
                 await selectModifier("item.castDuration", '[data-path-parent="item.castDuration"]');
-                control<HTMLElement>(helperElement(), '[data-path-parent="item.castDuration"]').click();
-                const variants = control<HTMLElement>(
+                getElement<HTMLElement>(helperElement(), '[data-path-parent="item.castDuration"]').click();
+                const variants = getElement<HTMLElement>(
                     helperElement(),
                     ".modifier-variant-picker .modifier-picker-list"
                 );

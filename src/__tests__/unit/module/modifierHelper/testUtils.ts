@@ -6,7 +6,7 @@ import { ItemModifierHandler } from "module/item/ItemModifierHandler";
 import { CheckModifierHandler } from "module/check/CheckModifierHandler";
 import { CheckRequireModifierHandler } from "module/check/CheckRequireModifierHandler";
 import { CostModifierHandler } from "module/util/costs/CostModifierHandler";
-import { modifierCatalogue } from "module/modifierHelper/catalogue";
+import { buildModifierCatalogue } from "module/modifierHelper/catalogue";
 import { foundryApi } from "module/api/foundryApi";
 import { clearMappers } from "module/modifiers/parsing/normalizer";
 import { stubRollApi } from "../../RollMock";
@@ -20,7 +20,7 @@ module.modifierRegistry.addHandler("check.require", CheckRequireModifierHandler)
 module.costModifierRegistry.addHandler("focus", CostModifierHandler);
 
 export const catalogue = () =>
-    modifierCatalogue(
+    buildModifierCatalogue(
         module.modifierRegistry.getConfigurations({ global: () => {}, forAttribute: () => {} }, source, "innate"),
         module.costModifierRegistry.getConfigurations({ global: () => {}, forAttribute: () => {} }, source, "innate")
     );
@@ -43,7 +43,7 @@ export function definition(path: string) {
 }
 
 export function sampleValue(entry: (typeof definitions)[number]): string {
-    return entry.requiredAttributes.value?.values?.[0]?.value ?? (entry.cost ? "K1V1" : "2");
+    return entry.requiredAttributes.value?.values?.[0]?.value ?? (entry.isCostModifier ? "K1V1" : "2");
 }
 
 export function setupModifierHelperTests() {
