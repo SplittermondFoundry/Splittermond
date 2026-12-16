@@ -19,6 +19,7 @@ import SplittermondCharacterSheet from "module/actor/sheets/character-sheet";
 import { passesEventually } from "../../util";
 import { Modifier } from "module/activeEffect";
 import { of } from "module/modifiers/expressions/scalar";
+import { modifiers } from "module/config/modifiers";
 import type { DamageMessage } from "module/util/chat/damageChatMessage/DamageMessage";
 import type SplittermondWeaponItem from "module/item/weapon";
 
@@ -201,6 +202,7 @@ export function actorTest(context: QuenchBatchContext) {
                 quantity: 1,
             });
             const splinterpointsEffect = splinterpointsStrength?.effects.find((e) => e.type === "modifier");
+            expect(splinterpointsStrength?.effects.filter((e) => e.type === "modifier")).to.have.length(1);
             expect(splinterpointsEffect, "strength carries an embedded modifier effect").to.exist;
             expect(splinterpointsEffect!.system.modifiers[0].path, "embedded effect targets splinterpoints").to.equal(
                 "actor.splinterpoints"
@@ -308,6 +310,25 @@ export function actorTest(context: QuenchBatchContext) {
                 expect(effects).to.have.length(1);
                 expect(effects[0].id).to.equal(originalEffect.id);
                 expect(effects[0].system.modifiers[0].path).to.equal("actor.splinterpoints");
+            })
+        );
+
+        it(
+            "assigns a compendium effect by Genesis id when the item name is different",
+            withActor(async (actor) => {
+                const data = {
+                    ...Cara_Aeternia,
+                    skills: [],
+                    spells: [],
+                    powers: [{ id: "addsplinter", name: "Custom strength", count: 1, longDescription: "" }],
+                };
+
+                await actor.importFromJSON(JSON.stringify(data), true);
+
+                const strength = actor.items.find((item) => item.name === "Custom strength");
+                expect(strength?.effects.map((effect) => effect.getFlag("core", "sourceId"))).to.deep.equal([
+                    modifiers.addsplinter,
+                ]);
             })
         );
 
