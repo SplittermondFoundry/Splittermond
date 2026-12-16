@@ -185,6 +185,8 @@ declare global {
 
         createEmbeddedDocuments(embeddedName: string, data: object[], context?: object): Promise<FoundryDocument[]>;
 
+        updateEmbeddedDocuments(embeddedName: string, data: object[], context?: object): Promise<FoundryDocument[]>;
+
         deleteEmbeddedDocuments(embeddedName: string, ids: string[], context?: object): Promise<FoundryDocument[]>;
 
         prepareBaseData(): void;
