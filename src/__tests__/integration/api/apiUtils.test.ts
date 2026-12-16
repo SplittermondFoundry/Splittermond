@@ -7,7 +7,14 @@ import { SplittermondBaseActorSheet, SplittermondBaseItemSheet } from "module/da
 declare const foundry: any;
 declare const canvas: any;
 declare const DocumentSheetConfig: {
-    getSheetClassesForSubType(documentName: string, subType: string): { sheetClasses: Record<string, string> };
+    getSheetClassesForSubType(
+        documentName: string,
+        subType: string
+    ): {
+        sheetClasses: Record<string, string>;
+        defaultClasses: Record<string, string>;
+        defaultClass: string;
+    };
 };
 const mergeObject = foundry.utils.mergeObject;
 
@@ -192,8 +199,11 @@ export function apiUtilsTest(context: QuenchBatchContext) {
         class TestActiveEffectSheet extends BaseActiveEffectConfig {}
 
         it("registers and unregisters an item sheet", () => {
+            const originalSheets = structuredClone(DocumentSheetConfig.getSheetClassesForSubType("Item", "projectile"));
+            const spellSheets = structuredClone(DocumentSheetConfig.getSheetClassesForSubType("Item", "spell"));
             foundryApi.sheets.items.register(scope, TestItemSheet, {
                 types: ["projectile"],
+                label: "Quench-Testbogen (Gegenstand)",
                 makeDefault: false,
             });
 
@@ -202,17 +212,21 @@ export function apiUtilsTest(context: QuenchBatchContext) {
                     DocumentSheetConfig.getSheetClassesForSubType("Item", "projectile").sheetClasses
                 ).to.have.property(scope + "." + TestItemSheet.name);
             } finally {
-                foundryApi.sheets.items.unregister(scope, TestItemSheet);
+                foundryApi.sheets.items.unregister(scope, TestItemSheet, { types: ["projectile"] });
             }
 
+            expect(DocumentSheetConfig.getSheetClassesForSubType("Item", "projectile")).to.deep.equal(originalSheets);
             expect(
-                DocumentSheetConfig.getSheetClassesForSubType("Item", "projectile").sheetClasses
-            ).not.to.have.property(scope + "." + TestItemSheet.name);
+                DocumentSheetConfig.getSheetClassesForSubType("Item", "spell"),
+                "spell sheets survive test cleanup"
+            ).to.deep.equal(spellSheets);
         });
 
         it("registers and unregisters an actor sheet", () => {
+            const originalSheets = structuredClone(DocumentSheetConfig.getSheetClassesForSubType("Actor", "npc"));
             foundryApi.sheets.actors.register(scope, TestActorSheet, {
                 types: ["npc"],
+                label: "Quench-Testbogen (Akteur)",
                 makeDefault: false,
             });
 
@@ -221,16 +235,19 @@ export function apiUtilsTest(context: QuenchBatchContext) {
                     scope + "." + TestActorSheet.name
                 );
             } finally {
-                foundryApi.sheets.actors.unregister(scope, TestActorSheet);
+                foundryApi.sheets.actors.unregister(scope, TestActorSheet, { types: ["npc"] });
             }
-            expect(DocumentSheetConfig.getSheetClassesForSubType("Actor", "npc").sheetClasses).not.to.have.property(
-                scope + "." + TestActorSheet.name
-            );
+
+            expect(DocumentSheetConfig.getSheetClassesForSubType("Actor", "npc")).to.deep.equal(originalSheets);
         });
 
         it("registers and unregisters an active effect sheet", () => {
+            const originalSheets = structuredClone(
+                DocumentSheetConfig.getSheetClassesForSubType("ActiveEffect", "base")
+            );
             foundryApi.sheets.activeEffects.register(scope, TestActiveEffectSheet, {
                 types: ["base"],
+                label: "Quench-Testbogen (Effekt)",
                 makeDefault: false,
             });
 
@@ -239,11 +256,10 @@ export function apiUtilsTest(context: QuenchBatchContext) {
                     DocumentSheetConfig.getSheetClassesForSubType("ActiveEffect", "base").sheetClasses
                 ).to.have.property(scope + "." + TestActiveEffectSheet.name);
             } finally {
-                foundryApi.sheets.activeEffects.unregister(scope, TestActiveEffectSheet);
+                foundryApi.sheets.activeEffects.unregister(scope, TestActiveEffectSheet, { types: ["base"] });
             }
-            expect(
-                DocumentSheetConfig.getSheetClassesForSubType("ActiveEffect", "base").sheetClasses
-            ).not.to.have.property(scope + "." + TestActiveEffectSheet.name);
+
+            expect(DocumentSheetConfig.getSheetClassesForSubType("ActiveEffect", "base")).to.deep.equal(originalSheets);
         });
     });
 }
