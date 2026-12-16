@@ -1,0 +1,20 @@
+<div class="searchable-picker {{name}}-picker">
+    <button type="button" name="{{name}}" value="{{selected.key}}" aria-haspopup="listbox" aria-expanded="false"
+            aria-controls="{{id}}">
+        <span>{{#if selected}}{{selected.label}}{{else}}{{localize label}}{{/if}}</span>
+        <i class="fa-solid fa-chevron-down" aria-hidden="true"></i>
+    </button>
+    <div class="picker-menu" hidden>
+        <input type="text" role="combobox" autocomplete="off" aria-autocomplete="list" aria-expanded="true"
+               aria-controls="{{id}}" aria-label="{{localize searchLabel}}" placeholder="{{localize searchLabel}}">
+        <ul role="listbox" id="{{id}}" aria-label="{{localize label}}">
+            {{#each options}}
+            <li id="{{../id}}-{{@index}}" role="option" data-key="{{key}}"
+                aria-selected="{{#if (eq key ../selected.key)}}true{{else}}false{{/if}}">
+                <span>{{label}}</span>{{#if actorName}} <small>({{actorName}})</small>{{/if}}
+            </li>
+            {{/each}}
+        </ul>
+        <div role="status" hidden>{{localize emptyLabel}}</div>
+    </div>
+</div>

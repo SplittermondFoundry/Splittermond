@@ -1,6 +1,8 @@
 import SplittermondItem from "../item/item";
 import type { SplittermondSkill } from "../config/skillGroups";
 import type Skill from "./skill";
+import type { SkillRollOptions } from "./skill";
+import type { skillCheck } from "../util/skillCheck";
 import Attack from "./attack";
 import { DamageType } from "../config/damageTypes";
 import { CharacterDataModel } from "./dataModel/CharacterDataModel";
@@ -43,6 +45,7 @@ declare class SplittermondActor extends Actor {
     system: CharacterDataModel | NpcDataModel;
 
     public readonly skills: Record<SplittermondSkill, Skill>;
+    rollSkill(skill: SplittermondSkill, options?: SkillRollOptions): ReturnType<typeof skillCheck>;
     public readonly attacks: Attack[];
     public spells: SplittermondSpellItem[];
 

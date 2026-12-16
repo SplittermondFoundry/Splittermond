@@ -38,7 +38,8 @@ export function prepareCheckMessageData(
     actor: SplittermondActor,
     rollMode: string,
     roll: RollResultForSplittermond,
-    data: Record<string, unknown>
+    data: Record<string, unknown>,
+    token?: TokenDocument
 ): Promise<Record<string, unknown>> {}
 
 export function prepareStatusEffectMessage(

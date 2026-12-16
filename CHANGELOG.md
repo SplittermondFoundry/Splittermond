@@ -1,7 +1,14 @@
 ## Unreleased
 
+### Features
+
+- Beim Anfordern einer Probe lässt sich die Fertigkeit nach Namen suchen. Die Anfrage erscheint als hervorgehobene Karte im Chat. Bei freien Fertigkeitsproben lässt sich die würfelnde Figur im Dialog suchen und wechseln.
+- Modifikator und Schwierigkeit lassen sich in Schritten von 1, 3 oder 5 ändern.
+
 ### Fixes
 
+- „Abbrechen“ im Dialog „Fertigkeitsprobe anfordern“ schließt das Fenster, ohne eine Chatnachricht zu senden.
+- Die Mindestschwierigkeit für angeforderte Fertigkeitsproben ist 0. Negative Werte führten bisher zu nicht anklickbaren Anfragen im Chat.
 - Leere Bereiche der Token-Aktionsleiste lassen Mausaktionen auf der darunterliegenden Spielfläche zu.
 - Der Tickzuschlag wird jetzt auch beim Auslösen von Zaubern und Fernkampfangriffen berücksichtigt.
   Zauber ohne verkürzbare Auslösezeit bieten ebenfalls die Tick-Abrechnung an; die Verkürzung bleibt auf zwei Ticks begrenzt.

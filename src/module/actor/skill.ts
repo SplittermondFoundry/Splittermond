@@ -1,4 +1,4 @@
-import CheckDialog, { CheckDialogData } from "../apps/dialog/check-dialog";
+import CheckDialog, { type CheckDialogData, type CheckDialogInput } from "../apps/dialog/check-dialog";
 import { Dice } from "../check/dice";
 import { Chat } from "../util/chat";
 import * as Tooltip from "../util/tooltip";
@@ -53,6 +53,18 @@ function SkillSchema() {
 }
 
 type SkillType = DataModelSchemaType<typeof SkillSchema>;
+export interface SkillRollOptions {
+    difficulty?: RollDifficultyType;
+    preSelectedModifier?: string[];
+    subtitle?: string;
+    title?: string;
+    type?: "attack" | "spell" | "defense" | "skill";
+    modifier?: number;
+    checkMessageData?: Record<string, unknown>;
+    rollType?: RollType;
+    askUser?: boolean;
+}
+
 export type SpellOrAttackRollResult = {
     rollOptions: object;
     report: CheckReport;
@@ -263,18 +275,8 @@ export default class Skill extends Modifiable(SplittermondDataModel<SkillType>) 
             .withAttributeValuesOrAbsent("skill", this.id);
     }
 
-    async roll(options: {
-        difficulty?: RollDifficultyType;
-        preSelectedModifier?: string[];
-        subtitle?: string;
-        title?: string;
-        type?: "attack" | "spell" | "defense" | "skill";
-        modifier?: number;
-        checkMessageData?: Record<string, any>;
-        rollType?: RollType;
-        askUser?: boolean;
-    }): Promise<false | FoundryChatMessage | SpellOrAttackRollResult> {
-        let checkData = await this.finalizeCheckInputData(
+    async roll(options: SkillRollOptions): Promise<false | FoundryChatMessage | SpellOrAttackRollResult> {
+        const checkData = await this.finalizeCheckInputData(
             options.preSelectedModifier,
             options.title,
             options.subtitle,
@@ -287,6 +289,10 @@ export default class Skill extends Modifiable(SplittermondDataModel<SkillType>) 
         if (!checkData) {
             return false;
         }
+        return this.rollWithInput(checkData, options);
+    }
+
+    async rollWithInput(checkData: CheckDialogData, options: SkillRollOptions, token?: TokenDocument) {
         beforeCheck.call(this, checkData);
         const principalTarget = Array.from(foundryApi.currentUser.targets)[0] as any;
         const rollDifficulty = parseRollDifficulty(checkData.difficulty);
@@ -397,7 +403,13 @@ export default class Skill extends Modifiable(SplittermondDataModel<SkillType>) 
         };
 
         return foundryApi.createChatMessage(
-            await Chat.prepareCheckMessageData(this.actor, checkData.messageMode, rollResult.roll, checkMessageData)
+            await Chat.prepareCheckMessageData(
+                this.actor,
+                checkData.messageMode,
+                rollResult.roll,
+                checkMessageData,
+                token
+            )
         );
     }
 
@@ -471,7 +483,18 @@ export default class Skill extends Modifiable(SplittermondDataModel<SkillType>) 
         modifier?: number,
         presetRollType?: RollType
     ): Promise<CheckDialogData | null> {
-        let emphasisData: any[] = [];
+        const options = { preSelectedModifier: selectedModifiers, title, subtitle, difficulty, modifier };
+        return CheckDialog.create(this.#buildDialogInput(options, presetRollType));
+    }
+
+    getCheckDialogInput(options: SkillRollOptions): CheckDialogInput {
+        return this.#buildDialogInput(options, this.resolvePresetRollType(options.rollType, options.type));
+    }
+
+    #buildDialogInput(options: SkillRollOptions, presetRollType?: RollType): CheckDialogInput {
+        const { title, subtitle, difficulty, modifier } = options;
+        let selectedModifiers = options.preSelectedModifier ?? [];
+        let emphasisData: CheckDialogInput["emphasis"] = [];
         let selectableModifier = this.selectableModifier;
         if (selectableModifier) {
             selectedModifiers = selectedModifiers.map((s) => s.trim().toLowerCase());
@@ -495,7 +518,7 @@ export default class Skill extends Modifiable(SplittermondDataModel<SkillType>) 
         skillFormula.addOperator("=");
         skillFormula.addPart(this.value.display, foundryApi.localize("splittermond.skillValueAbbrev"));
 
-        return CheckDialog.create({
+        return {
             difficulty: difficulty || splittermond.check.defaultDifficulty,
             modifier: modifier || 0,
             emphasis: emphasisData,
@@ -505,7 +528,7 @@ export default class Skill extends Modifiable(SplittermondDataModel<SkillType>) 
             skill: this,
             skillTooltip: skillFormula.render(),
             presetRollType,
-        });
+        };
     }
 
     #createRollDialogTitle(title?: string, subtitle?: string): string {

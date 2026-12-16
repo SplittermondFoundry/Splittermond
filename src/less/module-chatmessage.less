@@ -6,6 +6,30 @@
     //No styling! This class is a marker to attach JQuery hooks to elements
 }
 .splittermond {
+    &.skill-check-request {
+        text-align: center;
+        margin: @paddingSmall 0;
+        font-family: @font-secondary;
+
+        strong {
+            display: block;
+            margin-bottom: @paddingSmall;
+        }
+
+        a.rollable:extend(.button-style all) {
+            display: block;
+            padding: @paddingMedium;
+            font-size: @fontSizeLarge;
+            white-space: normal;
+            word-break: normal;
+            overflow-wrap: anywhere;
+
+            i {
+                color: inherit;
+            }
+        }
+    }
+
     .chat-card-segment {
         margin-top: 0.7rem;
         h3 {

@@ -2,17 +2,7 @@ import RequestCheckDialog from "../apps/dialog/RequestCheckDialog.js";
 import { FoundryDialog } from "module/api/Application.js";
 import { foundryApi } from "module/api/foundryApi.js";
 
-export function skillCheck(skill, options = {}) {
-    const speaker = foundryApi.getSpeaker();
-    let actor;
-    if (speaker.token) actor = game.actors.tokens[speaker.token];
-    if (!actor) actor = game.actors.get(speaker.actor);
-    if (!actor) {
-        foundryApi.informUser("splittermond.pleaseSelectAToken");
-        return;
-    }
-    actor.rollSkill(skill, options);
-}
+export { skillCheck } from "./skillCheck";
 
 export function attackCheck(actorId, attack) {
     const actor = game.actors.get(actorId);

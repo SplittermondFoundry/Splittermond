@@ -1,12 +1,33 @@
 <form>
+    {{#*inline "checkValue"}}
+        <div class="row check-value">
+            <button type="button" class="button-inline" data-action="dec-value-5">-5</button>
+            <button type="button" class="button-inline" data-action="dec-value-3">-3</button>
+            <button type="button" class="button-inline" data-action="dec-value" aria-label="-1">
+                <i class="fa fa-minus" aria-hidden="true"></i>
+            </button>
+            <input name="{{field}}" value="{{value}}" type="{{type}}">
+            <button type="button" class="button-inline" data-action="inc-value" aria-label="+1">
+                <i class="fa fa-plus" aria-hidden="true"></i>
+            </button>
+            <button type="button" class="button-inline" data-action="inc-value-3">+3</button>
+            <button type="button" class="button-inline" data-action="inc-value-5">+5</button>
+        </div>
+    {{/inline}}
     <div class="row" style="align-items: center; gap: 1em">
+        {{#if skill.actor}}
         <div class="character-image">
             <img src="{{skill.actor.img}}" data-edit="img" title="{{skill.actor.name}}" height="48" width="48"
                  class="profile-img"/>
         </div>
+        {{/if}}
+        {{#if actorPicker}}
+        {{{actorPicker}}}
+        {{else}}
         <div class="character-name">
-            {{skill.actor.name}}
+            {{#if selectedActor}}{{selectedActor.label}}{{else}}{{skill.actor.name}}{{/if}}
         </div>
+        {{/if}}
     </div>
     <div class="skill">
         {{skill.label}}
@@ -16,13 +37,7 @@
     </div>
     <div class="properties-editor">
         <label>{{localize "splittermond.modifier"}}</label>
-        <div class="row">
-            <button class="button-inline" type="button" data-action="dec-value">
-                <i class="fa fa-minus" aria-hidden="true"></i></button>
-            <input name="modifier" value="{{modifier}}" type="number">
-            <button class="button-inline" type="button" data-action="inc-value">
-                <i class="fa fa-plus" aria-hidden="true"></i></button>
-        </div>
+        {{> checkValue field="modifier" value=modifier type="number"}}
         {{#if emphasis}}
             <label></label>
             <ul class="checkbox-list">
@@ -40,19 +55,7 @@
             </ul>
         {{/if}}
         <label>{{localize "splittermond.difficulty"}}</label>
-        <div class="row">
-            <button class="button-inline" type="button" data-action="dec-value-3">
-                -3
-            </button>
-            <button class="button-inline" type="button" data-action="dec-value">
-                <i class="fa fa-minus" aria-hidden="true"></i></button>
-            <input name="difficulty" value="{{difficulty}}" type="text">
-            <button class="button-inline" type="button" data-action="inc-value">
-                <i class="fa fa-plus" aria-hidden="true"></i></button>
-            <button class="button-inline" type="button" data-action="inc-value-3">
-                +3
-            </button>
-        </div>
+        {{> checkValue field="difficulty" value=difficulty type="text"}}
         <label></label>
         <div class="row resistance-selectors">
             <button class="button" type="button" data-resistance="VTD" data-action="difficulty-vtd">

@@ -32,6 +32,71 @@ dialog.application.dialog {
     }
 }
 
+.splittermond.dialog-check,
+.splittermond.dialog-request-check {
+    .properties-editor .check-value {
+        display: grid;
+        grid-template-columns: repeat(3, auto) minmax(3em, 1fr) repeat(3, auto);
+        align-items: stretch;
+        input {
+            width: 100%;
+            min-width: 0;
+            text-align: center;
+        }
+    }
+
+    .searchable-picker {
+        position: relative;
+        flex: 1;
+        min-width: 0;
+
+        > button {
+            width: 100%;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 0.35em 0.65em;
+            span {
+                overflow: hidden;
+                text-overflow: ellipsis;
+                white-space: nowrap;
+            }
+        }
+
+        .picker-menu {
+            padding: @paddingMedium;
+            background: var(--splittermond-background-parchment);
+            border: 1px solid var(--color-text-secondary);
+            box-shadow: 0 3px 8px rgba(0, 0, 0, 0.4);
+            input {
+                width: 100%;
+                max-width: none;
+                height: 2rem;
+            }
+            ul {
+                list-style: none;
+                margin: @paddingSmall 0 0;
+                padding: 0;
+                max-height: 10rem;
+                overflow-y: auto;
+            }
+            li,
+            [role="status"] {
+                padding: 0.3em 0.5em;
+                overflow-wrap: anywhere;
+            }
+            li {
+                cursor: pointer;
+                &:hover,
+                &.active {
+                    background: var(--color-primary);
+                    color: white;
+                }
+            }
+        }
+    }
+}
+
 .splittermond.dialog-check .dialog-content {
     --input-height: 0; //makes buttons and inputs smaller
 
@@ -46,6 +111,12 @@ dialog.application.dialog {
 
     .resistance-selectors {
         justify-content: center;
+    }
+
+    .picker-menu {
+        position: absolute;
+        inset: 100% 0 auto;
+        z-index: 5;
     }
 }
 

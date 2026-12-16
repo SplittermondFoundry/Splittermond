@@ -1,44 +1,57 @@
 import { ApplicationRenderContext, TEMPLATE_BASE_PATH } from "module/data/SplittermondApplication";
 import { foundryApi } from "module/api/foundryApi";
-import { changeValue } from "module/util/commonHtmlHandlers";
+import { activateDifficultyWheel, checkValueActions } from "./checkValue";
+import { activateSearchablePicker, renderSearchablePicker } from "./searchablePicker";
 import { splittermond } from "module/config";
 import { FoundryDialog, type FoundryDialogType } from "module/api/Application";
 
 interface RequestCheckFormData {
     skill?: string;
     difficulty?: number;
-    skills?: { key: string; label: string }[];
+}
+
+interface RequestCheckTemplateContext {
+    skillPicker: string;
+    difficulty?: number;
+}
+
+interface SkillCheckRequestContext {
+    link: string;
 }
 
 export default class RequestCheckDialog extends FoundryDialog {
     static DEFAULT_OPTIONS = {
         classes: ["splittermond", "dialog", "dialog-request-check"],
-        actions: {
-            "inc-value": RequestCheckDialog.#increaseValue,
-            "dec-value": RequestCheckDialog.#decreaseValue,
-            "inc-value-3": RequestCheckDialog.#increaseBy3,
-            "dec-value-3": RequestCheckDialog.#decreaseBy3,
-        },
+        position: { width: 450 },
+        actions: checkValueActions,
     };
 
     static async create(formData: RequestCheckFormData): Promise<void> {
-        const enrichedFormData: RequestCheckFormData = {
-            ...formData,
-            skills: [...splittermond.skillGroups.general, ...splittermond.skillGroups.magic].map((skill: string) => ({
+        const skills = [...splittermond.skillGroups.general, ...splittermond.skillGroups.magic].map(
+            (skill: string) => ({
                 key: skill,
                 label: foundryApi.localize(`splittermond.skillLabel.${skill}`),
-            })),
-        };
-        const html = await foundryApi.renderer(
-            `${TEMPLATE_BASE_PATH}/apps/dialog/request-check-dialog.hbs`,
-            enrichedFormData
+            })
         );
+        const skillPicker = await renderSearchablePicker({
+            name: "skill",
+            options: skills,
+            selected: skills.find((skill) => skill.key === formData.skill) ?? skills[0],
+            label: "splittermond.skill",
+            searchLabel: "splittermond.searchSkill",
+            emptyLabel: "splittermond.noMatchingSkill",
+        });
+        const html = await foundryApi.renderer(`${TEMPLATE_BASE_PATH}/apps/dialog/request-check-dialog.hbs`, {
+            skillPicker,
+            difficulty: formData.difficulty === undefined ? undefined : Math.max(0, formData.difficulty),
+        } satisfies RequestCheckTemplateContext);
 
         const dlg = new this({
             window: {
                 title: foundryApi.localize("splittermond.requestSkillCheck"),
             },
             content: html,
+            form: { closeOnSubmit: false },
             buttons: [
                 {
                     action: "cancel",
@@ -52,23 +65,35 @@ export default class RequestCheckDialog extends FoundryDialog {
                     label: "OK",
                 },
             ],
-            submit: async (_result: unknown, dialog: FoundryDialogType) => {
-                const skill = dialog.element.querySelector<HTMLSelectElement>('[name="skill"]')?.value ?? "";
-                const difficulty = parseInt(
-                    dialog.element.querySelector<HTMLInputElement>('[name="difficulty"]')?.value ?? ""
-                );
+            submit: async (result: unknown, dialog: FoundryDialogType) => {
+                if (result !== "ok") {
+                    await dialog.close();
+                    return;
+                }
+
+                const input = dialog.element.querySelector<HTMLInputElement>('[name="difficulty"]')!;
+                const value = parseFloat(input.value);
+                if (value < 0) {
+                    foundryApi.warnUser("splittermond.negativeRequestDifficulty");
+                    input.select();
+                    return;
+                }
+
+                const skill = dialog.element.querySelector<HTMLButtonElement>('[name="skill"]')?.value ?? "";
+                const difficulty = Number.isFinite(value) ? Math.trunc(value) : 0;
                 const skillLabel = foundryApi.localize(`splittermond.skillLabel.${skill}`);
                 const versus = foundryApi.localize("splittermond.versus");
-                const content = difficulty
+                const link = difficulty
                     ? `@SkillCheck[${skillLabel} ${versus} ${difficulty}]`
                     : `@SkillCheck[${skillLabel}]`;
-                return foundryApi
-                    .createChatMessage({
-                        user: foundryApi.currentUser.id,
-                        speaker: foundryApi.getSpeaker({}),
-                        content,
-                    })
-                    .then(() => {});
+                await foundryApi.createChatMessage({
+                    user: foundryApi.currentUser.id,
+                    speaker: foundryApi.getSpeaker({}),
+                    content: await foundryApi.renderer(`${TEMPLATE_BASE_PATH}/chat/skill-check-request.hbs`, {
+                        link,
+                    } satisfies SkillCheckRequestContext),
+                });
+                await dialog.close();
             },
         });
         dlg.render({ force: true });
@@ -77,29 +102,7 @@ export default class RequestCheckDialog extends FoundryDialog {
     protected async _onRender(context: ApplicationRenderContext, options: {}): Promise<void> {
         await super._onRender(context, options);
 
-        this.element.querySelector<HTMLInputElement>('input[name="difficulty"]')?.addEventListener("wheel", (event) => {
-            if (!event.target) return;
-            if (event.deltaY < 0) {
-                RequestCheckDialog.#increaseValue(event, event.target as HTMLElement);
-            } else {
-                RequestCheckDialog.#decreaseValue(event, event.target as HTMLElement);
-            }
-        });
-    }
-
-    static #increaseValue(_event: Event, target: HTMLElement): void {
-        changeValue((value) => value + 1).for(target);
-    }
-
-    static #decreaseValue(_event: Event, target: HTMLElement): void {
-        changeValue((value) => value - 1).for(target);
-    }
-
-    static #increaseBy3(_event: Event, target: HTMLElement): void {
-        changeValue((value) => value + 3).for(target);
-    }
-
-    static #decreaseBy3(_event: Event, target: HTMLElement): void {
-        changeValue((value) => value - 3).for(target);
+        activateSearchablePicker(this.element.querySelector<HTMLElement>(".skill-picker")!);
+        activateDifficultyWheel(this.element);
     }
 }
