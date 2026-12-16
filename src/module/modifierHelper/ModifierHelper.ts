@@ -254,12 +254,12 @@ export class ModifierHelper extends SplittermondApplication {
             value: valueChoices.length ? normalizedValue : this.input.value,
             valueChoices,
             unsupportedValue: !!valueChoices.length && !!value && !valueChoices.some((choice) => choice.selected),
-            valuePlaceholder: selected?.cost
+            valuePlaceholder: selected?.isCostModifier
                 ? "K1V1"
                 : selected?.path === "item.damage"
                   ? foundryApi.localize("splittermond.modifierHelper.damageValueExample")
                   : "2",
-            valueLabel: selected?.cost ? "splittermond.modifierHelper.costValue" : featureValue.valueLabel,
+            valueLabel: selected?.isCostModifier ? "splittermond.modifierHelper.costValue" : featureValue.valueLabel,
             multiple: this.helperOptions.multiple ?? false,
             hasResult: !!this.group || this.drafts.length > 0,
             fields,

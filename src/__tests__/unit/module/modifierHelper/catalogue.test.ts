@@ -2,7 +2,7 @@ import { expect } from "chai";
 import { DisposableJSDOM } from "__tests__/unit/DisposableJSDOM";
 import { initializeModifiers } from "module/modifiers";
 import { makeConfig } from "module/modifiers/ModifierConfig";
-import { modifierCatalogue, attributeChoices, modifierDescription } from "module/modifierHelper/catalogue";
+import { buildModifierCatalogue, attributeChoices, modifierDescription } from "module/modifierHelper/catalogue";
 import { buildModifier, readModifierInput } from "module/modifierHelper/buildModifier";
 import { ModifierHelper } from "module/modifierHelper/ModifierHelper";
 import {
@@ -36,7 +36,7 @@ describe("Modifier helper", () => {
             const result = module.addModifier(source, raw!, "innate");
             expect(result.diagnostics, raw!).to.be.empty;
             expect(result.modifiers.length + result.costModifiers.length, raw!).to.be.greaterThan(0);
-            expect(result.costModifiers.length > 0).to.equal(entry.cost);
+            expect(result.costModifiers.length > 0).to.equal(entry.isCostModifier);
             const canonical = canonicalDefinition(entry, definitions);
             const group = modifierGroups(definitions).find((candidate) =>
                 candidate.entries.some((leaf) => leaf.definition === canonical)
@@ -87,7 +87,7 @@ describe("Modifier helper", () => {
             },
         });
         added.modifierRegistry.addHandler("extension", Handler);
-        const discovered = modifierCatalogue(
+        const discovered = buildModifierCatalogue(
             added.modifierRegistry.getConfigurations({ global: () => {}, forAttribute: () => {} }, source, null),
             []
         );
@@ -98,7 +98,7 @@ describe("Modifier helper", () => {
     });
 
     it("does not inherit parent attributes onto a subpath", () => {
-        const entries = modifierCatalogue(
+        const entries = buildModifierCatalogue(
             [
                 makeConfig({
                     topLevelPath: "test",
@@ -132,7 +132,7 @@ describe("Modifier helper", () => {
                 },
             })
         );
-        const [entry] = modifierCatalogue(
+        const [entry] = buildModifierCatalogue(
             added.modifierRegistry.getConfigurations({ global: () => {}, forAttribute: () => {} }, source, "innate"),
             []
         );
@@ -292,6 +292,18 @@ describe("Modifier helper", () => {
             }
         });
 
+        for (const path of ["initiativewoundmalus", "actor.initiativewoundmalus"]) {
+            it(`omits the ineffective ${path} choice but still accepts existing input`, () => {
+                const result = module.addModifier(source, `${path} +1`, "innate");
+
+                expect(definitions.map((entry) => entry.path)).not.to.include(path);
+                expect(result.diagnostics).to.be.empty;
+                expect(result.modifiers.map(({ modifier }) => modifier.groupId)).to.deep.equal([
+                    "actor.initiativewoundmalus",
+                ]);
+            });
+        }
+
         for (const entry of definitions.filter((entry) => entry.helperAlias)) {
             it(`preserves the handler result when replacing alias ${entry.path}`, () => {
                 const canonical = canonicalDefinition(entry, definitions);
@@ -327,7 +339,7 @@ describe("Modifier helper", () => {
         });
 
         it("discovers new nested variants without maintaining a second list", () => {
-            const entries = modifierCatalogue(
+            const entries = buildModifierCatalogue(
                 [
                     makeConfig({
                         topLevelPath: "extension",
@@ -354,7 +366,7 @@ describe("Modifier helper", () => {
         });
 
         it("discovers future item functions and their nested variants as separate families", () => {
-            const entries = modifierCatalogue(
+            const entries = buildModifierCatalogue(
                 [
                     makeConfig({
                         topLevelPath: "item",
@@ -373,7 +385,10 @@ describe("Modifier helper", () => {
         });
 
         it("keeps an alias visible if its target is not registered", () => {
-            const entries = modifierCatalogue([makeConfig({ topLevelPath: "extension", helperAlias: "missing" })], []);
+            const entries = buildModifierCatalogue(
+                [makeConfig({ topLevelPath: "extension", helperAlias: "missing" })],
+                []
+            );
             expect(modifierGroups(entries)[0].entries[0].definition).to.equal(entries[0]);
         });
     });
@@ -410,7 +425,7 @@ describe("Modifier helper", () => {
     }
 
     it("discovers new grouped variants from handler metadata rather than a fixed helper list", () => {
-        const entries = modifierCatalogue(
+        const entries = buildModifierCatalogue(
             [
                 makeConfig({
                     topLevelPath: "extension.newType",
@@ -430,7 +445,7 @@ describe("Modifier helper", () => {
     });
 
     it("uses the most specific registration regardless of registration order", () => {
-        const entries = modifierCatalogue(
+        const entries = buildModifierCatalogue(
             [
                 makeConfig({ topLevelPath: "test.child", requiredAttributes: { value: null, specific: null } }),
                 makeConfig({ topLevelPath: "test", subSegments: { child: { optionalAttributes: { general: null } } } }),

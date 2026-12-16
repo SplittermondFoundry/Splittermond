@@ -2,7 +2,7 @@ import type { ScalarRegistry, CostRegistry, ModifierType } from "module/modifier
 import type { IAddModifier } from "module/actor/addModifierAdapter";
 import type { IModifierSource } from "module/modifiers/IModifierSource";
 import { ModifierHelper } from "./ModifierHelper";
-import { modifierCatalogue } from "./catalogue";
+import { buildModifierCatalogue } from "./catalogue";
 import { foundryApi } from "module/api/foundryApi";
 
 interface ModifierModule {
@@ -28,7 +28,7 @@ export function openModifierHelper(
     const input = getInput();
     if (!modifierModule || !input || input.disabled || input.readOnly) return null;
     const { modifierRegistry, costModifierRegistry, addModifier } = modifierModule;
-    const definitions = modifierCatalogue(
+    const definitions = buildModifierCatalogue(
         modifierRegistry.getConfigurations({ global: () => {}, forAttribute: () => {} }, source, type),
         costModifierRegistry.getConfigurations({ global: () => {}, forAttribute: () => {} }, source, type)
     );
