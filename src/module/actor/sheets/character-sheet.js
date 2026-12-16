@@ -88,18 +88,26 @@ export default class SplittermondCharacterSheet extends SplittermondActorSheet {
     _hasValidItemType(itemType) {
         return isMember(splittermond.itemTypes.character.droppable, itemType);
     }
+
+    async _createDroppedItem(event, document) {
+        const newDocument = await super._createDroppedItem(event, document);
+        if (newDocument?.type === "moonsign" && document.actor !== this.actor) {
+            const previousMoonsignIds = this.actor.items
+                .filter((item) => item.type === "moonsign" && item.id !== newDocument.id)
+                .map((item) => item.id);
+            if (previousMoonsignIds.length > 0) {
+                await this.actor.deleteEmbeddedDocuments("Item", previousMoonsignIds);
+            }
+        }
+        return newDocument;
+    }
+
     async _onDropDocument(_e, itemData) {
         if (itemData.type === "species") {
             let wizard = new SplittermondSpeciesWizard(this.actor, itemData);
             return wizard.render(true);
         }
 
-        if (itemData.type === "moonsign") {
-            const moonsignIds = this.actor.items.filter((i) => i.type === "moonsign")?.map((i) => i.id);
-            if (moonsignIds.length > 0) {
-                const deleted = await this.actor.deleteEmbeddedDocuments("Item", moonsignIds);
-            }
-        }
         return super._onDropDocument(_e, itemData);
     }
 

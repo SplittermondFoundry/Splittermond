@@ -843,7 +843,7 @@ export default class SplittermondActorSheet extends SplittermondBaseActorSheet {
             foundryApi.informUser("splittermond.applications.actorSheet.invalidItemType", { type: translatedType });
             return null;
         }
-        const newDocument = await super._onDropItem(event, document);
+        const newDocument = await this._createDroppedItem(event, document);
         if (!newDocument) return newDocument;
         /* Assume that the Spell was configured when it was brought on the actor. Therefore, if a document has an actor, there
          * is no need to ask again. This is important e.g. for scrolls. In the end, what we want to catch here are spells from
@@ -903,6 +903,16 @@ export default class SplittermondActorSheet extends SplittermondBaseActorSheet {
         }
         showDroppedEntry(this, this._getDropTab(newDocument.type), `[data-item-id="${newDocument.id}"]`);
         return newDocument;
+    }
+
+    /**
+     * Complete sheet-specific item creation before revealing the dropped entry.
+     * @param {DragEvent} event
+     * @param {SplittermondItem} document
+     * @protected
+     */
+    _createDroppedItem(event, document) {
+        return super._onDropItem(event, document);
     }
 
     /**
