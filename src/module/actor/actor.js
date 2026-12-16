@@ -854,6 +854,7 @@ export default class SplittermondActor extends Actor {
         if (data.jsonExporterVersion && data.system === "SPLITTERMOND") {
             updateActor = updateActor ?? (await askUserAboutActorOverwrite());
             const { data: importedGenesisData, effectAssignments } = await this.importGenesisData(data, updateActor);
+            if (updateActor) return this;
             json = JSON.stringify(importedGenesisData);
             const created = await super.importFromJSON(json);
             await this.applyEffectAssignments(created, effectAssignments);
@@ -1172,7 +1173,7 @@ export default class SplittermondActor extends Actor {
 
             newData.system.currency = this.system.currency;
 
-            await this.update(newData);
+            await this.update({ name: newData.name, system: newData.system });
             await this.updateEmbeddedDocuments("Item", updateItems);
             const createdItems = await this.createEmbeddedDocuments("Item", newItems);
 
@@ -1180,11 +1181,13 @@ export default class SplittermondActor extends Actor {
                 const key = `${createdItem.name.trim().toLowerCase()}|${createdItem.type}`;
                 const assignment = assignmentsForCreated.get(key);
                 if (!assignment) continue;
+                // Item._onCreate already assigns effects it recognizes by name.
+                if (splittermond.modifier[createdItem.name.toLowerCase()] === assignment.uuid) continue;
                 const substitutor = substituteSkill(assignment.skill ?? createdItem.system?.skill);
                 await copyCompendiumEffectToItem(createdItem, assignment.uuid, substitutor);
             }
 
-            return { data: await this.update(newData), effectAssignments: new Map() };
+            return { data: undefined, effectAssignments: new Map() };
         }
         newData.name = genesisData.name;
         newData.prototypeToken.name = genesisData.name;

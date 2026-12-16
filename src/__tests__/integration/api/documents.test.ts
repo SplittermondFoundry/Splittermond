@@ -27,6 +27,18 @@ async function createPack(label: string): Promise<CompendiumLike> {
 export function documentsApiTest(context: QuenchBatchContext) {
     const { describe, it, expect } = context;
 
+    it(
+        "updates embedded items by id and returns the updated documents",
+        withActor(async (actor) => {
+            const [item] = await actor.createEmbeddedDocuments("Item", [{ type: "equipment", name: "Rope" }]);
+
+            const updated = await actor.updateEmbeddedDocuments("Item", [{ _id: item.id, name: "Silk rope" }]);
+
+            expect(updated.map((document) => document.id)).to.deep.equal([item.id]);
+            expect(actor.items.get(item.id)?.name).to.equal("Silk rope");
+        })
+    );
+
     describe("foundryApi.documents.traverseEmbeddedDocuments", function () {
         this.timeout(5000);
 
