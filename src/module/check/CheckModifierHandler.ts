@@ -26,6 +26,7 @@ export class CheckModifierHandler extends ModifierHandler<ScalarModifier> {
                 },
                 optionalAttributes: {
                     skill: null,
+                    spellType: { hint: "splittermond.modifierHelper.attributes.checkResultSpellType" },
                     type: {
                         values: checkTypeChoices,
                         label: "splittermond.modifierHelper.checkType",
@@ -53,12 +54,19 @@ export class CheckModifierHandler extends ModifierHandler<ScalarModifier> {
     }
 
     protected buildModifier(modifier: ScalarModifier): IModifier[] {
+        const rawSpellType = modifier.attributes.spellType;
+        const spellType = typeof rawSpellType === "string" ? rawSpellType.trim().toLowerCase() : undefined;
+        if ("spellType" in modifier.attributes && !spellType) {
+            this.reportInvalidDescriptor(modifier.path, "spellType", String(rawSpellType));
+            return [];
+        }
         const emphasis = this.commonNormalizers.validatedAttribute(modifier.attributes.emphasis);
         const attributes = {
             name: emphasis ?? this.sourceItem.name,
             category: this.validateOutcomeCategory(modifier.attributes.category),
             skill: this.commonNormalizers.normalizeSkill(modifier.path, modifier.attributes.skill),
             checkType: this.validateCheckType(modifier.attributes.type),
+            spellType,
             type: this.modifierType,
             emphasis,
         };

@@ -199,6 +199,7 @@
                 "feature": "For features with [Level], enter the level in the value field. For features without levels, selecting the feature is sufficient.",
                 "features": "Apply only to this additional damage, not to the original weapon or spell dice. Example: Scharf 2 with a value of 1W6. Separate multiple features with commas. Scharf is capped at half the number of die faces (W6: 3, W10: 5). For features of the item itself, choose the improve feature or add feature variant.",
                 "spellType": "Spell type, e.g. Schaden. Can only be combined with a school of magic or Arcane Lore and without an item-name filter.",
+                "checkResultSpellType": "Restricts the degrees-of-success modifier to spells with this type, e.g. Schaden. For spells with multiple types, one match is sufficient; matching ignores case. Leave blank to allow all check types. Other filters still apply.",
                 "checkType": "Applies only to the selected check type. Without a selection, there is no restriction to attacks, spells, active defense or skill checks.",
                 "costType": "Applies only to spells of this type, e.g. Schaden. Without an entry, there is no spell-type restriction.",
                 "category": "Result category for which the degrees of success are changed.",
