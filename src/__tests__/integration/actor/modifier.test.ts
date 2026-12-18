@@ -1467,7 +1467,7 @@ export function modifierTest(context: QuenchBatchContext) {
         );
 
         it(
-            "should keep the check dialog open and unresolved when the confirm prompt is dismissed",
+            "should preserve the pending check and its inputs when the confirm prompt is dismissed",
             withActor(async (actor) => {
                 await actor.update({
                     system: {
@@ -1493,6 +1493,10 @@ export function modifierTest(context: QuenchBatchContext) {
                     () => document.querySelector<HTMLElement>(".dialog-check"),
                     "check dialog not rendered"
                 );
+                const modifier = checkDialogEl.querySelector<HTMLInputElement>('input[name="modifier"]')!;
+                const difficulty = checkDialogEl.querySelector<HTMLInputElement>('input[name="difficulty"]')!;
+                modifier.value = "5";
+                difficulty.value = "27";
 
                 const nonPresetButton = checkDialogEl.querySelector<HTMLButtonElement>("button[data-action='risk']");
                 nonPresetButton!.dispatchEvent(new PointerEvent("click", { bubbles: true }));
@@ -1518,7 +1522,11 @@ export function modifierTest(context: QuenchBatchContext) {
                     50
                 );
 
-                expect(document.querySelector(".dialog-check"), "check dialog still open after dismiss").to.not.be.null;
+                expect(document.querySelector(".dialog-check"), "same check dialog after dismiss").to.equal(
+                    checkDialogEl
+                );
+                expect(modifier.value).to.equal("5");
+                expect(difficulty.value).to.equal("27");
                 const settled = await Promise.race([
                     dialogPromise.then((r) => r ?? "settled"),
                     new Promise((resolve) => setTimeout(() => resolve("pending"), 150)),
@@ -1530,6 +1538,8 @@ export function modifierTest(context: QuenchBatchContext) {
                 const result = await dialogPromise;
                 expect(result, "preset pick after dismiss resolves the dialog").to.not.be.null;
                 expect(result!.rollType).to.equal("safety");
+                expect(result!.difficulty).to.equal("27");
+                expect(await evaluate(result!.modifierElements[0].value)).to.equal(5);
             })
         );
     });

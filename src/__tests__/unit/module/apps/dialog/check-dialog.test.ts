@@ -53,6 +53,45 @@ describe("CheckDialog", () => {
 
     afterEach(() => sandbox.restore());
 
+    describe("create", () => {
+        async function openDialog() {
+            const rendered = sinon.promise<CheckDialog>();
+            const events = new EventTarget();
+            sandbox.stub(foundryApi, "renderer").get(() => async () => "");
+            sandbox.stub(CheckDialog.prototype, "addEventListener").callsFake((type, listener, options) => {
+                events.addEventListener(type, listener, options);
+            });
+            sandbox
+                .stub(CheckDialog.prototype, "close")
+                .callsFake(async () => events.dispatchEvent(new Event("close")));
+            sandbox.stub(CheckDialog.prototype, "render").callsFake(async function (this: CheckDialog) {
+                rendered.resolve(this);
+                return this;
+            });
+
+            const result = CheckDialog.create(buildCheckData());
+            return { dialog: await rendered, result };
+        }
+
+        it("returns null when the window closes without a roll", async () => {
+            const { dialog, result } = await openDialog();
+
+            await dialog.close();
+
+            expect(await result).to.be.null;
+        });
+
+        it("keeps the submitted roll when submitting closes the window", async () => {
+            const { dialog, result } = await openDialog();
+            const dom = new JSDOM(buildCheckDialogHtml({ difficulty: "27" }));
+            Object.defineProperty(dialog, "element", { value: dom.window.document.querySelector("form") });
+
+            await dialog.options.submit("risk", dialog);
+
+            expect(await result).to.include({ difficulty: "27", rollType: "risk" });
+        });
+    });
+
     describe("_prepareFormData", () => {
         it("should read manual modifier from input", async () => {
             const dom = new JSDOM(buildCheckDialogHtml({ modifier: 5 }));

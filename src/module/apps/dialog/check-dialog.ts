@@ -125,8 +125,9 @@ export default class CheckDialog extends FoundryDialog {
                     resolve(fd);
                     dialog.close();
                 },
-                close: () => resolve(null),
             });
+            // A submitted roll already resolves before closing its window.
+            dlg.addEventListener("close", () => resolve(null), { once: true });
             dlg.render({ force: true });
         });
     }
