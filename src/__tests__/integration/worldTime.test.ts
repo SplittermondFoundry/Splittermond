@@ -6,6 +6,7 @@ import { advanceWorldTime } from "module/worldTime/service";
 import { formatWorldTime } from "module/worldTime/presentation";
 import {
     withClockCombat,
+    withCombatTracker,
     withWorldTime,
     worldTimeHud,
     worldTimeMenu,
@@ -173,6 +174,35 @@ export function worldTimeTests(this: Mocha.Suite, { it }: QuenchBatchContext) {
             expect(combat.round).to.equal(10);
             expect(Math.round(combat.combatants.get(id)!.initiative!)).to.equal(10);
             expect(foundryApi.time.worldTime).to.equal(baseline);
+        })
+    );
+
+    it(
+        "rewinds a tracker initiative edit exactly once and restores the clock when advancing again",
+        withClockCombat(async (combat, _actor, id) => {
+            await combat.startCombat();
+            const baseline = foundryApi.time.worldTime;
+            await withCombatTracker(combat, async (tracker) => {
+                const input = tracker.querySelector<HTMLInputElement>(`[data-combatant-id="${id}"] input`);
+                expect(input?.value).to.equal("10 | 0");
+
+                input!.value = "9";
+                input!.dispatchEvent(new Event("change", { bubbles: true }));
+
+                await passesEventually(() => {
+                    expect(combat.currentTick).to.equal(9);
+                    expect(foundryApi.time.worldTime).to.equal(baseline - 0.5);
+                    expect(combat.round).to.equal(9);
+                }, 2000);
+                await combat.previousTurn();
+                await synchronizeWorldTime();
+                expect(foundryApi.time.worldTime).to.equal(baseline - 0.5);
+
+                await combat.nextTurn(1);
+                await synchronizeWorldTime();
+                expect(combat.currentTick).to.equal(10);
+                expect(foundryApi.time.worldTime).to.equal(baseline);
+            });
         })
     );
 

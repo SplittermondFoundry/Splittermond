@@ -10,7 +10,14 @@ import { queueWorldTimeChange } from "module/worldTime/service";
 import { withActor } from "./fixtures";
 import { passesEventually } from "../util";
 
-declare const ui: { players: { render(options: { force: boolean }): Promise<unknown> } };
+declare const ui: {
+    players: { render(options: { force: boolean }): Promise<unknown> };
+    combat: {
+        viewed: foundry.documents.Combat | null;
+        element: HTMLElement;
+        render(options: { force: boolean }): Promise<unknown>;
+    };
+};
 declare const game: { time: { sync(): Promise<unknown> } };
 
 export async function synchronizeWorldTime(): Promise<void> {
@@ -19,6 +26,19 @@ export async function synchronizeWorldTime(): Promise<void> {
 
 export async function renderPlayerList(): Promise<void> {
     await ui.players.render({ force: true });
+}
+
+export async function withCombatTracker(combat: SplittermondCombat, test: (tracker: HTMLElement) => Promise<void>) {
+    const tracker = ui.combat;
+    const original = tracker.viewed;
+    try {
+        tracker.viewed = combat;
+        await tracker.render({ force: true });
+        await test(tracker.element);
+    } finally {
+        tracker.viewed = original;
+        await tracker.render({ force: true });
+    }
 }
 
 export async function removeRenderedChatMessages(ids: string[]): Promise<void> {
@@ -36,10 +56,11 @@ export async function removeRenderedChatMessages(ids: string[]): Promise<void> {
         }, 2000);
     } finally {
         await ChatMessage.deleteDocuments(ids);
+        // The card can remain in the DOM for more than 500 ms after the document is deleted.
         await passesEventually(() => {
             for (const id of ids)
                 expect(document.querySelector(`[data-message-id="${id}"]`), "test chat is removed").to.equal(null);
-        });
+        }, 2000);
     }
 }
 
