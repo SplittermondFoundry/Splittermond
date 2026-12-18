@@ -198,14 +198,14 @@ Hooks.on("hotbarDrop", async (bar, data, slot) => {
         let actorId = data.actorId || "";
         let actor = game.actors.get(actorId);
         if (!actor) return;
-        const attack = actor.attacks.find((a) => a._id === data.attackId);
+        const attack = actor.attacks.find((a) => a.id === data.attackId);
         if (!attack) return;
 
         macroData.name = attack.name;
         macroData.img = attack.img;
 
         if (game.user.isGM) {
-            macroData.name += ` (${actor.data.name})`;
+            macroData.name += ` (${actor.name})`;
         }
 
         macroData.command = `game.splittermond.attackCheck("${actorId}","${data.attackId}")`;
