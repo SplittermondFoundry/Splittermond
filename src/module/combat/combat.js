@@ -157,7 +157,7 @@ export default class SplittermondCombat extends Combat {
     _onCreateDescendantDocuments(parent, collection, documents, data, options, userId) {
         super._onCreateDescendantDocuments(parent, collection, documents, data, options, userId);
         // Individual createCombatant hooks run before the new turns are ready.
-        if (collection !== "combatants" || !this.started || !this.isActive) return;
+        if (collection !== "combatants" || options.render === false || !this.started || !this.isActive) return;
         if (!documents.some((c) => c.initiative != null)) return;
         const hud = foundryApi.combats.apps.find((app) => app instanceof TickBarHud && app.viewed === this);
         void hud?.render();

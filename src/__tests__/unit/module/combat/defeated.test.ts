@@ -9,7 +9,7 @@ import SplittermondCombat from "module/combat/combat";
 describe("Combat order after a defeat effect changes", () => {
     const sandbox = sinon.createSandbox();
     const defeated = new Set(["test-defeated"]);
-    let onDelete: (effect: Pick<FoundryActiveEffect, "parent" | "statuses">) => void;
+    let onDelete: (effect: Pick<FoundryActiveEffect, "parent" | "statuses">, options?: { render?: boolean }) => void;
     let onCreate: typeof onDelete;
 
     beforeEach(() => {
@@ -63,6 +63,17 @@ describe("Combat order after a defeat effect changes", () => {
         sinon.assert.calledOnce(view.render);
         sinon.assert.callOrder(combat.setupTurns, view.render);
         sinon.assert.notCalled(otherView.render);
+    });
+
+    it("prepares turns without rendering when the operation suppresses rendering", () => {
+        const { actor, combat, view } = encounter();
+        combat.combatants[0].isDefeated = true;
+        onCreate({ parent: actor, statuses: defeated }, { render: false });
+        combat.combatants[0].isDefeated = false;
+        onDelete({ parent: actor, statuses: defeated }, { render: false });
+
+        sinon.assert.calledTwice(combat.setupTurns);
+        sinon.assert.notCalled(view.render);
     });
 
     it("ignores another token's synthetic actor with the same actor ID", () => {

@@ -4,6 +4,8 @@ import type { FoundryCombatant } from "module/api/foundryTypes";
 import type { FoundryActiveEffect } from "module/api/ActiveEffect";
 import { foundryApi } from "module/api/foundryApi";
 
+type EffectOptions = { render?: boolean };
+
 export enum CombatPauseType {
     wait = 10000,
     keepReady = 20000,
@@ -18,12 +20,16 @@ export function initializeCombat(config: (typeof CONFIG)["Combat"]) {
     config.documentClass = SplittermondCombat;
 
     setPreCreateItemHook();
-    foundryApi.hooks.on("createActiveEffect", (effect) => updateCombatOrder(effect, true));
-    foundryApi.hooks.on("deleteActiveEffect", (effect) => updateCombatOrder(effect, false));
+    foundryApi.hooks.on("createActiveEffect", (effect: FoundryActiveEffect, options?: EffectOptions) =>
+        updateCombatOrder(effect, true, options?.render)
+    );
+    foundryApi.hooks.on("deleteActiveEffect", (effect: FoundryActiveEffect, options?: EffectOptions) =>
+        updateCombatOrder(effect, false, options?.render)
+    );
     setTurnMarker(config);
 }
 
-function updateCombatOrder(effect: FoundryActiveEffect, defeated: boolean) {
+function updateCombatOrder(effect: FoundryActiveEffect, defeated: boolean, render = true) {
     if (!effect.statuses.has(foundryApi.defeatedStatusId) || !effect.parent) return;
 
     const combats = foundryApi.combats;
@@ -33,6 +39,7 @@ function updateCombatOrder(effect: FoundryActiveEffect, defeated: boolean) {
             continue;
 
         combat.setupTurns();
+        if (!render) continue;
         for (const app of combats.apps) {
             if ("viewed" in app && app.viewed === combat) void app.render();
         }

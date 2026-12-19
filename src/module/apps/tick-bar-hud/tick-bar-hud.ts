@@ -24,7 +24,7 @@ export default class TickBarHud extends SplittermondApplication {
     viewed: SplittermondCombat | null = null;
     viewedTick: number = 0;
     currentTick: number = 0;
-    lastStatusTick: number = 0;
+    lastStatusTick: number | null = null;
     private readonly processedStatusTicks = new WeakMap<FoundryCombat, Map<string, number>>();
     maxTick: number = 0;
     minTick: number = 0;
@@ -88,15 +88,13 @@ export default class TickBarHud extends SplittermondApplication {
             this.viewedTick = 0;
         }
 
-        const switchingCombats = this.viewed !== null && firstApplicableCombat !== this.viewed;
-        if (firstApplicableCombat != this.viewed) {
-            this.viewedTick = 0;
-        }
+        // Only consecutive views of the same running encounter represent elapsed ticks.
+        const continuingCombat = firstApplicableCombat === this.viewed && this.lastStatusTick !== null;
 
         this.viewed = firstApplicableCombat;
         if (this.viewed && this.viewed.started) {
             const combat = this.viewed;
-            let wasOnCurrentTick = this.currentTick == this.viewedTick;
+            const followCurrentTick = !continuingCombat || this.currentTick === this.viewedTick;
 
             this.currentTick = Math.round(combat?.currentTick ?? 0);
 
@@ -104,9 +102,7 @@ export default class TickBarHud extends SplittermondApplication {
                 this.currentTick = 0;
             }
 
-            this.viewedTick = this.viewedTick ?? this.currentTick;
-
-            if (wasOnCurrentTick || this.viewedTick < this.currentTick) {
+            if (followCurrentTick || this.viewedTick < this.currentTick) {
                 this.viewedTick = this.currentTick;
             }
 
@@ -194,9 +190,8 @@ export default class TickBarHud extends SplittermondApplication {
 
             const activatedStatusTokens: (StatusEffectMessageData & { combatant: FoundryCombatant })[] = [];
             const firedMacroPairs: FiredMacroPair[] = [];
-            // Ticks in different encounters are not elapsed time for status messages or macros.
             const canEmitStatusEffectMessages =
-                !switchingCombats && isFirstActiveGM(foundryApi.currentUser, foundryApi.users);
+                continuingCombat && !options.isFirstRender && isFirstActiveGM(foundryApi.currentUser, foundryApi.users);
 
             // A returning combatant can move the clock back. Effects added afterwards have their own schedule.
             const processed = this.processedStatusTicks.get(combat) ?? new Map<string, number>();
@@ -210,7 +205,6 @@ export default class TickBarHud extends SplittermondApplication {
                         const onTick = index * element.interval + element.startTick;
                         if (onTick <= this.minTick) {
                             if (
-                                this.lastStatusTick != null &&
                                 lastTick <= onTick &&
                                 processedThrough < onTick &&
                                 this.lastStatusTick != this.currentTick &&
@@ -251,10 +245,6 @@ export default class TickBarHud extends SplittermondApplication {
                 });
             });
 
-            //Prevent reissuing of status effects when initializing foundry and rendering the HUD for the first time
-            if (options.isFirstRender) {
-                return data;
-            }
             for (let index = 0; index < activatedStatusTokens.length; index++) {
                 const element = activatedStatusTokens[index];
                 if (!element.virtualToken.postDescription) continue;
@@ -265,11 +255,12 @@ export default class TickBarHud extends SplittermondApplication {
             if (canEmitStatusEffectMessages) {
                 executeFiredMacros(firedMacroPairs);
             }
-        } else if (this.viewed) {
-            this.processedStatusTicks.delete(this.viewed);
+            this.lastStatusTick = this.currentTick;
+        } else {
+            this.lastStatusTick = null;
+            this.viewedTick = 0;
+            if (this.viewed) this.processedStatusTicks.delete(this.viewed);
         }
-
-        this.lastStatusTick = this.currentTick;
 
         return data;
     }
@@ -618,9 +609,10 @@ export function initTickBarHud(splittermond: Record<string, unknown>) {
             renderForActiveCombatant(combatant);
         }
     }
-    foundryApi.hooks.on("updateCombat", (combat: FoundryCombat, changes: { active?: boolean }) => {
-        if (changes.active && combat !== tickBarHud.viewed && combat === tickBarHud.firstApplicableCombat) {
-            void tickBarHud.render(true);
+    // The encounter controls update combat documents without rendering, then render the tracker.
+    foundryApi.hooks.on("renderCombatTracker", ({ viewed }: { viewed: FoundryCombat | null }) => {
+        if (viewed && viewed !== tickBarHud.viewed && viewed === tickBarHud.firstApplicableCombat) {
+            void tickBarHud.render();
         }
     });
     foundryApi.hooks.on("updateCombatant", renderForActiveCombatant);

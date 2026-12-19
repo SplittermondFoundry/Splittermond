@@ -51,11 +51,11 @@ export function combatTest(context: QuenchBatchContext) {
         }
     });
 
-    async function createActiveCombat() {
+    async function createActiveCombat({ start = true } = {}) {
         const combat = (await Combat.create({ scene: scene.id })) as SplittermondCombat;
         combats.push(combat);
         await combat.update({ active: true });
-        await combat.startCombat();
+        if (start) await combat.startCombat();
         return combat;
     }
 
@@ -244,17 +244,67 @@ export function combatTest(context: QuenchBatchContext) {
             });
         }
 
-        it("switches the tick bar with the encounter controls in both directions", async () => {
+        it("respects render: false when adding a combatant and changing the active encounter", async () => {
+            const first = await createActiveCombat();
+            const second = await createActiveCombat();
+            const { combatant, actor } = await createCombatant("Scout", second);
+            await second.setInitiative(combatant.id, 7);
+            const token = await createToken(actor, false);
+            await passesEventually(() => expect(tickBar()).to.deep.equal([[combatant.id, 7]]));
+            const render = sandbox.spy(TickBarHud.prototype, "render");
+
+            await second.createEmbeddedDocuments(
+                "Combatant",
+                [{ actorId: actor.id, tokenId: token.id, sceneId: scene.id, initiative: 5 }],
+                { render: false }
+            );
+            expect(second.currentTick).to.equal(5);
+            sinon.assert.notCalled(render);
+
+            await first.update({ active: true }, { render: false });
+            expect(first.isActive).to.be.true;
+            sinon.assert.notCalled(render);
+        });
+
+        it("does not post past status events when starting a newly selected encounter", async () => {
             const first = await createActiveCombat();
             const { combatant: a } = await createCombatant("A", first);
             await first.setInitiative(a.id, 7);
+            await passesEventually(() => expect(tickBar()).to.deep.equal([[a.id, 7]]));
+            const second = await createActiveCombat({ start: false });
+            const { combatant: b, actor } = await createCombatant("B", second, { actorLink: true });
+            await second.setInitiative(b.id, 8);
+            await actor.createEmbeddedDocuments("Item", [
+                {
+                    name: "Burning",
+                    type: "statuseffect",
+                    system: { level: 1, combatEvent: { interval: 2, repeats: 4, postDescription: true } },
+                },
+            ]);
+            expect(actor.getVirtualStatusTokens()[0].startTick).to.equal(10);
+            await second.setInitiative(b.id, 14);
+            await passesEventually(() => expect(tickBar()).to.be.empty);
+            const messages = sandbox.spy(foundryApi, "createChatMessage");
+
+            await second.startCombat();
+            await passesEventually(() => expect(tickBar()).to.deep.equal([[b.id, 14]]));
+            sinon.assert.notCalled(messages);
+
+            await second.nextTurn(2);
+            await passesEventually(() => expect(messages.callCount, "tick 16").to.equal(1));
+        });
+
+        it("switches the tick bar with the encounter controls in both directions", async () => {
+            const first = await createActiveCombat();
+            const { combatant: a } = await createCombatant("A", first);
+            await first.setInitiative(a.id, -5);
             const second = await createActiveCombat();
             const { combatant: b } = await createCombatant("B", second);
             await second.setInitiative(b.id, 14);
             await passesEventually(() => expect(tickBar()).to.deep.equal([[b.id, 14]]));
 
             for (const [combat, participant, tick] of [
-                [first, a, 7],
+                [first, a, -5],
                 [second, b, 14],
             ] as const) {
                 const button = document.querySelector<HTMLButtonElement>(
@@ -266,6 +316,12 @@ export function combatTest(context: QuenchBatchContext) {
                     expect(combat.isActive).to.be.true;
                     expect(trackerOrder()).to.deep.equal([participant.id]);
                     expect(tickBar()).to.deep.equal([[participant.id, tick]]);
+                    const viewport = document.querySelector("#tick-bar-hud .tick-bar-hud-ticks")!;
+                    const bounds = viewport.getBoundingClientRect();
+                    const active = viewport.querySelector(".current-tick")!.getBoundingClientRect();
+                    expect(active.width).to.be.greaterThan(0);
+                    expect(active.left).to.be.at.least(bounds.left);
+                    expect(active.right).to.be.at.most(bounds.right);
                 });
             }
         });
