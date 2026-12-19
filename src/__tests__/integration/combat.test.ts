@@ -244,8 +244,10 @@ export function combatTest(context: QuenchBatchContext) {
             });
         }
 
-        it("respects render: false when adding a combatant and changing the active encounter", async () => {
+        it("skips a suppressed creation render and follows the tracker once on encounter activation", async () => {
             const first = await createActiveCombat();
+            const { combatant: guard } = await createCombatant("Guard", first);
+            await first.setInitiative(guard.id, 12);
             const second = await createActiveCombat();
             const { combatant, actor } = await createCombatant("Scout", second);
             await second.setInitiative(combatant.id, 7);
@@ -262,8 +264,11 @@ export function combatTest(context: QuenchBatchContext) {
             sinon.assert.notCalled(render);
 
             await first.update({ active: true }, { render: false });
-            expect(first.isActive).to.be.true;
-            sinon.assert.notCalled(render);
+            await passesEventually(() => {
+                expect(trackerOrder()).to.deep.equal([guard.id]);
+                expect(tickBar()).to.deep.equal([[guard.id, 12]]);
+            });
+            sinon.assert.calledOnce(render);
         });
 
         it("does not post past status events when starting a newly selected encounter", async () => {
