@@ -154,6 +154,10 @@ export const foundryApi = new (class FoundryApi {
         return game.combat;
     }
 
+    get defeatedStatusId(): string {
+        return CONFIG.specialStatusEffects.DEFEATED;
+    }
+
     getCombatForActor(actor: Actor): FoundryCombat | null {
         for (const combat of foundryApi.combats) {
             if (combat.combatants.some((c: FoundryCombatant) => c.actorId === actor.id)) {

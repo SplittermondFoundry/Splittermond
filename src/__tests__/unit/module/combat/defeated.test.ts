@@ -1,0 +1,75 @@
+import { afterEach, beforeEach, describe, it } from "mocha";
+import sinon from "sinon";
+import SplittermondActor from "module/actor/actor";
+import type { FoundryActiveEffect } from "module/api/ActiveEffect";
+import { foundryApi } from "module/api/foundryApi";
+import { initializeCombat } from "module/combat";
+import SplittermondCombat from "module/combat/combat";
+
+describe("Combat order after deleting an effect", () => {
+    const sandbox = sinon.createSandbox();
+    const defeated = new Set(["test-defeated"]);
+    let onDelete: (effect: Pick<FoundryActiveEffect, "parent" | "statuses">) => void;
+
+    beforeEach(() => {
+        sandbox.stub(foundryApi, "defeatedStatusId").get(() => "test-defeated");
+        const register = sandbox.stub(foundryApi.hooks, "on");
+        initializeCombat({ documentClass: SplittermondCombat, dataModels: {}, fallbackTurnMarker: "" });
+        onDelete = register.withArgs("deleteActiveEffect").firstCall.args[1];
+    });
+
+    afterEach(() => sandbox.restore());
+
+    function encounter() {
+        const actor = sandbox.createStubInstance(SplittermondActor);
+        const combatants = [{ actor, isDefeated: false }];
+        const combat = { combatants, setupTurns: sandbox.spy() };
+        const view = { viewed: combat, render: sandbox.spy() };
+        const otherView = { viewed: null, render: sandbox.spy() };
+        sandbox.stub(foundryApi, "combats").get(() => Object.assign([combat], { apps: [view, otherView] }));
+        return { actor, combat, view, otherView };
+    }
+
+    it("refreshes only views of the affected combat, once for multiple linked tokens", () => {
+        const { actor, combat, view, otherView } = encounter();
+        combat.combatants.push({ actor, isDefeated: false });
+
+        onDelete({ parent: actor, statuses: defeated });
+
+        sinon.assert.calledOnce(combat.setupTurns);
+        sinon.assert.calledOnce(view.render);
+        sinon.assert.callOrder(combat.setupTurns, view.render);
+        sinon.assert.notCalled(otherView.render);
+    });
+
+    it("ignores another token's synthetic actor with the same actor ID", () => {
+        const { actor, combat, view } = encounter();
+        const other = sandbox.createStubInstance(SplittermondActor);
+        sandbox.stub(actor, "id").get(() => "same-actor");
+        sandbox.stub(other, "id").get(() => "same-actor");
+
+        onDelete({ parent: other, statuses: defeated });
+
+        sinon.assert.notCalled(combat.setupTurns);
+        sinon.assert.notCalled(view.render);
+    });
+
+    it("leaves the order alone while the combatant is still defeated", () => {
+        const { actor, combat, view } = encounter();
+        combat.combatants[0].isDefeated = true;
+
+        onDelete({ parent: actor, statuses: defeated });
+
+        sinon.assert.notCalled(combat.setupTurns);
+        sinon.assert.notCalled(view.render);
+    });
+
+    it("ignores unrelated effects on the same actor", () => {
+        const { actor, combat, view } = encounter();
+
+        onDelete({ parent: actor, statuses: new Set(["prone"]) });
+
+        sinon.assert.notCalled(combat.setupTurns);
+        sinon.assert.notCalled(view.render);
+    });
+});

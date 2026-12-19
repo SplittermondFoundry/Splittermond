@@ -234,6 +234,18 @@ export function foundryTypeDeclarationsTest(context: QuenchBatchContext) {
     });
 
     describe("ActiveEffect", () => {
+        it(
+            "exposes the configured defeated status on the actor's effect",
+            withActiveEffect(
+                { name: "Defeated", statuses: [CONFIG.specialStatusEffects.DEFEATED] },
+                async (effect, actor) => {
+                    expect(foundryApi.defeatedStatusId).to.be.a("string").and.not.empty;
+                    expect(effect.statuses.has(foundryApi.defeatedStatusId)).to.be.true;
+                    expect(effect.parent).to.equal(actor);
+                }
+            )
+        );
+
         const activeEffectData = {
             name: "Integration Test Effect",
             type: "modifier",
@@ -698,6 +710,7 @@ export function foundryTypeDeclarationsTest(context: QuenchBatchContext) {
             "updateSource",
             "startCombat",
             "nextRound",
+            "setupTurns",
         ].forEach((property) => {
             it(`should have a method ${property}`, () => {
                 expect(Combat.prototype, `Combat prototype does not have ${property}`).to.have.property(property);

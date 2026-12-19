@@ -496,6 +496,7 @@ declare namespace foundry {
 
             startCombat(): Promise<this>;
             nextRound(): Promise<this>;
+            setupTurns(): Combatant[];
         }
 
         class Combatant extends FoundryDocument {

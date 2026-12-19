@@ -57,14 +57,17 @@ export function combatTest(context: QuenchBatchContext) {
         return combat;
     }
 
-    async function createCombatant(name: string, combat: SplittermondCombat) {
-        const actor = await actorCreator.createCharacter({ type: "character", name, system: {} });
+    async function createCombatant(name: string, combat: SplittermondCombat, { actorLink = false, npc = false } = {}) {
+        const actor = npc
+            ? await actorCreator.createNpc({ type: "npc", name, system: {} })
+            : await actorCreator.createCharacter({ type: "character", name, system: {} });
         actors.push(actor);
         const tokenDocument = (
             await scene.createEmbeddedDocuments("Token", [
                 {
                     type: "base",
                     actorId: actor.id,
+                    actorLink,
                     x: scene._viewPosition.x,
                     y: scene._viewPosition.y,
                 },
@@ -165,6 +168,110 @@ export function combatTest(context: QuenchBatchContext) {
             expect(typeof combatConfig).to.equal("object");
             expect(combatConfig).to.include.keys("turnMarker");
             expect((combatConfig as any).turnMarker).to.include.keys("src");
+        });
+    });
+
+    describe("Unmark defeated in the combat tracker", () => {
+        function toggleDefeated(id: string) {
+            const button = document.querySelector<HTMLButtonElement>(
+                `#combat .combatant[data-combatant-id="${id}"] [data-action="toggleDefeated"]`
+            );
+            if (!button) throw new Error(`Missing defeat control for combatant ${id}`);
+            button.click();
+        }
+
+        function trackerOrder() {
+            return Array.from(
+                document.querySelectorAll<HTMLElement>("#combat .combatant"),
+                (row) => row.dataset.combatantId
+            );
+        }
+
+        function tickBar() {
+            return Array.from(document.querySelectorAll<HTMLElement>("#tick-bar-hud [data-combatant-id]"), (entry) => [
+                entry.dataset.combatantId,
+                Number(entry.closest<HTMLElement>("[data-tick]")?.dataset.tick),
+            ]);
+        }
+
+        for (const [name, options] of [
+            ["a linked character", { actorLink: true }],
+            ["an unlinked NPC", { actorLink: false, npc: true }],
+        ] as const) {
+            it(`restores the turns, tracker and tick bar for ${name} before another update`, async () => {
+                const combat = await createActiveCombat();
+                const { combatant: first, token } = await createCombatant("First", combat, options);
+                const { combatant: second } = await createCombatant("Second", combat);
+                await first.update({ initiative: 7 });
+                await second.update({ initiative: 9 });
+                const { round, turn } = combat;
+                expect(token.actorLink).to.equal(options.actorLink);
+                expect(first.actor).to.equal(token.actor);
+                await passesEventually(() => {
+                    expect(trackerOrder()).to.deep.equal([first.id, second.id]);
+                    expect(tickBar()).to.deep.equal([
+                        [first.id, 7],
+                        [second.id, 9],
+                    ]);
+                });
+
+                toggleDefeated(first.id);
+                await passesEventually(() => {
+                    expect(first.isDefeated).to.be.true;
+                    expect(token.actor.effects.size, "defeat effect applied").to.equal(1);
+                    expect(trackerOrder()).to.deep.equal([second.id, first.id]);
+                    expect(tickBar()).to.deep.equal([[second.id, 9]]);
+                });
+
+                toggleDefeated(first.id);
+                await passesEventually(() => {
+                    expect(token.actor.effects.size, "defeat effect removed").to.equal(0);
+                    expect(first.isDefeated).to.be.false;
+                    expect(
+                        combat.turns.map((t) => t.id),
+                        "prepared turns"
+                    ).to.deep.equal([first.id, second.id]);
+                    expect(trackerOrder()).to.deep.equal([first.id, second.id]);
+                    expect(tickBar()).to.deep.equal([
+                        [first.id, 7],
+                        [second.id, 9],
+                    ]);
+                    expect(combat.round).to.equal(round);
+                    expect(combat.turn).to.equal(turn);
+                    expect(combat.combatant).to.equal(first);
+                });
+            });
+        }
+
+        it("restores a tokenless combatant on a shared tick even when its position does not change", async () => {
+            const combat = await createActiveCombat();
+            const { combatant: first } = await createCombatant("First", combat);
+            await first.update({ initiative: 7 });
+            const actor = await actorCreator.createCharacter({ type: "character", name: "No token", system: {} });
+            actors.push(actor);
+            await actor.update({ "system.attributes.intuition.initial": 1 });
+            const [participant] = await combat.createEmbeddedDocuments("Combatant", [
+                { actorId: actor.id, sceneId: scene.id, tokenId: null },
+            ]);
+            await participant.update({ initiative: 7 });
+            const sharedTick = [
+                [first.id, 7],
+                [participant.id, 7],
+            ];
+            await passesEventually(() => expect(tickBar(), "initial tick").to.deep.equal(sharedTick));
+            toggleDefeated(participant.id);
+            await passesEventually(() => {
+                expect(actor.effects.size).to.equal(1);
+                expect(document.querySelector("#combat .combatant.defeated")).to.exist;
+                expect(tickBar()).to.deep.equal([[first.id, 7]]);
+            });
+
+            toggleDefeated(participant.id);
+            await passesEventually(() => {
+                expect(actor.effects.size).to.equal(0);
+                expect(document.querySelector("#combat .combatant.defeated")).not.to.exist;
+                expect(tickBar(), "restored tick").to.deep.equal(sharedTick);
+            });
         });
     });
 

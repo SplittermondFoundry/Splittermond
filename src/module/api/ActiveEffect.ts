@@ -12,6 +12,7 @@ declare class _FoundryActiveEffect extends FoundryDocument {
     readonly origin: string;
     readonly transfer: boolean;
     readonly disabled: boolean;
+    readonly statuses: ReadonlySet<string>;
 
     get isSuppressed(): boolean;
 

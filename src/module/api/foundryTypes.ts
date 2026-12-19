@@ -213,6 +213,7 @@ declare global {
     }
 
     const CONFIG: {
+        specialStatusEffects: { DEFEATED: string };
         Item: {
             documentClass: Function;
             dataModels: Record<string, unknown>;
