@@ -227,10 +227,12 @@ export function combatTest(context: QuenchBatchContext) {
                 await passesEventually(() => expect(tickBar()).to.deep.equal([[first.id, 7]]));
                 const render = sandbox.spy(TickBarHud.prototype, "render");
 
-                const added = await combat.createEmbeddedDocuments("Combatant", reinforcements);
+                const added = (await combat.createEmbeddedDocuments("Combatant", reinforcements)) as FoundryCombatant[];
 
                 expect(added).to.have.length(initiatives.length);
-                const order = [first.id, ...added.map((c) => c.id)];
+                // Foundry can return a batch in a different order than the submitted tokens.
+                const byToken = new Map(added.map((c) => [c.tokenId, c.id]));
+                const order = [first.id, ...reinforcements.map((c) => byToken.get(c.tokenId))];
                 const ticks = [7, ...initiatives];
                 await passesEventually(() => {
                     expect(combat.turns.map((c) => c.id)).to.deep.equal(order);
