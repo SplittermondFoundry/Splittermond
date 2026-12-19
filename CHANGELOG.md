@@ -2,6 +2,7 @@
 
 ### Fixes
 
+- Beim Laden eines Kampfs bleiben Teilnehmer auf demselben Tick in der Zugreihenfolge, auch wenn ein Charakterbogen noch fehlt.
 - Das Schließen einer Fertigkeits- oder Angriffsprobe bricht die Aktion zuverlässig ab. Die Probe kann sofort erneut gestartet werden.
 - Leere Bereiche der Token-Aktionsleiste lassen Mausaktionen auf der darunterliegenden Spielfläche zu.
 - Der Tickzuschlag wird jetzt auch beim Auslösen von Zaubern und Fernkampfangriffen berücksichtigt.

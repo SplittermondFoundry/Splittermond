@@ -23,19 +23,27 @@ foundryApi.hooks.on("combatRound", combatRoundHook);
 
 export default class SplittermondCombat extends Combat {
     _sortCombatants(a, b) {
-        let iniA = parseFloat(a.initiative);
-        let iniB = parseFloat(b.initiative);
+        const tickA = parseFloat(a.initiative);
+        const tickB = parseFloat(b.initiative);
 
-        // if equal initiative => compare intuition
-        if (iniA === iniB) {
-            iniA = -a.actor.system.attributes.intuition.value;
-            iniB = -b.actor.system.attributes.intuition.value;
+        if (tickA !== tickB || a.isDefeated !== b.isDefeated) {
+            return tickA + (a.isDefeated ? 1000 : 0) - (tickB + (b.isDefeated ? 1000 : 0));
         }
+
+        // Foundry can prepare turns before all actors are available.
+        const actorA = a.actor;
+        const actorB = b.actor;
+        if (!actorA || !actorB) {
+            return Number(!actorA) - Number(!actorB);
+        }
+
+        let iniA = -actorA.system.attributes.intuition.value;
+        let iniB = -actorB.system.attributes.intuition.value;
 
         // if equal intuition => player character first!
         if (iniA === iniB) {
-            iniA = a.actor.type === "character" ? iniA - 1 : iniA;
-            iniB = b.actor.type === "character" ? iniB - 1 : iniB;
+            iniA = actorA.type === "character" ? iniA - 1 : iniA;
+            iniB = actorB.type === "character" ? iniB - 1 : iniB;
         }
 
         // if equal intuition => else random
@@ -45,7 +53,7 @@ export default class SplittermondCombat extends Combat {
             console.log(`Splittermond | Random initiative for actors ${a.name}, ${b.name}!`);
         }
 
-        return iniA + (a.isDefeated ? 1000 : 0) - (iniB + (b.isDefeated ? 1000 : 0));
+        return iniA - iniB;
     }
 
     async startCombat() {
