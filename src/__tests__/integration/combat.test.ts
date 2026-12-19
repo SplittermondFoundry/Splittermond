@@ -1,5 +1,6 @@
 import type { QuenchBatchContext } from "@ethaks/fvtt-quench";
 import SplittermondCombat from "module/combat/combat";
+import { CombatPauseType } from "module/combat";
 import TickBarHud from "module/apps/tick-bar-hud/tick-bar-hud";
 import type SplittermondActor from "module/actor/actor";
 import type { SplittermondActiveEffect } from "module/activeEffect/SplittermondActiveEffect";
@@ -352,6 +353,64 @@ export function combatTest(context: QuenchBatchContext) {
                     expectHighlighted(first);
                 });
             }
+        });
+
+        for (const pause of [CombatPauseType.wait, CombatPauseType.keepReady]) {
+            it(`hides a defeated combatant and restores the original ${CombatPauseType[pause]} position`, async () => {
+                const combat = await createActiveCombat();
+                const { combatant: first } = await createCombatant("First", combat);
+                const { combatant: paused } = await createCombatant("Paused", combat, { npc: true });
+                await combat.setInitiative(first.id, 7);
+                await combat.setInitiative(paused.id, pause);
+                const positions = [
+                    [first.id, 7],
+                    [paused.id, pause],
+                ];
+                await passesEventually(() => expect(tickBar()).to.deep.equal(positions));
+
+                toggleDefeated(paused.id);
+                await passesEventually(() => {
+                    expect(paused.isDefeated).to.be.true;
+                    expect(tickBar()).to.deep.equal([[first.id, 7]]);
+                });
+                toggleDefeated(paused.id);
+
+                await passesEventually(() => {
+                    expect(paused.isDefeated).to.be.false;
+                    expect(paused.initiative).to.equal(pause);
+                    expect(tickBar()).to.deep.equal(positions);
+                    expectHighlighted(first);
+                });
+            });
+        }
+
+        it("posts each status description once when a restored combatant crosses the same ticks", async () => {
+            const combat = await createActiveCombat();
+            const { combatant: first, actor } = await createCombatant("Burning", combat, { actorLink: true });
+            const { combatant: returning } = await createCombatant("Returning", combat, { npc: true });
+            await combat.setInitiative(first.id, 7);
+            await combat.setInitiative(returning.id, 8);
+            await actor.createEmbeddedDocuments("Item", [
+                {
+                    name: "Burning",
+                    type: "statuseffect",
+                    system: { level: 1, combatEvent: { interval: 2, repeats: 3, postDescription: true } },
+                },
+            ]);
+            const messages = sandbox.spy(foundryApi, "createChatMessage");
+            toggleDefeated(returning.id);
+            await passesEventually(() => expect(tickBar()).to.deep.equal([[first.id, 7]]));
+            await combat.nextTurn(5);
+            await passesEventually(() => expect(messages.callCount, "ticks 9 and 11").to.equal(2));
+
+            toggleDefeated(returning.id);
+            await passesEventually(() => expectHighlighted(returning));
+            await combat.nextTurn(5);
+
+            await passesEventually(() => expectHighlighted(first));
+            expect(messages.callCount, "back at tick 12").to.equal(2);
+            await combat.nextTurn(5);
+            await passesEventually(() => expect(messages.callCount, "tick 13").to.equal(3));
         });
 
         it("displays the restored earlier tick without rolling back the stored round", async () => {

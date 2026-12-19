@@ -113,6 +113,61 @@ describe("TickBarHud", () => {
             sinon.assert.notCalled(macroLookup);
         });
 
+        it("only fires new and still pending status macros after returning to an earlier tick", async () => {
+            const combat = createCombat(sandbox, { isActive: true, started: true });
+            const fighter = addNewCombatant(sandbox, combat, { initiative: 7 });
+            addToCombatTurns(combat, fighter);
+            const poison = {
+                statusId: "poison",
+                name: "Poison",
+                level: 1,
+                img: "",
+                description: "",
+                startTick: 9,
+                interval: 2,
+                times: 3,
+                macroRef: { name: "Poison", uuid: "Macro.poison" },
+            };
+            fighter.actor.getVirtualStatusTokens.returns([poison]);
+            const gm = { id: "gm", isGM: true, active: true };
+            sandbox.stub(foundryApi, "combats").get(() => [combat]);
+            sandbox.stub(foundryApi, "currentUser").get(() => gm);
+            sandbox.stub(foundryApi, "users").get(() => [gm]);
+            sandbox.stub(foundryApi, "getSpeaker").returns({ scene: "", actor: "", token: "", alias: "" });
+            const execute = sandbox.stub();
+            const lookup = sandbox.stub(foundryApi.utils, "fromUUID").resolves({
+                canExecute: true,
+                execute,
+            } as unknown as Awaited<ReturnType<typeof foundryApi.utils.fromUUID>>);
+            const hud = new TickBarHud();
+            const advanceTo = async (tick: number) => {
+                Object.assign(fighter, { initiative: tick });
+                await hud._prepareContext({ parts: [] });
+            };
+            await advanceTo(7);
+            await advanceTo(12);
+            sinon.assert.calledTwice(execute);
+
+            await advanceTo(8);
+            fighter.actor.getVirtualStatusTokens.returns([
+                { ...poison },
+                {
+                    ...poison,
+                    statusId: "fire",
+                    startTick: 10,
+                    times: 1,
+                    macroRef: { name: "Fire", uuid: "Macro.fire" },
+                },
+            ]);
+            await advanceTo(12);
+
+            sinon.assert.calledThrice(execute);
+            expect(lookup.lastCall.args[0]).to.equal("Macro.fire");
+            await advanceTo(13);
+            sinon.assert.callCount(execute, 4);
+            expect(lookup.lastCall.args[0]).to.equal("Macro.poison");
+        });
+
         it("should calculate currentTick from active combat turn", async () => {
             // Setup: Mock active combat with specific turn initiative
             const combat = createCombat(sandbox, { isActive: true, started: true, turn: 0 });
@@ -264,6 +319,19 @@ describe("TickBarHud", () => {
 
             expect(context.keepReady).to.have.length(1);
             expect(context.keepReady[0].name).to.equal("Ready Fighter");
+        });
+
+        it("excludes defeated combatants from both pause lists", async () => {
+            const combat = createCombat(sandbox, { isActive: true, started: true });
+            const waiting = addNewCombatant(sandbox, combat, { initiative: 10000, isDefeated: true });
+            const ready = addNewCombatant(sandbox, combat, { initiative: 20000, isDefeated: true });
+            addToCombatTurns(combat, waiting, ready);
+            sandbox.stub(foundryApi, "combats").get(() => [combat]);
+
+            const context = await new TickBarHud()._prepareContext({ parts: [] });
+
+            expect(context.wait).to.be.empty;
+            expect(context.keepReady).to.be.empty;
         });
 
         it("should exclude defeated and invisible combatants", async () => {

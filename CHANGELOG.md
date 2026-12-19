@@ -13,6 +13,8 @@
   Kehrt eine Figur auf einem früheren Tick zurück, zeigt der Kampftracker wieder ihren Tick an.
 - Beim Wechsel zwischen Kämpfen auf derselben Szene folgt die Tickleiste der Auswahl im Kampftracker.
 - Wer einem laufenden Kampf mit vorgegebenem Tick beitritt, erscheint sofort auf der Tickleiste.
+- Springt die Tickleiste zurück, lösen bereits abgehandelte Zustände beim erneuten Erreichen desselben Ticks keine weiteren Chatmeldungen oder Makros aus.
+- Besiegte Figuren verschwinden auch aus „Abwarten“ und „Bereithalten“. Beim Aufheben von „Besiegt“ kehren sie in ihr bisheriges Feld zurück.
 
 ## 14.3.1
 

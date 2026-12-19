@@ -25,6 +25,7 @@ export default class TickBarHud extends SplittermondApplication {
     viewedTick: number = 0;
     currentTick: number = 0;
     lastStatusTick: number = 0;
+    private readonly processedStatusTicks = new WeakMap<FoundryCombat, Map<string, number>>();
     maxTick: number = 0;
     minTick: number = 0;
     _dragOverTimeout: number = 0;
@@ -149,7 +150,7 @@ export default class TickBarHud extends SplittermondApplication {
             }
 
             for (const c of combat.turns) {
-                if (c.initiative == null) continue;
+                if (c.initiative == null || c.isDefeated) continue;
 
                 if (combatantIsPaused(c)) {
                     let combatantData = {
@@ -174,7 +175,7 @@ export default class TickBarHud extends SplittermondApplication {
 
                     continue;
                 }
-                if (!c.visible || c.isDefeated) continue;
+                if (!c.visible) continue;
 
                 data.ticks
                     .find((t) => t.tickNumber == Math.round(c.initiative ?? 0))
@@ -197,14 +198,21 @@ export default class TickBarHud extends SplittermondApplication {
             const canEmitStatusEffectMessages =
                 !switchingCombats && isFirstActiveGM(foundryApi.currentUser, foundryApi.users);
 
+            // A returning combatant can move the clock back. Effects added afterwards have their own schedule.
+            const processed = this.processedStatusTicks.get(combat) ?? new Map<string, number>();
+            this.processedStatusTicks.set(combat, processed);
             statusOnCombatants.forEach((combatant) => {
                 combatant.virtualTokens.forEach((element) => {
+                    const key = `${combatant.combatant.id}:${element.statusId}:${element.startTick}`;
+                    const processedThrough = processed.get(key) ?? -Infinity;
+                    processed.set(key, Math.max(processedThrough, this.minTick));
                     for (let index = 0; index < element.times; index++) {
                         const onTick = index * element.interval + element.startTick;
                         if (onTick <= this.minTick) {
                             if (
                                 this.lastStatusTick != null &&
                                 lastTick <= onTick &&
+                                processedThrough < onTick &&
                                 this.lastStatusTick != this.currentTick &&
                                 this.lastStatusTick != onTick &&
                                 canEmitStatusEffectMessages
@@ -257,6 +265,8 @@ export default class TickBarHud extends SplittermondApplication {
             if (canEmitStatusEffectMessages) {
                 executeFiredMacros(firedMacroPairs);
             }
+        } else if (this.viewed) {
+            this.processedStatusTicks.delete(this.viewed);
         }
 
         this.lastStatusTick = this.currentTick;
