@@ -90,6 +90,23 @@ export default class SplittermondCombatTracker extends foundry.applications.side
         }
     }
 
+    _onUpdateInitiative(event) {
+        const combat = this.viewed;
+        const input = event.target;
+        const tick = Number(input.value);
+        if (!combat?.started || !input.value.trim() || !Number.isInteger(tick)) {
+            return super._onUpdateInitiative(event);
+        }
+
+        // A direct combatant update loses the previous shared tick needed to correct world time.
+        const combatant = combat.combatants.get(closestData(input, "combatant-id"));
+        if (combatant.initiative !== null && Math.round(combatant.initiative) === tick) {
+            input.value = input.defaultValue;
+            return;
+        }
+        return combat.setInitiative(combatant.id, tick);
+    }
+
     async _onAddTicks(ev, target) {
         ev.preventDefault();
         ev.stopPropagation();

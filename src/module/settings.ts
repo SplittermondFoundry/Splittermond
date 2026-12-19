@@ -10,7 +10,7 @@ type PartialSettings<T extends SettingTypes> = Omit<SettingsConfig<T>, "type" | 
 };
 type SettingAccessor<T extends SettingTypes> = {
     get(): SettingTypeMapper<T>;
-    set(value: SettingTypeMapper<T>): void;
+    set(value: SettingTypeMapper<T>): Promise<unknown>;
 };
 
 /**
