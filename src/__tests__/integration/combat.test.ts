@@ -1,5 +1,6 @@
 import type { QuenchBatchContext } from "@ethaks/fvtt-quench";
 import SplittermondCombat from "module/combat/combat";
+import TickBarHud from "module/apps/tick-bar-hud/tick-bar-hud";
 import type SplittermondActor from "module/actor/actor";
 import type { SplittermondActiveEffect } from "module/activeEffect/SplittermondActiveEffect";
 import sinon, { type SinonSandbox } from "sinon";
@@ -65,7 +66,7 @@ export function combatTest(context: QuenchBatchContext) {
         return addToken(combat, actor, actorLink);
     }
 
-    async function addToken(combat: SplittermondCombat, actor: SplittermondActor, actorLink: boolean) {
+    async function createToken(actor: SplittermondActor, actorLink: boolean) {
         const tokenDocument = (
             await scene.createEmbeddedDocuments("Token", [
                 {
@@ -79,6 +80,11 @@ export function combatTest(context: QuenchBatchContext) {
         )[0] as TokenDocument;
         console.debug("Token created");
         tokens.push(tokenDocument);
+        return tokenDocument;
+    }
+
+    async function addToken(combat: SplittermondCombat, actor: SplittermondActor, actorLink: boolean) {
+        const tokenDocument = await createToken(actor, actorLink);
         const combatants = await combat.createEmbeddedDocuments("Combatant", [
             {
                 type: "base",
@@ -205,6 +211,34 @@ export function combatTest(context: QuenchBatchContext) {
                     selector
                 ).to.deep.equal([combatant.id]);
             }
+        }
+
+        for (const initiatives of [[10], [10, 11]]) {
+            it(`refreshes the tick bar once when adding combatants at ${initiatives.join(" and ")}`, async () => {
+                const combat = await createActiveCombat();
+                const { combatant: first, actor } = await createCombatant("Scout", combat, { npc: true });
+                await combat.setInitiative(first.id, 7);
+                const reinforcements = [];
+                for (const initiative of initiatives) {
+                    const token = await createToken(actor, false);
+                    reinforcements.push({ actorId: actor.id, sceneId: scene.id, tokenId: token.id, initiative });
+                }
+                await passesEventually(() => expect(tickBar()).to.deep.equal([[first.id, 7]]));
+                const render = sandbox.spy(TickBarHud.prototype, "render");
+
+                const added = await combat.createEmbeddedDocuments("Combatant", reinforcements);
+
+                expect(added).to.have.length(initiatives.length);
+                const order = [first.id, ...added.map((c) => c.id)];
+                const ticks = [7, ...initiatives];
+                await passesEventually(() => {
+                    expect(combat.turns.map((c) => c.id)).to.deep.equal(order);
+                    expect(trackerOrder()).to.deep.equal(order);
+                    expect(tickBar()).to.deep.equal(order.map((id, i) => [id, ticks[i]]));
+                    expectHighlighted(first);
+                });
+                sinon.assert.calledOnce(render);
+            });
         }
 
         it("switches the tick bar with the encounter controls in both directions", async () => {

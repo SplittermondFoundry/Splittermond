@@ -1,6 +1,7 @@
 import { CombatPauseType } from "module/combat/index.js";
 import { askUserForTickAddition } from "module/combat/TickAdditionDialog.js";
 import { foundryApi } from "../api/foundryApi";
+import TickBarHud from "module/apps/tick-bar-hud/tick-bar-hud";
 
 /**
  * @param {SplittermondCombat} instance
@@ -151,6 +152,15 @@ export default class SplittermondCombat extends Combat {
     _onUpdateEmbeddedDocuments(embeddedName, documents, result, options, userId) {
         this.setupTurns(); //otherwise the next player is not marked correctly
         super._onUpdateEmbeddedDocuments(embeddedName, documents, result, options, userId);
+    }
+
+    _onCreateDescendantDocuments(parent, collection, documents, data, options, userId) {
+        super._onCreateDescendantDocuments(parent, collection, documents, data, options, userId);
+        // Individual createCombatant hooks run before the new turns are ready.
+        if (collection !== "combatants" || !this.started || !this.isActive) return;
+        if (!documents.some((c) => c.initiative != null)) return;
+        const hud = foundryApi.combats.apps.find((app) => app instanceof TickBarHud && app.viewed === this);
+        void hud?.render();
     }
 
     _onUpdateDescendantDocuments(parent, collection, documents, changes, options, userId) {
