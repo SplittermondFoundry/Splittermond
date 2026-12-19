@@ -14,6 +14,7 @@ declare class _FoundryActiveEffect extends FoundryDocument {
     readonly disabled: boolean;
 
     get isSuppressed(): boolean;
+    get isExpiryTrackable(): boolean;
 
     /** The source item, if this effect was transferred from an item. */
     get item(): Item | null;
@@ -27,16 +28,34 @@ declare class _FoundryActiveEffect extends FoundryDocument {
 
     updateDuration(context?: object): ActiveEffectDurationData;
 
+    protected _prepareDuration(duration?: EffectDurationData, context?: object): ActiveEffectDurationData;
+    protected static _preCleanData(
+        data: object,
+        options: foundry.abstract.types.DataModelCleaningOptions,
+        state: object
+    ): void;
+    protected _preUpdateSource(
+        data: object,
+        options: foundry.abstract.types.DataModelUpdateOptions,
+        state: object
+    ): void;
+
     static defineSchema(): object;
+    static getEffectStart(combat?: foundry.documents.Combat | null): EffectStartData;
 }
 
-export interface ActiveEffectDurationData {
+export interface EffectDurationData {
     value: number | null;
     units: string;
     expiry: string | null;
     expired: boolean;
+}
+
+export interface ActiveEffectDurationData extends EffectDurationData {
     remaining: number;
     label: string;
+    seconds: number | null;
+    secondsRemaining?: number;
 }
 
 export interface EffectStartData {

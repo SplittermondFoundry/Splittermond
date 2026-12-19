@@ -193,6 +193,16 @@ export const foundryApi = new (class FoundryApi {
         return null;
     }
 
+    getAllActors(): Actor[] {
+        const actors = new Set(this.collections.actors);
+        for (const scene of this.scenes) {
+            for (const token of scene.tokens) {
+                if (!token.actorLink && token.actor) actors.add(token.actor);
+            }
+        }
+        return [...actors];
+    }
+
     get socket(): Socket {
         //@ts-ignore
         return game.socket;

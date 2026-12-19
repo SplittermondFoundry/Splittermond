@@ -138,6 +138,7 @@ declare global {
         get isToken(): boolean;
 
         applyActiveEffects(phase: string): void;
+        reset(): void;
         allApplicableEffects(): Generator<FoundryActiveEffect, void, void>;
     }
 

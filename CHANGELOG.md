@@ -16,6 +16,7 @@
 
 ### Fixes
 
+- Zeitlich begrenzte Effekte starten auch beim Übernehmen eines Items auf den Charakterbogen. Beim Vor- und Zurückstellen der Weltzeit oder der Kampfticks werden Modifikatoren und erzwungene Wurfarten wieder passend zur Restzeit berechnet.
 - Der Modifikator-Helfer lässt sich auch über HTTP-Verbindungen ohne `crypto.randomUUID()` öffnen.
 - Leere Bereiche der Token-Aktionsleiste lassen Mausaktionen auf der darunterliegenden Spielfläche zu.
 - Der Tickzuschlag wird jetzt auch beim Auslösen von Zaubern und Fernkampfangriffen berücksichtigt.

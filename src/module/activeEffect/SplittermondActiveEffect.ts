@@ -13,12 +13,22 @@ import type SplittermondWeaponItem from "module/item/weapon";
 import type SplittermondShieldItem from "module/item/shield";
 import type SplittermondArmorItem from "module/item/armor";
 import type { StatusEffectDataModel } from "module/item/dataModel/StatusEffectDataModel";
+import type { ActiveEffectDurationData, EffectDurationData } from "module/api/ActiveEffect";
+import { effectTime } from "./effectTime";
 
 interface HasActiveFlag {
     system: { active: boolean };
 }
 
 export type DurationMode = "timed" | "channelled" | "permanent";
+
+interface TimingInput {
+    start?: { time?: number } | null;
+    duration?: { units?: string; value?: number | null };
+    flags?: {
+        splittermond?: { durationMode?: DurationMode; preciseStart?: number | null; preciseSeconds?: number | null };
+    };
+}
 
 /**
  * Splittermond system subclass of ActiveEffect.
@@ -39,15 +49,12 @@ export class SplittermondActiveEffect extends SplittermondBaseActiveEffect {
         }
     }
 
-    /**
-     * Whether this effect is suppressed based on the source item's state
-     * (e.g. a weapon effect is suppressed when the weapon is not equipped).
-     */
-    get isSuppressed(): boolean {
-        if (super.isSuppressed) return true;
+    override get isSuppressed(): boolean {
+        return super.isSuppressed || this.isSuppressedByItem;
+    }
 
-        // For transferred effects, this.parent is the Actor, not the Item.
-        const sourceItem = this.item ?? null;
+    get isSuppressedByItem(): boolean {
+        const sourceItem = this.item;
         if (!sourceItem) return false;
 
         switch (sourceItem.type) {
@@ -98,6 +105,92 @@ export class SplittermondActiveEffect extends SplittermondBaseActiveEffect {
         this.setFlag("splittermond", "durationMode", mode);
     }
 
+    protected static override _preCleanData(
+        data: TimingInput,
+        options: foundry.abstract.types.DataModelCleaningOptions,
+        state: object
+    ): void {
+        // Both fields are rounded before create/update hooks run. Partial edits can omit the mode and unit.
+        const mode = data.flags?.splittermond?.durationMode;
+        if (mode === "timed" || (options.partial && mode === undefined)) {
+            const time = data.start?.time;
+            const seconds = data.duration?.value;
+            if (typeof time === "number" && !Number.isInteger(time)) timingFlags(data).preciseStart = time;
+            if (
+                typeof seconds === "number" &&
+                !Number.isInteger(seconds) &&
+                (data.duration?.units ?? "seconds") === "seconds"
+            ) {
+                timingFlags(data).preciseSeconds = seconds;
+            }
+        }
+        super._preCleanData(data, options, state);
+    }
+
+    protected override _preUpdateSource(
+        data: TimingInput,
+        options: foundry.abstract.types.DataModelUpdateOptions,
+        state: object
+    ): void {
+        // An integer edit may be identical to the rounded native value and otherwise produce an empty diff.
+        if (this.durationMode === "timed") {
+            if (data.start?.time !== undefined && this.getFlag("splittermond", "preciseStart") != null) {
+                timingFlags(data).preciseStart ??= null;
+            }
+            if (data.duration?.value !== undefined && this.getFlag("splittermond", "preciseSeconds") != null) {
+                timingFlags(data).preciseSeconds ??= null;
+            }
+        }
+        super._preUpdateSource(data, options, state);
+    }
+
+    get worldTimeStart(): number | undefined {
+        const precise = this.getFlag("splittermond", "preciseStart");
+        return typeof precise === "number" && Math.round(precise) === this.start?.time ? precise : this.start?.time;
+    }
+
+    timingStart() {
+        const time = foundryApi.time.worldTime;
+        const actor = this.actor;
+        const combat = actor && foundryApi.getCombatForActor(actor);
+        return {
+            start: { ...SplittermondActiveEffect.getEffectStart(combat?.started ? combat : null), time },
+            "flags.splittermond.preciseStart": Number.isInteger(time) ? null : time,
+        };
+    }
+
+    initializeTiming(): void {
+        if (!this.actor || (this.item && !this.transfer) || this.durationMode !== "timed") return;
+        this.updateSource(this.timingStart());
+    }
+
+    override get isExpiryTrackable(): boolean {
+        // Foundry's expiry registry writes a one-way expired flag. System durations are reversible.
+        return this.getFlag("splittermond", "durationMode") == null && super.isExpiryTrackable;
+    }
+
+    protected override _prepareDuration(duration?: EffectDurationData, context?: object): ActiveEffectDurationData {
+        const prepared = super._prepareDuration(duration, context);
+        if (this.durationMode !== "timed" || !this.actor) return prepared;
+        const start = this.worldTimeStart;
+        if (start === undefined) return prepared;
+        // Outside combat Foundry presents rounds as seconds, losing the configured end-of-tick boundary.
+        const source: EffectDurationData = this.toObject().duration;
+        if (source.units === "rounds") {
+            prepared.units = source.units;
+            prepared.value = source.value;
+            prepared.expiry = source.expiry;
+        }
+        const precise = this.getFlag("splittermond", "preciseSeconds");
+        if (prepared.units === "seconds" && typeof precise === "number" && Math.round(precise) === prepared.value) {
+            prepared.value = prepared.seconds = precise;
+        }
+        const timing = effectTime(prepared, start, foundryApi.time.worldTime);
+        if (!timing) return prepared;
+        const label = remainingLabel(prepared, timing);
+        return { ...prepared, ...timing, label };
+    }
+
     override prepareDerivedData(): void {
         super.prepareDerivedData();
         if (this.durationMode === "channelled") {
@@ -129,6 +222,24 @@ export class SplittermondActiveEffect extends SplittermondBaseActiveEffect {
     static getCostModifiers(effects: Iterable<SplittermondActiveEffect>): ICostModifier[] {
         return getCostModifiers(effects, ableAndUnsuppressed);
     }
+}
+
+function timingFlags(data: TimingInput) {
+    data.flags ??= {};
+    return (data.flags.splittermond ??= {});
+}
+
+function remainingLabel(prepared: ActiveEffectDurationData, timing: NonNullable<ReturnType<typeof effectTime>>) {
+    if (prepared.units === "rounds") {
+        if (timing.remaining === 1) return foundryApi.localize("splittermond.activeEffect.duration.oneTick");
+        return `${timing.remaining} ${foundryApi.localize("splittermond.activeEffect.duration.unitTicks")}`;
+    }
+    if (prepared.secondsRemaining === timing.secondsRemaining && Number.isInteger(timing.secondsRemaining)) {
+        return prepared.label;
+    }
+    return foundryApi.format("splittermond.activeEffect.duration.remainingSeconds", {
+        seconds: String(timing.secondsRemaining),
+    });
 }
 
 type EffectFilter = (effect: SplittermondActiveEffect) => boolean;

@@ -2,7 +2,8 @@ import { expect } from "chai";
 import type { QuenchBatchContext } from "@ethaks/fvtt-quench";
 import { foundryApi } from "module/api/foundryApi";
 import type { WorldTime } from "module/api/foundryTypes";
-import { withWorldTimeClock } from "../fixtures";
+import { FoundryActiveEffect } from "module/api/ActiveEffect";
+import { withActor, withUnlinkedToken, withWorldTimeClock } from "../fixtures";
 
 declare const game: {
     time: WorldTime & { sync(): Promise<unknown> };
@@ -13,6 +14,47 @@ declare const ui: { players: { element: HTMLElement } };
 export function worldTimeApiTests(this: Mocha.Suite, { it }: QuenchBatchContext) {
     // Include the round trips needed to restore the native clock on slower connections.
     this.timeout(10000);
+
+    it(
+        "prepares the native duration and restores actor data from its source",
+        withWorldTimeClock(
+            withActor(async (actor) => {
+                await foundryApi.time.set(120);
+                const start = FoundryActiveEffect.getEffectStart(null);
+                expect(start.time).to.equal(120);
+                expect(start.combat).to.equal(null);
+                await actor.createEmbeddedDocuments("ActiveEffect", [
+                    {
+                        name: "Native duration",
+                        type: "base",
+                        start,
+                        duration: { value: 2, units: "minutes" },
+                    },
+                ]);
+                const [effect] = actor.allApplicableEffects();
+                expect(effect.isExpiryTrackable).to.equal(true);
+                const duration = effect.updateDuration();
+                expect(duration.seconds).to.equal(120);
+                expect(duration.secondsRemaining).to.equal(120);
+
+                const name = actor.name;
+                actor.name = "Temporary actor name";
+                actor.reset();
+                expect(actor.name).to.equal(name);
+            })
+        )
+    );
+
+    it(
+        "includes the world actor and its independent token actor once each",
+        withUnlinkedToken(async (token) => {
+            const actors = foundryApi.getAllActors();
+            expect(actors.filter((actor) => actor.id === token.actor.id)).to.have.members([
+                foundryApi.collections.actors.get(token.actor.id),
+                token.actor,
+            ]);
+        })
+    );
 
     it(
         "preserves signed half seconds after synchronizing with the server",

@@ -91,7 +91,8 @@ function resolveDurationStatus(document: ActiveEffectDocument): {
     }
 
     const start = document.start;
-    const isCombatTime = document.duration.units === "rounds" || document.duration.units === "turns";
+    const isCombatTime =
+        start?.round != null && (document.duration.units === "rounds" || document.duration.units === "turns");
 
     const NO_START = "-";
     if (isCombatTime) {
@@ -106,7 +107,7 @@ function resolveDurationStatus(document: ActiveEffectDocument): {
         };
     }
 
-    const startTime = start?.time;
+    const startTime = document.worldTimeStart;
     const startLabel = typeof startTime === "number" && Number.isFinite(startTime) ? String(startTime) : NO_START;
     return {
         isCombatTime: false,

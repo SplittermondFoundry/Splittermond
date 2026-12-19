@@ -133,9 +133,18 @@ Nullpunkt zurückstellen. Direkte Zeitaufrufe anderer Module werden durch diesen
 Manuelle Zeitänderungen und Kampfaktionen werden auf demselben Client gemeinsam nacheinander verarbeitet,
 damit überlappende Speichervorgänge keinen Zeitfortschritt überschreiben.
 
-Für künftige tickgenaue Effekte muss auch der genaue Effektbeginn beziehungsweise Ablaufzeitpunkt erhalten bleiben.
-Foundry rundet native Effektstartzeiten und Wirkungsdauern in Sekunden beim Speichern auf ganze Zahlen;
-eine genaue Weltzeit allein behebt diese separate Einschränkung nicht.
+Zeitlich begrenzte Systemeffekte beginnen beim Anwenden auf einen Akteur. Das gilt auch für Effekte,
+die ein Item überträgt. Ein ausdrücklich gesetzter Start bleibt erhalten. Da Foundry Start und Dauer in
+Sekunden auf ganze Zahlen rundet, speichert der Effekt nötige Sekundenbruchteile in seinen Systemflags.
+Tickdauern laufen auch außerhalb des Kampfes nach der Weltzeit. Bei `roundEnd` wirkt der Effekt noch auf
+dem Zieltick und endet mit dem nächsten erfassten Tick. Zeitdauern in Sekunden oder längeren Zeiteinheiten
+enden beim Erreichen des Ablaufzeitpunkts.
+
+Beim Zurückstellen der Uhr oder der gemeinsamen Initiative können noch vorhandene Effekte wieder wirksam
+werden. Deaktivierungen und andere Gründe für eine Unterdrückung bleiben bestehen. Die Zeitkorrektur
+macht keine vergangenen Spielaktionen rückgängig. Bei älteren Effekten ohne gespeicherten Start lässt
+sich der ursprüngliche Beginn nicht ermitteln. Diese Effekte müssen neu angewendet oder mit einem
+Startzeitpunkt versehen werden.
 
 ### NSC Bogen
 

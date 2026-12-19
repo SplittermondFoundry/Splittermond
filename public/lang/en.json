@@ -408,6 +408,8 @@
                 "timeTypeCombat": "Combat time",
                 "timeTypeWorld": "World time",
                 "unitTicks": "Ticks",
+                "oneTick": "1 tick",
+                "remainingSeconds": "{seconds} s",
                 "unitMinutes": "Minutes",
                 "unitHours": "Hours",
                 "unitDays": "Days",
