@@ -51,6 +51,15 @@ describe("World time presentation", () => {
         expect(formatWorldTime(369 * 86400 + 14 * 3600 + 50 * 60)).to.equal("Jahr 1, Tag 4, 14:50 Uhr");
     });
 
+    it("reports the seconds field's maximum and step in both time warnings", () => {
+        const seconds = timeFieldContexts(0).find((field) => field.name === "second")!;
+        for (const [locale, translations] of Object.entries({ de, en })) {
+            const warning = translations.splittermond.worldTime.invalidTime;
+            expect(warning).to.include(seconds.max.toLocaleString(locale));
+            expect(warning).to.include(seconds.step.toLocaleString(locale));
+        }
+    });
+
     it("offers the configured menu steps in both directions and keeps the four quick steps in order", () => {
         const context = {
             isGM: true,

@@ -19,6 +19,9 @@ import type { FoundryRoll, NumericTerm, OperatorTerm } from "./Roll";
 import { ChatMessage as ChatMessageApi, type FoundryChatMessage } from "./ChatMessage";
 import { FoundryApplication } from "./Application";
 
+declare const game: { time: Pick<WorldTime, "set"> };
+declare const ui: { players: Pick<InstanceType<typeof FoundryApplication>, "element"> };
+
 interface SheetRegistrationOptions {
     types?: string[];
     label?: string;
@@ -32,8 +35,7 @@ function notificationsAreLoaded() {
 
 export const foundryApi = new (class FoundryApi {
     get time(): WorldTime {
-        // @ts-ignore -- game is supplied by Foundry.
-        const nativeTime: WorldTime = game.time;
+        const nativeTime = game.time;
         return {
             get worldTime() {
                 // Foundry's server sync truncates the runtime clock, but core.time retains half seconds.
@@ -54,8 +56,7 @@ export const foundryApi = new (class FoundryApi {
     }
 
     placeWorldTimeHud(element: HTMLElement): void {
-        // @ts-ignore -- ui is supplied by Foundry.
-        const players: InstanceType<typeof FoundryApplication> = ui.players;
+        const players = ui.players;
         const activePlayers = players.element.querySelector("#players-active");
         (activePlayers ?? players.element).prepend(element);
     }
