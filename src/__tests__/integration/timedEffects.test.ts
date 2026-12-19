@@ -9,10 +9,11 @@ import { pauseWorldTime, worldTimeFromTicks } from "module/worldTime/settings";
 import { synchronizeWorldTime, withClockCombat } from "./worldTime.fixtures";
 import { passesEventually } from "../util";
 
-const conditions = [
-    { name: "Angsterfüllt", id: "gzmLLIA2iubCUVUD", roll: "safety" },
-    { name: "Rasend", id: "liZ4JknMFsYFPcJu", roll: "risk" },
-] as const;
+const frightened = { name: "Angsterfüllt", id: "gzmLLIA2iubCUVUD", roll: "safety" } as const;
+const fearSpell = { name: "Angsterfüllt (Furcht)", id: "h5Nk2KqvJ3VWb8dP", roll: "safety" } as const;
+const raging = { name: "Rasend", id: "liZ4JknMFsYFPcJu", roll: "risk" } as const;
+const tickConditions = [fearSpell, raging] as const;
+const conditions = [frightened, ...tickConditions] as const;
 
 async function dropCondition(actor: SplittermondActor, { name, id }: (typeof conditions)[number]) {
     const source = await foundryApi.utils.fromUUID(`Compendium.splittermond.statuseffects.Item.${id}`);
@@ -88,6 +89,49 @@ export function timedEffectTests(this: Mocha.Suite, { it }: QuenchBatchContext) 
         );
 
         it(
+            `re-evaluates an explicitly started ${condition.name} when world time is corrected`,
+            withWorldTimeClock(
+                withActor(async (actor) => {
+                    await foundryApi.time.set(3700);
+                    const effect = await dropCondition(actor, condition);
+                    await effect.update({ start: { time: 100 } });
+                    await passesEventually(() =>
+                        expect(effect.duration.expired, "expired before correction").to.equal(true)
+                    );
+                    expect(await restriction(actor)).to.deep.equal(unrestricted);
+
+                    await foundryApi.time.set(101);
+                    await synchronizeWorldTime();
+
+                    expect(await restriction(actor)).to.deep.equal(required);
+                    expect(effect.duration.expired).to.equal(false);
+                    expect(effect.isSuppressed).to.equal(false);
+                })
+            )
+        );
+    }
+
+    it(
+        "keeps ordinary Angsterfüllt active until exactly one hour of world time has elapsed",
+        withWorldTimeClock(
+            withActor(async (actor) => {
+                await foundryApi.time.set(100.5);
+                const effect = await dropCondition(actor, frightened);
+                expect(effect.duration.units).to.equal("hours");
+                expect(effect.duration.value).to.equal(1);
+
+                await foundryApi.time.advance(3599.5);
+                expect(effect.duration.secondsRemaining).to.equal(0.5);
+                expect(await restriction(actor)).to.deep.equal({ roll: "safety", requirements: 1 });
+                await foundryApi.time.advance(0.5);
+                expect(await restriction(actor)).to.deep.equal(unrestricted);
+            })
+        )
+    );
+
+    for (const condition of tickConditions) {
+        const required = { roll: condition.roll, requirements: 1 };
+        it(
             `expires a new ${condition.name} after 62 ticks and restores the restriction on initiative correction`,
             withClockCombat(async (combat, actor, id) => {
                 await foundryApi.time.set(100.5);
@@ -112,27 +156,48 @@ export function timedEffectTests(this: Mocha.Suite, { it }: QuenchBatchContext) 
         );
 
         it(
-            `re-evaluates an explicitly started ${condition.name} when world time is corrected`,
+            `counts down ${condition.name} in half-second ticks outside combat through roundEnd`,
             withWorldTimeClock(
                 withActor(async (actor) => {
-                    await foundryApi.time.set(200);
+                    await foundryApi.time.set(100.5);
+                    expect(foundryApi.getCombatForActor(actor)).to.equal(null);
                     const effect = await dropCondition(actor, condition);
-                    await effect.update({ start: { time: 100 } });
-                    await passesEventually(() =>
-                        expect(effect.duration.expired, "expired before correction").to.equal(true)
-                    );
-                    expect(await restriction(actor)).to.deep.equal(unrestricted);
+                    expect(effect.duration.units).to.equal("rounds");
+                    expect(effect.duration.expiry).to.equal("roundEnd");
+                    expect(effect.duration.remaining).to.equal(60);
 
-                    await foundryApi.time.set(101);
-                    await synchronizeWorldTime();
-
+                    await foundryApi.time.advance(29.5);
+                    expect(effect.duration.remaining).to.equal(1);
+                    await foundryApi.time.advance(0.5);
+                    expect(effect.duration.remaining).to.equal(0);
                     expect(await restriction(actor)).to.deep.equal(required);
-                    expect(effect.duration.expired).to.equal(false);
-                    expect(effect.isSuppressed).to.equal(false);
+                    await foundryApi.time.advance(0.5);
+                    expect(await restriction(actor)).to.deep.equal(unrestricted);
+                    await foundryApi.time.advance(-0.5);
+                    expect(await restriction(actor)).to.deep.equal(required);
                 })
             )
         );
     }
+
+    it(
+        "continues the remaining ticks of Angsterfüllt (Furcht) after leaving combat",
+        withClockCombat(async (combat, actor, id) => {
+            await foundryApi.time.set(100.5);
+            await combat.startCombat();
+            const effect = await dropCondition(actor, fearSpell);
+            await combat.setInitiative(id, 30);
+            expect(effect.duration.remaining).to.equal(40);
+
+            await combat.deleteEmbeddedDocuments("Combatant", [id]);
+            expect(foundryApi.getCombatForActor(actor)).to.equal(null);
+            await foundryApi.time.advance(20);
+            expect(effect.duration.remaining).to.equal(0);
+            expect(await restriction(actor)).to.deep.equal({ roll: "safety", requirements: 1 });
+            await foundryApi.time.advance(0.5);
+            expect(await restriction(actor)).to.deep.equal(unrestricted);
+        })
+    );
 
     it(
         "recalculates a direct modifier on expiration and rewind",
@@ -218,23 +283,6 @@ export function timedEffectTests(this: Mocha.Suite, { it }: QuenchBatchContext) 
         })
     );
 
-    it(
-        "keeps the configured roundEnd boundary outside combat",
-        withWorldTimeClock(
-            withActor(async (actor) => {
-                await foundryApi.time.set(100.5);
-                const effect = await dropCondition(actor, conditions[1]);
-                await foundryApi.time.set(130.5);
-                expect(effect.duration.units).to.equal("rounds");
-                expect(effect.duration.expiry).to.equal("roundEnd");
-                expect(await restriction(actor)).to.deep.equal({ roll: "risk", requirements: 1 });
-
-                await foundryApi.time.advance(0.5);
-                expect(await restriction(actor)).to.deep.equal(unrestricted);
-            })
-        )
-    );
-
     for (const [setting, value] of [
         [pauseWorldTime, true],
         [worldTimeFromTicks, false],
@@ -244,7 +292,7 @@ export function timedEffectTests(this: Mocha.Suite, { it }: QuenchBatchContext) 
             withClockCombat(async (combat, actor, id) => {
                 await foundryApi.time.set(100);
                 await combat.startCombat();
-                const effect = await dropCondition(actor, conditions[1]);
+                const effect = await dropCondition(actor, raging);
                 await setting.set(value);
                 await combat.setInitiative(id, 80);
                 await setting.set(!value);
@@ -264,8 +312,8 @@ export function timedEffectTests(this: Mocha.Suite, { it }: QuenchBatchContext) 
         withWorldTimeClock(
             withActor(async (actor) => {
                 await foundryApi.time.set(0);
-                const effect = await dropCondition(actor, conditions[0]);
-                await foundryApi.time.set(60);
+                const effect = await dropCondition(actor, frightened);
+                await foundryApi.time.set(3600);
                 await effect.item!.update({ "system.level": 0 });
 
                 await foundryApi.time.set(0);
