@@ -22,6 +22,7 @@ import { DamageModel } from "../item/dataModel/propertyModels/DamageModel";
 import { InverseModifier, SplittermondActiveEffect } from "module/activeEffect";
 import { genesisSpellImport } from "./genesisImport/spellImport";
 import { addTicks } from "module/combat/addTicks";
+import { statusTokenForBar } from "module/combat/worldTimeEvents";
 import { rollAttackFumble, rollMagicFumble } from "module/actor/fumble";
 import { FoundryDialog } from "module/api/Application.js";
 import { showActiveDefenseDialog } from "module/actor/ActiveDefenseDialog.js";
@@ -421,35 +422,8 @@ export default class SplittermondActor extends Actor {
     }
 
     /**@returns VirtualToken[]*/
-    getVirtualStatusTokens() {
-        return this.items
-            .filter((e) => {
-                return e.type === "statuseffect" && e.system.level !== 0;
-            })
-            .filter((e) => {
-                const combatEvent = e.system.combatEvent;
-                const startTick = combatEvent?.startTick ?? e.system.startTick;
-                const interval = combatEvent?.interval ?? e.system.interval;
-                return startTick != null && startTick > 0 && interval != null && interval > 0;
-            })
-            .map((e) => {
-                const event = e.system.combatEvent;
-                const startTick = event?.startTick ?? e.system.startTick;
-                const interval = event?.interval ?? e.system.interval;
-
-                return {
-                    name: e.name,
-                    startTick: parseInt(startTick),
-                    interval: parseInt(interval),
-                    times: (event?.repeats ?? e.system.times) != null ? parseInt(event?.repeats ?? e.system.times) : 90,
-                    description: e.system.description,
-                    img: e.img,
-                    level: e.system.level,
-                    statusId: e.id,
-                    macroRef: event?.macroRef ?? null,
-                    postDescription: event?.postDescription ?? true,
-                };
-            });
+    getVirtualStatusTokens(currentTick = 0) {
+        return this.items.map((item) => statusTokenForBar(item, currentTick)).filter((token) => token !== null);
     }
 
     get healthNbrLevels() {

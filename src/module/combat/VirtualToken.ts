@@ -10,4 +10,7 @@ export interface VirtualToken {
     statusId: string;
     macroRef?: { name: string | null; uuid: string | null };
     postDescription?: boolean;
+    /** World-time events are projected onto the bar for display only. */
+    worldTime?: boolean;
+    completed?: number;
 }

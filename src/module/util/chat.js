@@ -224,7 +224,7 @@ export async function prepareCheckMessageData(actor, rollMode, roll, data) {
  */
 
 /**
- * @param {SplittermondActor} actor
+ * @param {Actor} actor
  * @param {StatusEffectMessageData} data
  * @return {Promise<{user, speaker: any, content: string, sound: string, type: (0 & CHAT_MESSAGE_STYLES) | (3 & DetectionMode.DETECTION_TYPES) | number}>}
  */
@@ -234,11 +234,16 @@ export async function prepareStatusEffectMessage(actor, data) {
         ...data,
         actions: [],
         title: `${data.virtualToken.name} ${data.virtualToken.level}`,
-        subtitle: foundryApi.format("splittermond.combatEffect.statusEffectActivated.subtitle", {
-            onTick: data.onTick,
-            activationNo: data.activationNo,
-            maxActivation: data.virtualToken.times,
-        }),
+        subtitle: foundryApi.format(
+            data.virtualToken.worldTime
+                ? "splittermond.combatEffect.statusEffectActivated.elapsed"
+                : "splittermond.combatEffect.statusEffectActivated.subtitle",
+            {
+                onTick: data.onTick,
+                activationNo: data.activationNo,
+                maxActivation: data.virtualToken.times,
+            }
+        ),
     };
 
     if (data.activationNo == data.virtualToken.times) {

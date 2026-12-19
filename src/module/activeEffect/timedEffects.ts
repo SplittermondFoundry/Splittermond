@@ -1,6 +1,7 @@
 import { foundryApi } from "module/api/foundryApi";
 import { SplittermondActiveEffect } from "./SplittermondActiveEffect";
 import { effectTime } from "./effectTime";
+import { collectStatusEvents, dispatchStatusEvents, type PendingEvent } from "module/combat/worldTimeEvents";
 
 export function registerTimedEffects(): void {
     foundryApi.hooks.on(
@@ -35,13 +36,14 @@ export function registerTimedEffects(): void {
         foundryApi.hooks.on("updateWorldTime", () => {
             const now = foundryApi.time.worldTime;
             if (now === previous) return;
-            refreshTimedEffects(previous);
+            refreshTimedEffects(previous, now);
             previous = now;
         });
     });
 }
 
-function refreshTimedEffects(previous: number) {
+function refreshTimedEffects(previous: number, now: number) {
+    const events: PendingEvent[] = [];
     for (const actor of foundryApi.getAllActors()) {
         let reset = false;
         let refresh = false;
@@ -50,6 +52,7 @@ function refreshTimedEffects(previous: number) {
             const start = effect.worldTimeStart;
             if (start === undefined) continue;
             const duration = effect.updateDuration();
+            collectStatusEvents(events, effect, previous, now);
             const before = effectTime(duration, start, previous);
             if (!before) continue;
             const crossed = before.expired !== duration.expired;
@@ -59,4 +62,5 @@ function refreshTimedEffects(previous: number) {
         if (reset) actor.reset();
         if (refresh && actor.sheet?.rendered) void actor.sheet.render();
     }
+    dispatchStatusEvents(events);
 }

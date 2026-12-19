@@ -2,6 +2,7 @@ import type SplittermondItem from "module/item/item";
 import { foundryApi } from "module/api/foundryApi";
 import type SplittermondCombat from "module/combat/combat";
 import { StatusEffectDataModel } from "module/item/dataModel/StatusEffectDataModel";
+import { eventEffect } from "./worldTimeEvents";
 
 type StatusEffect = SplittermondItem & { system: StatusEffectDataModel };
 
@@ -13,6 +14,7 @@ function setInitialTick(item: SplittermondItem) {
     console.debug("Splittermond | Attempting to set initial tick on item", item.name);
     if (!item.actor) return;
     if (!itemIsStatusEffect(item)) return;
+    if (eventEffect(item)) return;
     const activeCombat = foundryApi.combat as SplittermondCombat | null;
     if (!activeCombat || activeCombat.currentTick === null) return;
     if (!activeCombat.combatants.some((c) => c.actor?.id === item.actor?.id)) return;

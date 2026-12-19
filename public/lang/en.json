@@ -360,6 +360,7 @@
             "postDescription": "Show description after trigger",
             "statusEffectActivated": {
                 "subtitle": "in tick {onTick} ({activationNo} of {maxActivation})",
+                "elapsed": "after {onTick} ticks ({activationNo} of {maxActivation})",
                 "remove": "End status effect"
             },
             "statusEffect": {

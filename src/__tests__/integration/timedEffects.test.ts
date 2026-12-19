@@ -2,7 +2,7 @@ import type { QuenchBatchContext } from "@ethaks/fvtt-quench";
 import { expect } from "chai";
 import sinon from "sinon";
 import type SplittermondActor from "module/actor/actor";
-import SplittermondCharacterSheet from "module/actor/sheets/character-sheet";
+import { dropCondition } from "./conditionFixtures";
 import { foundryApi } from "module/api/foundryApi";
 import { withActor, withWorldTimeClock, withUnlinkedToken } from "./fixtures";
 import { pauseWorldTime, worldTimeFromTicks } from "module/worldTime/settings";
@@ -14,20 +14,6 @@ const fearSpell = { name: "Angsterfüllt (Furcht)", id: "h5Nk2KqvJ3VWb8dP", roll
 const raging = { name: "Rasend", id: "liZ4JknMFsYFPcJu", roll: "risk" } as const;
 const tickConditions = [fearSpell, raging] as const;
 const conditions = [frightened, ...tickConditions] as const;
-
-async function dropCondition(actor: SplittermondActor, { name, id }: (typeof conditions)[number]) {
-    const source = await foundryApi.utils.fromUUID(`Compendium.splittermond.statuseffects.Item.${id}`);
-    if (!source) throw new Error(`Missing system compendium entry for ${name}`);
-    const sheet = new SplittermondCharacterSheet({ document: actor });
-    try {
-        await sheet._onDropDocument(new DragEvent("drop"), source);
-    } finally {
-        await sheet.close();
-    }
-    const effect = Array.from(actor.allApplicableEffects()).find((entry) => entry.item?.name === name);
-    if (!effect) throw new Error(`No transferred effect after dropping ${name}`);
-    return effect;
-}
 
 async function restriction(actor: SplittermondActor) {
     const check = await actor.skills.acrobatics.finalizeCheckInputData(

@@ -19,6 +19,7 @@ import { combatantIsPaused, CombatPauseType } from "module/combat";
 import type SplittermondCombat from "module/combat/combat";
 import { isFirstActiveGM } from "module/util/foundryUserUtils";
 import { executeFiredMacros, type FiredMacroPair } from "module/util/combatEventMacroExecution";
+import { eventEffect } from "module/combat/worldTimeEvents";
 
 export default class TickBarHud extends SplittermondApplication {
     viewed: SplittermondCombat | null = null;
@@ -116,7 +117,7 @@ export default class TickBarHud extends SplittermondApplication {
                 .map((e) => {
                     return {
                         combatant: e,
-                        virtualTokens: e.actor.getVirtualStatusTokens() || [],
+                        virtualTokens: e.actor.getVirtualStatusTokens(this.currentTick) || [],
                     };
                 });
 
@@ -196,10 +197,11 @@ export default class TickBarHud extends SplittermondApplication {
 
             statusOnCombatants.forEach((combatant) => {
                 combatant.virtualTokens.forEach((element) => {
-                    for (let index = 0; index < element.times; index++) {
+                    for (let index = element.completed ?? 0; index < element.times; index++) {
                         const onTick = index * element.interval + element.startTick;
                         if (onTick <= this.minTick) {
                             if (
+                                !element.worldTime &&
                                 this.lastStatusTick != null &&
                                 lastTick <= onTick &&
                                 this.lastStatusTick != this.currentTick &&
@@ -610,6 +612,17 @@ export function initTickBarHud(splittermond: Record<string, unknown>) {
     foundryApi.hooks.on("updateItem", renderForItemChange);
     foundryApi.hooks.on("deleteItem", renderForItemChange);
     foundryApi.hooks.on("createItem", renderForItemChange);
+    foundryApi.hooks.on("updateWorldTime", () => {
+        const combat = tickBarHud.viewed;
+        if (
+            combat?.started &&
+            combat.combatants.some((c) =>
+                c.actor?.items.some((item: Item) => item.type === "statuseffect" && !!eventEffect(item))
+            )
+        ) {
+            void tickBarHud.render(true);
+        }
+    });
 
     return tickBarHud.render(true).then(() => initMaxWidthTransitionForTickBarHud(tickBarHud));
 }

@@ -146,6 +146,19 @@ macht keine vergangenen Spielaktionen rückgängig. Bei älteren Effekten ohne g
 sich der ursprüngliche Beginn nicht ermitteln. Diese Effekte müssen neu angewendet oder mit einem
 Startzeitpunkt versehen werden.
 
+Die Kompendiumseinträge **Benommen**, **Blutend**, **Brennend** und **Geblendet** verwenden die Restzeit
+des jeweiligen aktiven Effekts auch für ihre Ereignisse. Blutend meldet sich viermal, Brennend sechsmal
+im Abstand von jeweils 15 Ticks (7,5 Sekunden). Benommen und Geblendet melden sich einmal nach 60 Ticks.
+Die Meldungen erscheinen auch außerhalb eines Kampfes, sobald die Weltzeit den jeweiligen Zeitpunkt erreicht.
+Ein Kampfwechsel setzt die Restzeit nicht zurück. Große Zeitschritte lösen alle fälligen Ereignisse in
+zeitlicher Reihenfolge aus. Schaden wird weiterhin über die Gruppe abgewickelt.
+
+Die erste aktive Spielleitung übernimmt die Chatmeldungen und gegebenenfalls hinterlegte Makros.
+Der Effekt merkt sich die Nummer der letzten Auslösung. Beim Zurückstellen der Zeit bleibt sie erhalten,
+damit derselbe Termin beim erneuten Vorstellen nicht noch einmal ausgelöst wird. Die letzte Chatkarte
+erlaubt das Entfernen des Zustands. Abgelaufene Effekte bleiben bis zum Entfernen auf dem Bogen.
+Bereits auf Akteure kopierte ältere Einträge behalten ihre bisherige Konfiguration.
+
 ### NSC Bogen
 
 Der NSC-Bogen bietet für Nicht-Spieler-Charaktere die Möglichkeit _abgeleitete Werte_ sowie eine Auswahl an Fertigkeiten einzutragen.

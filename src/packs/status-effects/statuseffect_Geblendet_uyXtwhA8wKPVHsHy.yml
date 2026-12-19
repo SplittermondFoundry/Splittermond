@@ -3,7 +3,33 @@ name: Geblendet
 type: statuseffect
 flags: {}
 img: icons/svg/explosion.svg
-effects: []
+effects:
+    - name: Geblendet
+      origin: Compendium.splittermond.statuseffects.Item.uyXtwhA8wKPVHsHy
+      type: base
+      _id: gRD8nP2w1LGb9v9t
+      img: icons/svg/explosion.svg
+      system: {}
+      changes: []
+      disabled: false
+      start: null
+      duration:
+          value: 60
+          units: rounds
+          expiry: roundEnd
+          expired: false
+      description: ""
+      tint: "#ffffff"
+      transfer: true
+      statuses: []
+      showIcon: 1
+      folder: null
+      sort: 0
+      flags:
+          splittermond:
+              durationMode: timed
+              worldTimeEvents: true
+      _key: "!items.effects!uyXtwhA8wKPVHsHy.gRD8nP2w1LGb9v9t"
 _stats:
     coreVersion: "13.342"
     systemId: null

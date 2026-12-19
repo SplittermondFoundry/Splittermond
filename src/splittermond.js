@@ -589,11 +589,10 @@ Hooks.on(
                 let chatMessageId = $(event.currentTarget).closestData("message-id");
                 let message = foundryApi.messages.get(chatMessageId);
 
-                const speaker = message.speaker;
-                const actor =
-                    foundryApi.getToken(speaker.scene, speaker.token).actor ?? foundryApi.getActor(speaker.actor);
-
-                await actor.deleteEmbeddedDocuments("Item", [statusId]);
+                const actor = foundryApi.getSpeakerActor(message.speaker);
+                if (actor?.items.get(statusId)?.type === "statuseffect") {
+                    await actor.deleteEmbeddedDocuments("Item", [statusId]);
+                }
             })
         );
     }
