@@ -130,6 +130,27 @@ export function combatTest(context: QuenchBatchContext) {
         });
     });
 
+    it("keeps both turns on a shared tick and sorts by intuition once the missing actor is available", async () => {
+        const combat = await createActiveCombat();
+        const { combatant } = await createCombatant("Ready", combat);
+        await combat.setInitiative(combatant.id, 7);
+        const faster = await actorCreator.createCharacter({ type: "character", name: "Faster", system: {} });
+        actors.push(faster);
+        await faster.update({ "system.attributes.intuition.initial": 5 });
+
+        const [missing] = await combat.createEmbeddedDocuments("Combatant", [
+            { type: "base", name: "Missing actor", initiative: 7 },
+        ]);
+
+        expect(combat.currentTick).to.equal(7);
+        expect(combat.turns.map((turn) => turn.id)).to.deep.equal([combatant.id, missing.id]);
+
+        await missing.update({ actorId: faster.id });
+
+        expect(combat.turns.map((turn) => turn.id)).to.deep.equal([missing.id, combatant.id]);
+        expect(combat.currentTick).to.equal(7);
+    });
+
     describe("Status effect update", () => {
         it("should add a start tick for combat effects", async () => {
             const combat = await createActiveCombat();
