@@ -62,6 +62,10 @@ export function combatTest(context: QuenchBatchContext) {
             ? await actorCreator.createNpc({ type: "npc", name, system: {} })
             : await actorCreator.createCharacter({ type: "character", name, system: {} });
         actors.push(actor);
+        return addToken(combat, actor, actorLink);
+    }
+
+    async function addToken(combat: SplittermondCombat, actor: SplittermondActor, actorLink: boolean) {
         const tokenDocument = (
             await scene.createEmbeddedDocuments("Token", [
                 {
@@ -242,6 +246,45 @@ export function combatTest(context: QuenchBatchContext) {
                 });
             });
         }
+
+        it("tracks both linked tokens when defeating the later one and highlights the actual next turn", async () => {
+            const combat = await createActiveCombat();
+            const { combatant: first, actor } = await createCombatant("Shared", combat, { actorLink: true });
+            const { combatant: other } = await createCombatant("Other", combat);
+            const { combatant: last } = await addToken(combat, actor, true);
+            await combat.setInitiative(first.id, 7);
+            await combat.setInitiative(other.id, 8);
+            await combat.setInitiative(last.id, 9);
+            const order = [first.id, other.id, last.id];
+            await passesEventually(() => expect(trackerOrder()).to.deep.equal(order));
+
+            toggleDefeated(last.id);
+            await passesEventually(() => {
+                expect(actor.effects.size).to.equal(1);
+                expect(first.isDefeated && last.isDefeated, "both tokens share the defeat effect").to.be.true;
+                expect(tickBar()).to.deep.equal([[other.id, 8]]);
+                expect(trackerOrder()).to.deep.equal([other.id, first.id, last.id]);
+                expect(combat.combatant).to.equal(other);
+            });
+
+            toggleDefeated(last.id);
+            await passesEventually(() => {
+                expect(actor.effects.size).to.equal(0);
+                expect(trackerOrder()).to.deep.equal(order);
+                expect(tickBar()).to.deep.equal([
+                    [first.id, 7],
+                    [other.id, 8],
+                    [last.id, 9],
+                ]);
+                expect(combat.combatant).to.equal(first);
+                for (const selector of ["#combat .combatant.active", "#tick-bar-hud .active[data-combatant-id]"]) {
+                    expect(
+                        Array.from(document.querySelectorAll<HTMLElement>(selector), (e) => e.dataset.combatantId),
+                        selector
+                    ).to.deep.equal([first.id]);
+                }
+            });
+        });
 
         it("restores a tokenless combatant on a shared tick even when its position does not change", async () => {
             const combat = await createActiveCombat();

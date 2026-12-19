@@ -8,7 +8,7 @@
 - Angsterfüllt erzwingt auf Stufe 0 keine Sicherheitswürfe mehr.
 - Zustände auf Stufe 0 werden auf der Tickleiste ausgeblendet und lösen keine Beschreibungsmeldungen oder Makros mehr aus.
 - Das Abrechnen von Fokuskosten auf Zauber-Chatkarten wartet jetzt auf die abgeschlossene Abbuchung.
-- Nach dem Aufheben von „Besiegt“ zeigen Kampftracker und Tickleiste die Figur sofort wieder an der richtigen Position.
+- Kampftracker und Tickleiste berücksichtigen „Besiegt“ beim Setzen und Aufheben sofort, auch bei mehreren mit demselben Akteur verknüpften Tokens.
 
 ## 14.3.1
 

@@ -18,17 +18,19 @@ export function initializeCombat(config: (typeof CONFIG)["Combat"]) {
     config.documentClass = SplittermondCombat;
 
     setPreCreateItemHook();
-    foundryApi.hooks.on("deleteActiveEffect", restoreCombatOrder);
+    foundryApi.hooks.on("createActiveEffect", (effect) => updateCombatOrder(effect, true));
+    foundryApi.hooks.on("deleteActiveEffect", (effect) => updateCombatOrder(effect, false));
     setTurnMarker(config);
 }
 
-function restoreCombatOrder(effect: FoundryActiveEffect) {
-    // The tracker clears the combatant flag while the actor's effect still makes isDefeated true.
+function updateCombatOrder(effect: FoundryActiveEffect, defeated: boolean) {
     if (!effect.statuses.has(foundryApi.defeatedStatusId) || !effect.parent) return;
 
     const combats = foundryApi.combats;
     for (const combat of combats) {
-        if (!combat.combatants.some((c) => c.actor === effect.parent && !c.isDefeated)) continue;
+        // The tracker updates one combatant's flag before the effect changes for all linked tokens.
+        if (!combat.combatants.some((c) => c.actor === effect.parent && !c.defeated && c.isDefeated === defeated))
+            continue;
 
         combat.setupTurns();
         for (const app of combats.apps) {

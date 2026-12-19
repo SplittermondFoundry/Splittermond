@@ -754,6 +754,11 @@ export function foundryTypeDeclarationsTest(context: QuenchBatchContext) {
 
     describe("Combatant", () => {
         const TestCombatant = class extends Combatant {};
+        it("exposes the combatant's own defeated flag", () => {
+            expect(new Combatant({ defeated: true }).defeated).to.be.true;
+            expect(new Combatant().defeated).to.be.false;
+        });
+
         (
             [
                 ["type", fields.StringField], //technically ForeignDocument but we don't have that class here
