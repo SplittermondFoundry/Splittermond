@@ -80,6 +80,39 @@ describe("TickBarHud", () => {
             expect(tickBarHud.viewedTick).to.equal(0);
         });
 
+        it("does not trigger a status macro when switching to a combat on a later tick", async () => {
+            const hud = new TickBarHud();
+            hud.viewed = createCombat(sandbox, { started: true });
+            hud.minTick = hud.currentTick = hud.lastStatusTick = 7;
+            const combat = createCombat(sandbox, { isActive: true, started: true });
+            const fighter = addNewCombatant(sandbox, combat, { initiative: 14 });
+            addToCombatTurns(combat, fighter);
+            fighter.actor.getVirtualStatusTokens.returns([
+                {
+                    statusId: "poison",
+                    img: "status-icon.png",
+                    name: "Poison",
+                    description: "Poisoned",
+                    level: 1,
+                    interval: 1,
+                    times: 1,
+                    startTick: 10,
+                    macroRef: { name: "Apply Poison", uuid: "macro.uuid.1" },
+                },
+            ]);
+            const gm = { id: "gm", isGM: true, active: true };
+            sandbox.stub(foundryApi, "combats").get(() => [combat]);
+            sandbox.stub(foundryApi, "currentUser").get(() => gm);
+            sandbox.stub(foundryApi, "users").get(() => [gm]);
+            sandbox.stub(foundryApi, "getSpeaker").returns({ scene: "", actor: "", token: "", alias: "" });
+            const macroLookup = sandbox.stub(foundryApi.utils, "fromUUID").resolves();
+
+            await hud._prepareContext({ parts: [] });
+
+            expect(hud.currentTick).to.equal(14);
+            sinon.assert.notCalled(macroLookup);
+        });
+
         it("should calculate currentTick from active combat turn", async () => {
             // Setup: Mock active combat with specific turn initiative
             const combat = createCombat(sandbox, { isActive: true, started: true, turn: 0 });

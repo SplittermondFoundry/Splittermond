@@ -87,6 +87,7 @@ export default class TickBarHud extends SplittermondApplication {
             this.viewedTick = 0;
         }
 
+        const switchingCombats = this.viewed !== null && firstApplicableCombat !== this.viewed;
         if (firstApplicableCombat != this.viewed) {
             this.viewedTick = 0;
         }
@@ -192,7 +193,9 @@ export default class TickBarHud extends SplittermondApplication {
 
             const activatedStatusTokens: (StatusEffectMessageData & { combatant: FoundryCombatant })[] = [];
             const firedMacroPairs: FiredMacroPair[] = [];
-            const canEmitStatusEffectMessages = isFirstActiveGM(foundryApi.currentUser, foundryApi.users);
+            // Ticks in different encounters are not elapsed time for status messages or macros.
+            const canEmitStatusEffectMessages =
+                !switchingCombats && isFirstActiveGM(foundryApi.currentUser, foundryApi.users);
 
             statusOnCombatants.forEach((combatant) => {
                 combatant.virtualTokens.forEach((element) => {
@@ -605,6 +608,11 @@ export function initTickBarHud(splittermond: Record<string, unknown>) {
             renderForActiveCombatant(combatant);
         }
     }
+    foundryApi.hooks.on("updateCombat", (combat: FoundryCombat, changes: { active?: boolean }) => {
+        if (changes.active && combat !== tickBarHud.viewed && combat === tickBarHud.firstApplicableCombat) {
+            void tickBarHud.render(true);
+        }
+    });
     foundryApi.hooks.on("updateCombatant", renderForActiveCombatant);
     foundryApi.hooks.on("deleteCombatant", renderForActiveCombatant);
     foundryApi.hooks.on("updateItem", renderForItemChange);

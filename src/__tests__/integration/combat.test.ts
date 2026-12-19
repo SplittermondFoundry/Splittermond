@@ -175,7 +175,7 @@ export function combatTest(context: QuenchBatchContext) {
         });
     });
 
-    describe("Unmark defeated in the combat tracker", () => {
+    describe("Combat tracker and tick bar", () => {
         function toggleDefeated(id: string) {
             const button = document.querySelector<HTMLButtonElement>(
                 `#combat .combatant[data-combatant-id="${id}"] [data-action="toggleDefeated"]`
@@ -197,6 +197,32 @@ export function combatTest(context: QuenchBatchContext) {
                 Number(entry.closest<HTMLElement>("[data-tick]")?.dataset.tick),
             ]);
         }
+
+        it("switches the tick bar with the encounter controls in both directions", async () => {
+            const first = await createActiveCombat();
+            const { combatant: a } = await createCombatant("A", first);
+            await first.setInitiative(a.id, 7);
+            const second = await createActiveCombat();
+            const { combatant: b } = await createCombatant("B", second);
+            await second.setInitiative(b.id, 14);
+            await passesEventually(() => expect(tickBar()).to.deep.equal([[b.id, 14]]));
+
+            for (const [combat, participant, tick] of [
+                [first, a, 7],
+                [second, b, 14],
+            ] as const) {
+                const button = document.querySelector<HTMLButtonElement>(
+                    `#combat [data-action="cycleCombat"][data-combat-id="${combat.id}"]`
+                );
+                if (!button) throw new Error(`Missing encounter control for ${combat.id}`);
+                button.click();
+                await passesEventually(() => {
+                    expect(combat.isActive).to.be.true;
+                    expect(trackerOrder()).to.deep.equal([participant.id]);
+                    expect(tickBar()).to.deep.equal([[participant.id, tick]]);
+                });
+            }
+        });
 
         for (const [name, options] of [
             ["a linked character", { actorLink: true }],
