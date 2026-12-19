@@ -286,6 +286,32 @@ export function combatTest(context: QuenchBatchContext) {
             });
         });
 
+        it("displays the restored earlier tick without rolling back the stored round", async () => {
+            const combat = await createActiveCombat();
+            const { combatant: first } = await createCombatant("First", combat);
+            const { combatant: returning, token } = await createCombatant("Returning", combat);
+            await combat.setInitiative(first.id, 7);
+            await combat.setInitiative(returning.id, 8);
+            const title = () => document.querySelector("#combat .encounter-title")?.textContent?.trim();
+            await passesEventually(() => expect(trackerOrder()).to.deep.equal([first.id, returning.id]));
+            toggleDefeated(returning.id);
+            await passesEventually(() => expect(token.actor.effects.size).to.equal(1));
+            await combat.nextTurn(5);
+            await passesEventually(() => expect(title()).to.equal(foundryApi.format("COMBAT.Round", { round: "12" })));
+
+            toggleDefeated(returning.id);
+            await passesEventually(() => {
+                expect(token.actor.effects.size).to.equal(0);
+                expect(combat.currentTick).to.equal(8);
+                expect(combat.round).to.equal(12);
+                expect(tickBar()).to.deep.equal([
+                    [returning.id, 8],
+                    [first.id, 12],
+                ]);
+                expect(title()).to.equal(foundryApi.format("COMBAT.Round", { round: "8" }));
+            });
+        });
+
         it("restores a tokenless combatant on a shared tick even when its position does not change", async () => {
             const combat = await createActiveCombat();
             const { combatant: first } = await createCombatant("First", combat);

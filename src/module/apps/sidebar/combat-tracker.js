@@ -108,6 +108,20 @@ export default class SplittermondCombatTracker extends foundry.applications.side
         super._onRender(context, options);
 
         const combat = this.viewed;
+        const current = combat?.combatant;
+        // A restored combatant can act before the last recorded round without advancing combat time.
+        if (
+            combat?.started &&
+            combat.currentTick !== combat.round &&
+            current?.visible &&
+            !current.isDefeated &&
+            current.initiative != null &&
+            !combatantIsPaused(current)
+        ) {
+            const title = this.element.querySelector(".encounter-title");
+            if (title) title.textContent = foundryApi.format("COMBAT.Round", { round: String(combat.currentTick) });
+        }
+
         this.element.querySelectorAll(".combatant").forEach((/**@type HTMLElement*/ element) => {
             const cid = element.dataset.combatantId;
             const c = combat.combatants.get(cid);
