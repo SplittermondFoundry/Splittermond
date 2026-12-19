@@ -9,7 +9,8 @@
 - Zustände auf Stufe 0 werden auf der Tickleiste ausgeblendet und lösen keine Beschreibungsmeldungen oder Makros mehr aus.
 - Das Abrechnen von Fokuskosten auf Zauber-Chatkarten wartet jetzt auf die abgeschlossene Abbuchung.
 - Kampftracker und Tickleiste berücksichtigen „Besiegt“ beim Setzen und Aufheben sofort, auch bei mehreren mit demselben Akteur verknüpften Tokens.
-- Kehrt eine Figur auf einem früheren Tick zurück, zeigt der Kampftracker wieder den Tick der handelnden Figur an.
+- Kampftracker und Tickleiste markieren die handelnde Figur auch nach einer Änderung der Zugreihenfolge korrekt.
+  Kehrt eine Figur auf einem früheren Tick zurück, zeigt der Kampftracker wieder ihren Tick an.
 - Beim Wechsel zwischen Kämpfen auf derselben Szene folgt die Tickleiste der Auswahl im Kampftracker.
 
 ## 14.3.1

@@ -109,15 +109,10 @@ export default class SplittermondCombatTracker extends foundry.applications.side
 
         const combat = this.viewed;
         const current = combat?.combatant;
-        // A restored combatant can act before the last recorded round without advancing combat time.
-        if (
-            combat?.started &&
-            combat.currentTick !== combat.round &&
-            current?.visible &&
-            !current.isDefeated &&
-            current.initiative != null &&
-            !combatantIsPaused(current)
-        ) {
+        // After a defeat change Foundry can retain a turn index and round from the previous order.
+        const acting =
+            !!current?.visible && !current.isDefeated && current.initiative != null && !combatantIsPaused(current);
+        if (combat?.started && acting && combat.currentTick !== combat.round) {
             const title = this.element.querySelector(".encounter-title");
             if (title) title.textContent = foundryApi.format("COMBAT.Round", { round: String(combat.currentTick) });
         }
@@ -125,6 +120,7 @@ export default class SplittermondCombatTracker extends foundry.applications.side
         this.element.querySelectorAll(".combatant").forEach((/**@type HTMLElement*/ element) => {
             const cid = element.dataset.combatantId;
             const c = combat.combatants.get(cid);
+            if (combat.started) element.classList.toggle("active", acting && c === current);
             if (c && c.isOwner) {
                 const combatantControls = element.querySelector(".combatant-controls");
                 if (!combatantControls) {

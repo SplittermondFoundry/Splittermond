@@ -198,6 +198,15 @@ export function combatTest(context: QuenchBatchContext) {
             ]);
         }
 
+        function expectHighlighted(combatant: FoundryCombatant) {
+            for (const selector of ["#combat .combatant.active", "#tick-bar-hud .active[data-combatant-id]"]) {
+                expect(
+                    Array.from(document.querySelectorAll<HTMLElement>(selector), (e) => e.dataset.combatantId),
+                    selector
+                ).to.deep.equal([combatant.id]);
+            }
+        }
+
         it("switches the tick bar with the encounter controls in both directions", async () => {
             const first = await createActiveCombat();
             const { combatant: a } = await createCombatant("A", first);
@@ -251,6 +260,7 @@ export function combatTest(context: QuenchBatchContext) {
                     expect(token.actor.effects.size, "defeat effect applied").to.equal(1);
                     expect(trackerOrder()).to.deep.equal([second.id, first.id]);
                     expect(tickBar()).to.deep.equal([[second.id, 9]]);
+                    expectHighlighted(second);
                 });
 
                 toggleDefeated(first.id);
@@ -273,7 +283,7 @@ export function combatTest(context: QuenchBatchContext) {
             });
         }
 
-        it("tracks both linked tokens when defeating the later one and highlights the actual next turn", async () => {
+        it("tracks both linked tokens and highlights the next turn when either token is defeated", async () => {
             const combat = await createActiveCombat();
             const { combatant: first, actor } = await createCombatant("Shared", combat, { actorLink: true });
             const { combatant: other } = await createCombatant("Other", combat);
@@ -284,32 +294,30 @@ export function combatTest(context: QuenchBatchContext) {
             const order = [first.id, other.id, last.id];
             await passesEventually(() => expect(trackerOrder()).to.deep.equal(order));
 
-            toggleDefeated(last.id);
-            await passesEventually(() => {
-                expect(actor.effects.size).to.equal(1);
-                expect(first.isDefeated && last.isDefeated, "both tokens share the defeat effect").to.be.true;
-                expect(tickBar()).to.deep.equal([[other.id, 8]]);
-                expect(trackerOrder()).to.deep.equal([other.id, first.id, last.id]);
-                expect(combat.combatant).to.equal(other);
-            });
+            for (const linked of [last, first]) {
+                toggleDefeated(linked.id);
+                await passesEventually(() => {
+                    expect(actor.effects.size).to.equal(1);
+                    expect(first.isDefeated && last.isDefeated, "both tokens share the defeat effect").to.be.true;
+                    expect(tickBar()).to.deep.equal([[other.id, 8]]);
+                    expect(trackerOrder()).to.deep.equal([other.id, first.id, last.id]);
+                    expect(combat.combatant).to.equal(other);
+                    expectHighlighted(other);
+                });
 
-            toggleDefeated(last.id);
-            await passesEventually(() => {
-                expect(actor.effects.size).to.equal(0);
-                expect(trackerOrder()).to.deep.equal(order);
-                expect(tickBar()).to.deep.equal([
-                    [first.id, 7],
-                    [other.id, 8],
-                    [last.id, 9],
-                ]);
-                expect(combat.combatant).to.equal(first);
-                for (const selector of ["#combat .combatant.active", "#tick-bar-hud .active[data-combatant-id]"]) {
-                    expect(
-                        Array.from(document.querySelectorAll<HTMLElement>(selector), (e) => e.dataset.combatantId),
-                        selector
-                    ).to.deep.equal([first.id]);
-                }
-            });
+                toggleDefeated(linked.id);
+                await passesEventually(() => {
+                    expect(actor.effects.size).to.equal(0);
+                    expect(trackerOrder()).to.deep.equal(order);
+                    expect(tickBar()).to.deep.equal([
+                        [first.id, 7],
+                        [other.id, 8],
+                        [last.id, 9],
+                    ]);
+                    expect(combat.combatant).to.equal(first);
+                    expectHighlighted(first);
+                });
+            }
         });
 
         it("displays the restored earlier tick without rolling back the stored round", async () => {

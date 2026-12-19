@@ -148,7 +148,7 @@ export default class TickBarHud extends SplittermondApplication {
                 });
             }
 
-            for (let [i, c] of combat.turns.entries()) {
+            for (const c of combat.turns) {
                 if (c.initiative == null) continue;
 
                 if (combatantIsPaused(c)) {
@@ -182,7 +182,7 @@ export default class TickBarHud extends SplittermondApplication {
                         id: c.id,
                         name: c.name,
                         img: c.img,
-                        active: i === combat.turn,
+                        active: c === combat.combatant,
                         owner: c.isOwner,
                         defeated: c.isDefeated,
                         hidden: c.hidden && !c.isOwner,
