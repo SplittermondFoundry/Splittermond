@@ -451,7 +451,7 @@ export default class Skill extends Modifiable(SplittermondDataModel<SkillType>) 
         const resolvedRollType = this.resolvePresetRollType(rollType, checkType);
         if (!askUser) {
             return {
-                difficulty: (difficulty || splittermond.check.defaultDifficulty).toString(),
+                difficulty: (difficulty ?? splittermond.check.defaultDifficulty).toString(),
                 maneuvers: [],
                 modifierElements: modifier
                     ? [{ value: of(modifier), description: foundryApi.localize("splittermond.modifier") }]
@@ -496,7 +496,7 @@ export default class Skill extends Modifiable(SplittermondDataModel<SkillType>) 
         skillFormula.addPart(this.value.display, foundryApi.localize("splittermond.skillValueAbbrev"));
 
         return CheckDialog.create({
-            difficulty: difficulty || splittermond.check.defaultDifficulty,
+            difficulty: difficulty ?? splittermond.check.defaultDifficulty,
             modifier: modifier || 0,
             emphasis: emphasisData,
             messageMode: foundryApi.settings.get("core", "messageMode"),

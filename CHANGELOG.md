@@ -2,6 +2,7 @@
 
 ### Fixes
 
+- Fertigkeitsproben übernehmen eine vorgegebene Schwierigkeit von 0 mit und ohne Würfeldialog. Die Chatkarte zeigt auch bei Schwierigkeit 0 die Erfolgsgrade an.
 - Beim Laden eines Kampfs bleiben Teilnehmer auf demselben Tick in der Zugreihenfolge, auch wenn ein Charakterbogen noch fehlt.
 - Das Schließen einer Fertigkeits- oder Angriffsprobe bricht die Aktion zuverlässig ab. Die Probe kann sofort erneut gestartet werden.
 - Leere Bereiche der Token-Aktionsleiste lassen Mausaktionen auf der darunterliegenden Spielfläche zu.
