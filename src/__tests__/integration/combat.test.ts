@@ -207,6 +207,11 @@ export function combatTest(context: QuenchBatchContext) {
             );
         }
 
+        function expectTrackerTick(tick: number) {
+            const title = document.querySelector("#combat .encounter-title")?.textContent?.trim();
+            expect(title).to.equal(foundryApi.format("COMBAT.Round", { round: String(tick) }));
+        }
+
         function tickBar() {
             return Array.from(document.querySelectorAll<HTMLElement>("#tick-bar-hud [data-combatant-id]"), (entry) => [
                 entry.dataset.combatantId,
@@ -456,11 +461,12 @@ export function combatTest(context: QuenchBatchContext) {
             });
         }
 
-        for (const [pause, tick] of [
-            [CombatPauseType.wait, 8],
-            [CombatPauseType.keepReady, -5],
+        for (const [pause, tick, visible] of [
+            [CombatPauseType.wait, 8, true],
+            [CombatPauseType.keepReady, -5, true],
+            [CombatPauseType.keepReady, 8, false],
         ] as const) {
-            it(`rejoins from ${CombatPauseType[pause]} at the restored tick ${tick} in the correct order`, async () => {
+            it(`rejoins from ${CombatPauseType[pause]} at tick ${tick} with a ${visible ? "visible" : "hidden"} acting combatant`, async () => {
                 const combat = await createActiveCombat();
                 const { combatant: returning, token } = await createCombatant("Returning", combat);
                 const { combatant: paused } = await createCombatant("Paused", combat);
@@ -472,10 +478,15 @@ export function combatTest(context: QuenchBatchContext) {
                 toggleDefeated(returning.id);
                 await passesEventually(() => expect(token.actor.effects.size).to.equal(1));
                 await combat.nextTurn(5);
+                // Quench runs as GM. Only the viewer's visibility differs on the player client.
+                if (!visible) sandbox.stub(returning, "visible").get(() => false);
                 toggleDefeated(returning.id);
                 await passesEventually(() => {
-                    expectHighlighted(returning);
+                    if (visible) expectHighlighted(returning);
+                    else expect(document.querySelector("#combat .combatant.active")).to.be.null;
+                    expect(combat.combatant).to.equal(returning);
                     expect(combat.round).to.equal(12);
+                    expectTrackerTick(tick);
                 });
 
                 const button = document.querySelector<HTMLButtonElement>(
@@ -486,9 +497,9 @@ export function combatTest(context: QuenchBatchContext) {
 
                 const order = pause === CombatPauseType.wait ? [returning, paused] : [paused, returning];
                 await passesEventually(() => {
+                    expect(combat.turns.map((c) => c.id)).to.deep.equal([order[0].id, order[1].id, other.id]);
                     expect(tickBar()).to.deep.equal([
-                        [order[0].id, tick],
-                        [order[1].id, tick],
+                        ...order.filter((c) => c.visible).map((c) => [c.id, tick]),
                         [other.id, 12],
                     ]);
                     expectHighlighted(order[0]);
@@ -531,12 +542,11 @@ export function combatTest(context: QuenchBatchContext) {
             const { combatant: returning, token } = await createCombatant("Returning", combat);
             await combat.setInitiative(first.id, 7);
             await combat.setInitiative(returning.id, 8);
-            const title = () => document.querySelector("#combat .encounter-title")?.textContent?.trim();
             await passesEventually(() => expect(trackerOrder()).to.deep.equal([first.id, returning.id]));
             toggleDefeated(returning.id);
             await passesEventually(() => expect(token.actor.effects.size).to.equal(1));
             await combat.nextTurn(5);
-            await passesEventually(() => expect(title()).to.equal(foundryApi.format("COMBAT.Round", { round: "12" })));
+            await passesEventually(() => expectTrackerTick(12));
 
             toggleDefeated(returning.id);
             await passesEventually(() => {
@@ -547,7 +557,7 @@ export function combatTest(context: QuenchBatchContext) {
                     [returning.id, 8],
                     [first.id, 12],
                 ]);
-                expect(title()).to.equal(foundryApi.format("COMBAT.Round", { round: "8" }));
+                expectTrackerTick(8);
             });
         });
 

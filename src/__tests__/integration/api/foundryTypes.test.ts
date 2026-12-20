@@ -754,6 +754,14 @@ export function foundryTypeDeclarationsTest(context: QuenchBatchContext) {
 
     describe("Combatant", () => {
         const TestCombatant = class extends Combatant {};
+        it(
+            "resolves the assigned actor and returns null without one",
+            withActor(async (actor) => {
+                expect(new Combatant({ actorId: actor.id }).actor).to.equal(actor);
+                expect(new Combatant().actor).to.be.null;
+            })
+        );
+
         it("exposes the combatant's own defeated flag", () => {
             expect(new Combatant({ defeated: true }).defeated).to.be.true;
             expect(new Combatant().defeated).to.be.false;

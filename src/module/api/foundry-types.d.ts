@@ -501,6 +501,7 @@ declare namespace foundry {
 
         class Combatant extends FoundryDocument {
             readonly defeated: boolean;
+            get actor(): Actor | null;
             get isDefeated(): boolean;
             get combat(): Combat;
             get visible(): boolean;

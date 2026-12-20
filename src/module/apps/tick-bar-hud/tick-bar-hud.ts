@@ -11,7 +11,7 @@ import {
     SplittermondApplication,
     TEMPLATE_BASE_PATH,
 } from "../../data/SplittermondApplication";
-import type { VirtualToken } from "../../combat/VirtualToken";
+import SplittermondActor from "../../actor/actor";
 import { initMaxWidthTransitionForTickBarHud } from "./tickBarResizing";
 import type { FoundryCombat, FoundryCombatant } from "module/api/foundryTypes";
 import type SplittermondItem from "module/item/item";
@@ -19,6 +19,8 @@ import { combatantIsPaused, CombatPauseType } from "module/combat";
 import type SplittermondCombat from "module/combat/combat";
 import { isFirstActiveGM } from "module/util/foundryUserUtils";
 import { executeFiredMacros, type FiredMacroPair } from "module/util/combatEventMacroExecution";
+
+type CombatantWithActor = FoundryCombatant & { actor: SplittermondActor };
 
 export default class TickBarHud extends SplittermondApplication {
     viewed: SplittermondCombat | null = null;
@@ -106,17 +108,9 @@ export default class TickBarHud extends SplittermondApplication {
                 this.viewedTick = this.currentTick;
             }
 
-            const statusOnCombatants: {
-                combatant: FoundryCombatant;
-                virtualTokens: VirtualToken[];
-            }[] = combat.combatants.contents
-                .filter((combatant) => !!combatant.actor) //safeguard against combatants whose actor got deleted
-                .map((e) => {
-                    return {
-                        combatant: e,
-                        virtualTokens: e.actor.getVirtualStatusTokens() || [],
-                    };
-                });
+            const statusOnCombatants = combat.combatants.contents
+                .filter((c): c is CombatantWithActor => c.actor instanceof SplittermondActor)
+                .map((combatant) => ({ combatant, virtualTokens: combatant.actor.getVirtualStatusTokens() }));
 
             const iniData = combat.turns
                 .filter((combatant) => "initiative" in combatant)
@@ -146,10 +140,10 @@ export default class TickBarHud extends SplittermondApplication {
             }
 
             for (const c of combat.turns) {
-                if (c.initiative == null || c.isDefeated) continue;
+                if (c.initiative == null || c.isDefeated || !c.visible) continue;
 
                 if (combatantIsPaused(c)) {
-                    let combatantData = {
+                    const combatantData = {
                         id: c.id,
                         name: c.name,
                         img: c.img,
@@ -160,6 +154,7 @@ export default class TickBarHud extends SplittermondApplication {
                         initiative: c.initiative,
                         hasRolled: true,
                     };
+                    if (combatantData.hidden) continue;
 
                     if (c.initiative === CombatPauseType.wait) {
                         data.wait.push(combatantData);
@@ -171,7 +166,6 @@ export default class TickBarHud extends SplittermondApplication {
 
                     continue;
                 }
-                if (!c.visible) continue;
 
                 data.ticks
                     .find((t) => t.tickNumber == Math.round(c.initiative ?? 0))
@@ -188,7 +182,7 @@ export default class TickBarHud extends SplittermondApplication {
                     });
             }
 
-            const activatedStatusTokens: (StatusEffectMessageData & { combatant: FoundryCombatant })[] = [];
+            const activatedStatusTokens: (StatusEffectMessageData & { combatant: CombatantWithActor })[] = [];
             const firedMacroPairs: FiredMacroPair[] = [];
             const canEmitStatusEffectMessages =
                 continuingCombat && !options.isFirstRender && isFirstActiveGM(foundryApi.currentUser, foundryApi.users);

@@ -239,9 +239,6 @@ describe("TickBarHud", () => {
             const combatant2 = addNewCombatant(sandbox, combat, { initiative: 25, visible: true });
             const combatant3 = addNewCombatant(sandbox, combat, { initiative: 5, visible: true });
             addToCombatTurns(combat, combatant1, combatant2, combatant3);
-            combat.combatants.contents.forEach((c) => {
-                c.actor.getVirtualStatusTokens = () => [];
-            });
             sandbox.stub(foundryApi, "combats").get(() => [combat]);
 
             // Action: Call _prepareContext
@@ -289,9 +286,6 @@ describe("TickBarHud", () => {
             const combatant1 = addNewCombatant(sandbox, combat, { initiative: 10, visible: true, name: "Fighter" });
             const combatant2 = addNewCombatant(sandbox, combat, { initiative: 15, visible: true, name: "Wizard" });
             addToCombatTurns(combat, combatant1, combatant2);
-            combat.combatants.contents.forEach((c) => {
-                c.actor.getVirtualStatusTokens = () => [];
-            });
             sandbox.stub(foundryApi, "combats").get(() => [combat]);
 
             // Action: Call _prepareContext
@@ -311,9 +305,6 @@ describe("TickBarHud", () => {
             const combat = createCombat(sandbox, { isActive: true, started: true });
             const waitCombatant = addNewCombatant(sandbox, combat, { initiative: 10000, name: "Waiting Fighter" });
             addToCombatTurns(combat, waitCombatant);
-            combat.combatants.contents.forEach((c) => {
-                c.actor.getVirtualStatusTokens = () => [];
-            });
             sandbox.stub(foundryApi, "combats").get(() => [combat]);
 
             // Action: Call _prepareContext
@@ -328,9 +319,6 @@ describe("TickBarHud", () => {
             const combat = createCombat(sandbox, { isActive: true, started: true });
             const readyCombatant = addNewCombatant(sandbox, combat, { initiative: 20000, name: "Ready Fighter" });
             addToCombatTurns(combat, readyCombatant);
-            combat.combatants.contents.forEach((c) => {
-                c.actor.getVirtualStatusTokens = () => [];
-            });
             sandbox.stub(foundryApi, "combats").get(() => [combat]);
 
             const context = await new TickBarHud()._prepareContext({ parts: [] });
@@ -343,6 +331,19 @@ describe("TickBarHud", () => {
             const combat = createCombat(sandbox, { isActive: true, started: true });
             const waiting = addNewCombatant(sandbox, combat, { initiative: 10000, isDefeated: true });
             const ready = addNewCombatant(sandbox, combat, { initiative: 20000, isDefeated: true });
+            addToCombatTurns(combat, waiting, ready);
+            sandbox.stub(foundryApi, "combats").get(() => [combat]);
+
+            const context = await new TickBarHud()._prepareContext({ parts: [] });
+
+            expect(context.wait).to.be.empty;
+            expect(context.keepReady).to.be.empty;
+        });
+
+        it("collapses pause fields when only concealed combatants occupy them", async () => {
+            const combat = createCombat(sandbox, { isActive: true, started: true });
+            const waiting = addNewCombatant(sandbox, combat, { initiative: 10000, visible: false });
+            const ready = addNewCombatant(sandbox, combat, { initiative: 20000, hidden: true, isOwner: false });
             addToCombatTurns(combat, waiting, ready);
             sandbox.stub(foundryApi, "combats").get(() => [combat]);
 
@@ -724,9 +725,6 @@ describe("TickBarHud", () => {
             const combatant3 = addNewCombatant(sandbox, combat, { initiative: 10, visible: true, name: "Rogue" });
 
             addToCombatTurns(combat, combatant1, combatant2, combatant3);
-            combat.combatants.contents.forEach((c) => {
-                c.actor.getVirtualStatusTokens = () => [];
-            });
             sandbox.stub(foundryApi, "combats").get(() => [combat]);
             sandbox.stub(foundryApi, "currentScene").get(() => ({ id: "sceneId" }));
 
@@ -751,9 +749,6 @@ describe("TickBarHud", () => {
             const combatant1 = addNewCombatant(sandbox, combat, { initiative: 10, visible: true, name: "Fighter" });
             const combatant2 = addNewCombatant(sandbox, combat, { initiative: 10, visible: true, name: "Wizard" });
             addToCombatTurns(combat, combatant1, combatant2);
-            combat.combatants.contents.forEach((c) => {
-                c.actor.getVirtualStatusTokens = () => [];
-            });
             sandbox.stub(foundryApi, "combats").get(() => [combat]);
             sandbox.stub(foundryApi, "currentScene").get(() => ({ id: "sceneId" }));
 
@@ -782,9 +777,6 @@ describe("TickBarHud", () => {
             const combatant1 = addNewCombatant(sandbox, combat, { initiative: 10, visible: true, name: "Fighter" });
             const combatant2 = addNewCombatant(sandbox, combat, { initiative: 15, visible: true, name: "Wizard" });
             addToCombatTurns(combat, combatant1, combatant2);
-            combat.combatants.contents.forEach((c) => {
-                c.actor.getVirtualStatusTokens = () => [];
-            });
             sandbox.stub(foundryApi, "combats").get(() => [combat]);
             sandbox.stub(foundryApi, "currentScene").get(() => ({ id: "sceneId" }));
 
@@ -824,9 +816,6 @@ describe("TickBarHud", () => {
             const combatant1 = addNewCombatant(sandbox, combat, { initiative: 10, visible: true, name: "Fighter" });
             const combatant2 = addNewCombatant(sandbox, combat, { initiative: 15, visible: true, name: "Wizard" });
             addToCombatTurns(combat, combatant1, combatant2);
-            combat.combatants.contents.forEach((c) => {
-                c.actor.getVirtualStatusTokens = () => [];
-            });
             sandbox.stub(foundryApi, "combats").get(() => [combat]);
             sandbox.stub(foundryApi, "currentScene").get(() => ({ id: "sceneId" }));
 
@@ -859,9 +848,6 @@ describe("TickBarHud", () => {
             const combatant1 = addNewCombatant(sandbox, combat, { initiative: 10, visible: true, name: "Fighter" });
             const combatant2 = addNewCombatant(sandbox, combat, { initiative: 15, visible: true, name: "Wizard" });
             addToCombatTurns(combat, combatant1, combatant2);
-            combat.combatants.contents.forEach((c) => {
-                c.actor.getVirtualStatusTokens = () => [];
-            });
             sandbox.stub(foundryApi, "combats").get(() => [combat]);
             sandbox.stub(foundryApi, "currentScene").get(() => ({ id: "sceneId" }));
 
@@ -993,9 +979,6 @@ describe("TickBarHud", () => {
             combatant2.actor.testUserPermission.returns(true);
 
             addToCombatTurns(combat, combatant1, combatant2);
-            combat.combatants.contents.forEach((c) => {
-                c.actor.getVirtualStatusTokens = () => [];
-            });
 
             // Mock foundry API methods
             sandbox.stub(foundryApi, "combats").get(() => [combat]);
