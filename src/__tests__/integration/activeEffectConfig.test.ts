@@ -1052,7 +1052,7 @@ export function activeEffectTest(context: QuenchBatchContext) {
             );
         });
 
-        async function addActorToCombat(actor: SplittermondActor) {
+        async function addActorToCombat(actor: SplittermondActor, actorLink: boolean) {
             const combat = await Combat.create({ scene: combatScene.id });
             combatIds.push(combat.id);
             await combat.update({ active: true });
@@ -1062,6 +1062,7 @@ export function activeEffectTest(context: QuenchBatchContext) {
                     {
                         type: "base",
                         actorId: actor.id,
+                        actorLink,
                         x: combatScene._viewPosition.x,
                         y: combatScene._viewPosition.y,
                     },
@@ -1077,7 +1078,7 @@ export function activeEffectTest(context: QuenchBatchContext) {
                     group: null,
                 },
             ]);
-            return combat;
+            return tokenDocument.actor;
         }
 
         it(
@@ -1106,9 +1107,10 @@ export function activeEffectTest(context: QuenchBatchContext) {
         );
 
         it(
-            "defaults timed units to rounds when the actor is in combat",
-            withActor(async (actor) => {
-                await addActorToCombat(actor);
+            "defaults timed units to rounds for a linked actor in combat",
+            withActor(async (base) => {
+                const actor = await addActorToCombat(base, true);
+                expect(actor).to.equal(base);
                 const [effect] = await actor.createEmbeddedDocuments("ActiveEffect", [
                     {
                         name: "Combat Timed",
@@ -1136,9 +1138,10 @@ export function activeEffectTest(context: QuenchBatchContext) {
         );
 
         it(
-            "persists combat-aware rounds default after submitting the duration form",
-            withActor(async (actor) => {
-                await addActorToCombat(actor);
+            "persists the rounds default on an unlinked combat token after submitting the duration form",
+            withActor(async (base) => {
+                const actor = await addActorToCombat(base, false);
+                expect(actor).not.to.equal(base);
                 const [effect] = await actor.createEmbeddedDocuments("ActiveEffect", [
                     {
                         name: "Combat Submit",
@@ -1155,6 +1158,7 @@ export function activeEffectTest(context: QuenchBatchContext) {
                             const restored = actor.effects.get(effect.id) as SplittermondActiveEffect;
                             expect(restored.duration.units, "persisted units").to.equal("rounds");
                             expect(restored.duration.expiry, "persisted expiry").to.equal("roundEnd");
+                            expect(base.effects.has(effect.id)).to.equal(false);
                         },
                         2000,
                         100
