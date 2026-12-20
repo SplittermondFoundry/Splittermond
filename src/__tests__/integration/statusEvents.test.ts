@@ -51,6 +51,26 @@ export function statusEventTests(this: Mocha.Suite, { it }: QuenchBatchContext) 
     );
 
     it(
+        "shows elapsed decimal ticks without floating-point artefacts in chat",
+        withWorldTimeClock(
+            withActor(async (actor) => {
+                await actor.createEmbeddedDocuments("Item", [
+                    { type: "statuseffect", name: "Pulse", system: { combatEvent: { interval: 1.4, repeats: 3 } } },
+                ]);
+                await foundryApi.time.advance(2.5);
+                await expectMessages(actor, 3);
+                expect(messages(actor)[2].content).to.include(
+                    foundryApi.format("splittermond.combatEffect.statusEffectActivated.elapsed", {
+                        onTick: "4.2",
+                        activationNo: "3",
+                        maxActivation: "3",
+                    })
+                );
+            })
+        )
+    );
+
+    it(
         "delivers the last decimal interval as a single status card and macro at expiry",
         withWorldTimeClock(
             withActor(async (actor) => {

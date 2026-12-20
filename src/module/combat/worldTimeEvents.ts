@@ -237,7 +237,8 @@ async function sendEvent({ timer, number, token, time }: PendingEvent) {
                 virtualToken: token,
                 activationNo: number,
                 maxActivation: token.times,
-                onTick: token.interval * number,
+                // Drop floating-point noise from the chat label only (e.g. 3 × 1.4 ticks).
+                onTick: Number((token.interval * number).toPrecision(15)),
             });
             await foundryApi.createChatMessage({
                 ...data,
