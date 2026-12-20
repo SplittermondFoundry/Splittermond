@@ -140,6 +140,7 @@ describe("SplittermondActor", () => {
     describe("getVirtualStatusTokens", () => {
         function setScheduledStatus(level: number) {
             const item = sandbox.createStubInstance(SplittermondItem);
+            sandbox.stub(foundryApi, "time").get(() => ({ worldTime: 0 }));
             item.type = "statuseffect";
             sandbox.stub(item, "id").get(() => "status-id");
             Object.assign(item, {
@@ -148,6 +149,7 @@ describe("SplittermondActor", () => {
                     level,
                     combatEvent: {
                         startTick: 10,
+                        worldTimeStart: 2.5,
                         interval: 5,
                         repeats: 2,
                         macroRef: { name: "Brandschaden", uuid: "Macro.fireDamage" },
@@ -155,7 +157,7 @@ describe("SplittermondActor", () => {
                     },
                 },
             });
-            Object.assign(actor, { items: [item] });
+            Object.assign(actor, { items: [item], allApplicableEffects: () => [] });
         }
 
         it("excludes level-zero status items from scheduled combat events", () => {

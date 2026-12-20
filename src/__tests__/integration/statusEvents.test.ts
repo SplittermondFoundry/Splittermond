@@ -21,6 +21,164 @@ export function statusEventTests(this: Mocha.Suite, { it }: QuenchBatchContext) 
     this.timeout(15000);
 
     it(
+        "runs a custom status without any ActiveEffect on the same clock before, during and after combat",
+        withClockCombat(async (combat, actor, id) => {
+            await foundryApi.time.set(100.5);
+            const [item] = await actor.createEmbeddedDocuments("Item", [
+                {
+                    type: "statuseffect",
+                    name: "Custom timer",
+                    system: { combatEvent: { interval: 4, repeats: 3 } },
+                },
+            ]);
+            expect(item.effects.size).to.equal(0);
+            await foundryApi.time.advance(2);
+            await expectMessages(actor, 1);
+            await combat.startCombat();
+            expect(actor.getVirtualStatusTokens(10)[0]).to.include({
+                startTick: 10,
+                interval: 4,
+                completed: 1,
+                times: 3,
+            });
+            await combat.setInitiative(id, 14);
+            await expectMessages(actor, 2);
+            await combat.deleteEmbeddedDocuments("Combatant", [id]);
+            await foundryApi.time.advance(30);
+            await expectMessages(actor, 3);
+            expect(messages(actor)[2].content).to.include("Custom timer").and.include("remove-status");
+            await foundryApi.time.set(100.5);
+            await foundryApi.time.advance(60);
+            await synchronizeWorldTime();
+            expect(messages(actor)).to.have.length(3);
+        })
+    );
+
+    it(
+        "respects a custom first tick and skips occurrences while level zero",
+        withWorldTimeClock(
+            withActor(async (actor) => {
+                await foundryApi.time.set(0);
+                const [item] = await actor.createEmbeddedDocuments("Item", [
+                    {
+                        name: "Delayed",
+                        type: "statuseffect",
+                        system: { combatEvent: { startTick: 10, interval: 4, repeats: 2 } },
+                    },
+                ]);
+                await foundryApi.time.advance(4.5);
+                expect(messages(actor)).to.be.empty;
+                expect(actor.getVirtualStatusTokens(20)[0]).to.include({ startTick: 21 });
+                await item.update({ "system.level": 0 });
+                await foundryApi.time.advance(0.5);
+                await item.update({ "system.level": 1 });
+                await foundryApi.time.advance(2);
+                await expectMessages(actor, 1);
+                expect(messages(actor)[0].content).to.include("remove-status");
+            })
+        )
+    );
+
+    it(
+        "reschedules a status from an edited first tick and keeps that date across other edits",
+        withClockCombat(async (combat, actor) => {
+            await foundryApi.time.set(100.5);
+            await combat.startCombat();
+            const [item] = await actor.createEmbeddedDocuments("Item", [
+                { type: "statuseffect", name: "Edited", system: { combatEvent: { interval: 8, repeats: 1 } } },
+            ]);
+            expect(actor.getVirtualStatusTokens(10)[0]).to.include({ startTick: 18 });
+            await item.update({ "system.combatEvent.startTick": 16 });
+            await foundryApi.time.advance(2.5);
+            await item.update({ name: "Renamed" });
+            expect(actor.getVirtualStatusTokens(10)[0]).to.include({ startTick: 11 });
+            expect(messages(actor)).to.be.empty;
+            await foundryApi.time.advance(0.5);
+            await expectMessages(actor, 1);
+            expect(messages(actor)[0].content).to.include("Renamed");
+            expect(messages(actor)[0].content).to.include(
+                foundryApi.format("splittermond.combatEffect.statusEffectActivated.occurrence", {
+                    activationNo: "1",
+                    maxActivation: "1",
+                })
+            );
+        })
+    );
+
+    it(
+        "starts an event configured later on an owned status and runs only the requested macro",
+        withWorldTimeClock(
+            withActor(async (actor) => {
+                const [item] = await actor.createEmbeddedDocuments("Item", [
+                    { type: "statuseffect", name: "Custom macro" },
+                ]);
+                const macro = await Macro.create({
+                    name: "Custom status",
+                    type: "script",
+                    command:
+                        'await actor.setFlag("splittermond", "customCount", (actor.getFlag("splittermond", "customCount") ?? 0) + 1)',
+                });
+                try {
+                    await foundryApi.time.advance(30);
+                    await item.update({
+                        "system.combatEvent": {
+                            interval: 3,
+                            repeats: 2,
+                            postDescription: false,
+                            macroRef: { uuid: macro.uuid },
+                        },
+                    });
+                    expect(actor.getVirtualStatusTokens(10)[0]).to.include({ startTick: 13, times: 2 });
+                    await foundryApi.time.advance(3);
+                    await passesEventually(
+                        () => expect(actor.getFlag("splittermond", "customCount")).to.equal(2),
+                        5000
+                    );
+                    expect(messages(actor)).to.be.empty;
+                } finally {
+                    await macro.delete();
+                }
+            })
+        )
+    );
+
+    it(
+        "merges a matching custom status expiry with its final event and retains independent effect expiries",
+        withWorldTimeClock(
+            withActor(async (actor) => {
+                const timed = (name: string, value: number) => ({
+                    name,
+                    type: "modifier",
+                    transfer: true,
+                    flags: { splittermond: { durationMode: "timed" } },
+                    duration: { units: "seconds", value },
+                    system: { modifiers: [], costModifiers: [] },
+                });
+                await actor.createEmbeddedDocuments("Item", [
+                    {
+                        type: "statuseffect",
+                        name: "Custom condition",
+                        system: { combatEvent: { interval: 4, repeats: 2 } },
+                        effects: [timed("Condition modifier", 4), timed("Short bonus", 1)],
+                    },
+                ]);
+                expect(
+                    actor
+                        .getVirtualStatusTokens(10)
+                        .map((t) => t.startTick)
+                        .sort()
+                ).to.deep.equal([12, 14]);
+                await foundryApi.time.advance(5);
+                await expectMessages(actor, 3);
+                const cards = messages(actor);
+                expect(cards[0].content).to.include("Short bonus").and.not.include("remove-status");
+                expect(cards[1].content).to.include("Custom condition").and.not.include("remove-status");
+                expect(cards[2].content).to.include("Custom condition").and.include("remove-status");
+            })
+        )
+    );
+
+    it(
         "offers to end Angsterfüllt exactly once after one hour outside combat",
         withWorldTimeClock(
             withActor(async (actor) => {

@@ -9,6 +9,7 @@ declare class _FoundryActiveEffect extends FoundryDocument {
     readonly uuid: string;
     readonly parent: FoundryDocument | undefined;
     readonly name: string;
+    readonly img: string;
     readonly origin: string;
     readonly transfer: boolean;
     readonly disabled: boolean;

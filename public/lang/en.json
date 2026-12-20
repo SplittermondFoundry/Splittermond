@@ -361,6 +361,7 @@
             "statusEffectActivated": {
                 "subtitle": "in tick {onTick} ({activationNo} of {maxActivation})",
                 "elapsed": "after {onTick} ticks ({activationNo} of {maxActivation})",
+                "occurrence": "Occurrence {activationNo} of {maxActivation}",
                 "expired": "Duration expired",
                 "remove": "End status effect"
             },

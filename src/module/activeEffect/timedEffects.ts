@@ -52,13 +52,13 @@ function refreshTimedEffects(previous: number, now: number) {
             const start = effect.worldTimeStart;
             if (start === undefined) continue;
             const duration = effect.updateDuration();
-            collectStatusEvents(events, effect, previous, now);
             const before = effectTime(duration, start, previous);
             if (!before) continue;
             const crossed = before.expired !== duration.expired;
             if (crossed && !effect.disabled && !effect.isSuppressedByItem) reset = true;
             if (crossed || before.secondsRemaining !== duration.secondsRemaining) refresh = true;
         }
+        if (now > previous) collectStatusEvents(events, actor, previous, now);
         if (reset) actor.reset();
         if (refresh && actor.sheet?.rendered) void actor.sheet.render();
     }

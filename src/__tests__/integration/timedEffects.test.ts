@@ -207,13 +207,26 @@ export function timedEffectTests(this: Mocha.Suite, { it }: QuenchBatchContext) 
                 const initial = actor.damageReduction.calculateSync();
                 await actor.createEmbeddedDocuments("ActiveEffect", [{ ...damageReduction(), start: { time: 100 } }]);
                 expect(actor.damageReduction.calculateSync(), "initial damage reduction").to.equal(initial + 2);
+                expect(actor.getVirtualStatusTokens(10)[0]).to.include({
+                    name: "Temporary damage reduction",
+                    startTick: 12,
+                    times: 1,
+                });
 
                 await foundryApi.time.set(102);
                 await passesEventually(() => expect(actor.damageReduction.calculateSync()).to.equal(initial));
-                expect(statusMessages(actor)).to.be.empty;
+                await expectStatusMessages(actor, 1);
+                expect(statusMessages(actor)[0].content)
+                    .to.include("Temporary damage reduction")
+                    .and.not.include("remove-status");
+                expect(actor.getVirtualStatusTokens(10)).to.be.empty;
                 await foundryApi.time.set(100.5);
 
                 expect(actor.damageReduction.calculateSync(), "rewound damage reduction").to.equal(initial + 2);
+                expect(actor.getVirtualStatusTokens(10)[0]).to.include({ startTick: 11 });
+                await foundryApi.time.advance(10);
+                await synchronizeWorldTime();
+                expect(statusMessages(actor)).to.have.length(1);
             })
         )
     );
@@ -238,6 +251,7 @@ export function timedEffectTests(this: Mocha.Suite, { it }: QuenchBatchContext) 
                 } finally {
                     reset.restore();
                 }
+                await expectStatusMessages(actor, 2);
             })
         )
     );
@@ -258,6 +272,7 @@ export function timedEffectTests(this: Mocha.Suite, { it }: QuenchBatchContext) 
                 expect(actor.damageReduction.calculateSync(), "one tick remains").to.equal(initial + 2);
                 await foundryApi.time.set(101.5);
                 expect(actor.damageReduction.calculateSync(), "expired at the exact second").to.equal(initial);
+                await expectStatusMessages(actor, 1);
             })
         )
     );
@@ -274,11 +289,14 @@ export function timedEffectTests(this: Mocha.Suite, { it }: QuenchBatchContext) 
             const [effect] = actor.allApplicableEffects();
             expect(effect.worldTimeStart).to.equal(100.5);
 
+            expect(actor.getVirtualStatusTokens(10)[0]).to.include({ startTick: 13, times: 1 });
             await combat.setInitiative(id, 12);
             expect(effect.duration.remaining).to.equal(0);
+            expect(statusMessages(actor)).to.be.empty;
             expect(actor.damageReduction.calculateSync(), "target tick").to.equal(initial + 2);
             await combat.setInitiative(id, 13);
             expect(actor.damageReduction.calculateSync(), "after roundEnd").to.equal(initial);
+            await expectStatusMessages(actor, 1);
             await combat.setInitiative(id, 12);
             expect(actor.damageReduction.calculateSync(), "corrected back to target tick").to.equal(initial + 2);
         })
@@ -345,6 +363,8 @@ export function timedEffectTests(this: Mocha.Suite, { it }: QuenchBatchContext) 
                 expect(actor.damageReduction.calculateSync(), "only the enabled effect applies").to.equal(initial + 2);
 
                 await foundryApi.time.advance(2);
+                await expectStatusMessages(actor, 1);
+                expect(statusMessages(actor)[0].content).not.to.include("Disabled modifier");
                 expect(actor.effects.get(disabled.id)?.disabled, "disabled after expiry").to.equal(true);
                 await actor.deleteEmbeddedDocuments("ActiveEffect", [removed.id]);
 
@@ -368,6 +388,8 @@ export function timedEffectTests(this: Mocha.Suite, { it }: QuenchBatchContext) 
                     ]);
                     await foundryApi.time.advance(3600);
                     await synchronizeWorldTime();
+                    expect(statusMessages(actor)).to.be.empty;
+                    expect(actor.getVirtualStatusTokens(10)).to.be.empty;
                     expect(actor.damageReduction.calculateSync()).to.equal(initial + 2);
                 })
             )
@@ -411,10 +433,14 @@ export function timedEffectTests(this: Mocha.Suite, { it }: QuenchBatchContext) 
                     { ...damageReduction(), transfer: true, start: null },
                     { ...damageReduction(), transfer: false, start: null },
                 ]);
+                expect(actor.getVirtualStatusTokens(10)).to.have.length(1);
                 expect(actor.damageReduction.calculateSync()).to.equal(initial + 2);
                 await foundryApi.time.advance(1);
                 expect(actor.damageReduction.calculateSync()).to.equal(initial);
-                expect(statusMessages(actor)).to.be.empty;
+                await expectStatusMessages(actor, 1);
+                expect(statusMessages(actor)[0].content)
+                    .to.include("Temporary damage reduction")
+                    .and.not.include("remove-status");
                 await foundryApi.time.advance(-0.5);
                 expect(actor.damageReduction.calculateSync()).to.equal(initial + 2);
                 await foundryApi.time.advance(2);
@@ -425,6 +451,47 @@ export function timedEffectTests(this: Mocha.Suite, { it }: QuenchBatchContext) 
                 );
                 await foundryApi.time.advance(1);
                 expect(actor.damageReduction.calculateSync()).to.equal(initial);
+                await expectStatusMessages(actor, 2);
+                expect(actor.items.has(item.id)).to.equal(true);
+            })
+        )
+    );
+
+    it(
+        "reports an expiry inherited by an unlinked token only once alongside a token-only effect",
+        withWorldTimeClock(
+            withUnlinkedToken(async (token) => {
+                const actor = token.actor;
+                const base = foundryApi.collections.actors.get(actor.id)!;
+                await base.createEmbeddedDocuments("ActiveEffect", [{ ...damageReduction(), name: "Base timer" }]);
+                await actor.createEmbeddedDocuments("ActiveEffect", [{ ...damageReduction(), name: "Token timer" }]);
+                await foundryApi.time.advance(2);
+                await expectStatusMessages(actor, 2);
+                const cards = statusMessages(actor);
+                expect(cards.filter((c) => c.content.includes("Base timer"))).to.have.length(1);
+                expect(cards.filter((c) => c.content.includes("Token timer"))).to.have.length(1);
+            })
+        )
+    );
+
+    it(
+        "keeps an unequipped item's effect out of both the bar and chat",
+        withWorldTimeClock(
+            withActor(async (actor) => {
+                await actor.createEmbeddedDocuments("Item", [
+                    {
+                        type: "weapon",
+                        name: "Holstered",
+                        system: { equipped: false },
+                        effects: [{ ...damageReduction(), name: "Unequipped", transfer: true }],
+                    },
+                ]);
+                const [effect] = actor.allApplicableEffects();
+                expect(effect.isSuppressedByItem).to.equal(true);
+                expect(actor.getVirtualStatusTokens(10)).to.be.empty;
+                await foundryApi.time.advance(2);
+                await synchronizeWorldTime();
+                expect(statusMessages(actor)).to.be.empty;
             })
         )
     );
@@ -439,6 +506,7 @@ export function timedEffectTests(this: Mocha.Suite, { it }: QuenchBatchContext) 
                 const [effect] = actor.allApplicableEffects();
                 await foundryApi.time.advance(1);
                 expect(effect.isSuppressed).to.equal(true);
+                await expectStatusMessages(actor, 1);
                 await foundryApi.time.advance(-0.5);
                 expect(effect.isSuppressed).to.equal(false);
                 expect(foundryApi.collections.actors.get(actor.id)?.effects.size).to.equal(0);
@@ -460,6 +528,7 @@ export function timedEffectTests(this: Mocha.Suite, { it }: QuenchBatchContext) 
                 expect(effect.duration.secondsRemaining).to.equal(1);
                 await foundryApi.time.advance(1);
                 expect(actor.damageReduction.calculateSync()).to.equal(initial);
+                await expectStatusMessages(actor, 1);
             })
         )
     );
@@ -505,6 +574,7 @@ export function timedEffectTests(this: Mocha.Suite, { it }: QuenchBatchContext) 
                 expect(effect.worldTimeStart).to.equal(200.5);
                 expect(actor.damageReduction.calculateSync()).to.equal(initial + 2);
                 await foundryApi.time.advance(1);
+                await expectStatusMessages(actor, 1);
                 expect(actor.damageReduction.calculateSync()).to.equal(initial);
             })
         )

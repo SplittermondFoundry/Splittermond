@@ -19,7 +19,7 @@ import { combatantIsPaused, CombatPauseType } from "module/combat";
 import type SplittermondCombat from "module/combat/combat";
 import { isFirstActiveGM } from "module/util/foundryUserUtils";
 import { executeFiredMacros, type FiredMacroPair } from "module/util/combatEventMacroExecution";
-import { eventEffect } from "module/combat/worldTimeEvents";
+import type { FoundryActiveEffect } from "module/api/ActiveEffect";
 
 const maximumTick = 1000;
 
@@ -203,6 +203,7 @@ export default class TickBarHud extends SplittermondApplication {
                 combatant.virtualTokens.forEach((element) => {
                     for (let index = element.completed ?? 0; index < element.times; index++) {
                         const onTick = index * element.interval + element.startTick;
+                        if (element.worldTime && onTick > this.maxTick) break;
                         if (onTick <= this.minTick) {
                             if (
                                 !element.worldTime &&
@@ -240,7 +241,9 @@ export default class TickBarHud extends SplittermondApplication {
                                 active: false,
                                 img: element.img || combatant.combatant.img,
                                 description: element.description,
-                                name: `${combatant.combatant.name} - ${element.name} ${element.level} #${index}`,
+                                name: element.statusId
+                                    ? `${combatant.combatant.name} - ${element.name} ${element.level} #${index}`
+                                    : `${combatant.combatant.name} - ${element.name}`,
                             });
                     }
                 });
@@ -604,28 +607,25 @@ export function initTickBarHud(splittermond: Record<string, unknown>) {
             tickBarHud.render(true);
         }
     }
-    function renderForItemChange(item: SplittermondItem) {
-        if (!item.actor) return;
-        const combatant = foundryApi.combat?.combatants.find((c) => c.actorId === item.actor.id);
-        if (combatant && item.type === "statuseffect") {
+    function renderForEffectChange(document: SplittermondItem | FoundryActiveEffect) {
+        const actor = document.actor;
+        if (!actor) return;
+        if (document.documentName === "Item" && document.type !== "statuseffect" && !document.effects.size) return;
+        const combatant = foundryApi.combat?.combatants.find((c) => c.actorId === actor.id);
+        if (combatant) {
             renderForActiveCombatant(combatant);
         }
     }
     foundryApi.hooks.on("updateCombatant", renderForActiveCombatant);
     foundryApi.hooks.on("deleteCombatant", renderForActiveCombatant);
-    foundryApi.hooks.on("updateItem", renderForItemChange);
-    foundryApi.hooks.on("deleteItem", renderForItemChange);
-    foundryApi.hooks.on("createItem", renderForItemChange);
+    foundryApi.hooks.on("updateItem", renderForEffectChange);
+    foundryApi.hooks.on("deleteItem", renderForEffectChange);
+    foundryApi.hooks.on("createItem", renderForEffectChange);
+    foundryApi.hooks.on("createActiveEffect", renderForEffectChange);
+    foundryApi.hooks.on("updateActiveEffect", renderForEffectChange);
+    foundryApi.hooks.on("deleteActiveEffect", renderForEffectChange);
     foundryApi.hooks.on("updateWorldTime", () => {
-        const combat = tickBarHud.viewed;
-        if (
-            combat?.started &&
-            combat.combatants.some((c) =>
-                c.actor?.items.some((item: Item) => item.type === "statuseffect" && !!eventEffect(item))
-            )
-        ) {
-            void tickBarHud.render(true);
-        }
+        if (tickBarHud.viewed?.started) void tickBarHud.render(true);
     });
 
     return tickBarHud.render(true).then(() => initMaxWidthTransitionForTickBarHud(tickBarHud));

@@ -28,7 +28,6 @@ effects:
       flags:
           splittermond:
               durationMode: timed
-              worldTimeEvents: true
       _key: "!items.effects!uyXtwhA8wKPVHsHy.gRD8nP2w1LGb9v9t"
 _stats:
     coreVersion: "13.342"

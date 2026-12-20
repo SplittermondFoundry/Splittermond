@@ -40,7 +40,6 @@ effects:
       flags:
           splittermond:
               durationMode: timed
-              worldTimeEvents: expiry
               rawInput: check.require rollType="safety"
       _stats:
           coreVersion: "14.365"

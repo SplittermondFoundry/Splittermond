@@ -22,7 +22,7 @@ import { DamageModel } from "../item/dataModel/propertyModels/DamageModel";
 import { InverseModifier, SplittermondActiveEffect } from "module/activeEffect";
 import { genesisSpellImport } from "./genesisImport/spellImport";
 import { addTicks } from "module/combat/addTicks";
-import { statusTokenForBar } from "module/combat/worldTimeEvents";
+import { tokensForBar } from "module/combat/worldTimeEvents";
 import { rollAttackFumble, rollMagicFumble } from "module/actor/fumble";
 import { FoundryDialog } from "module/api/Application.js";
 import { showActiveDefenseDialog } from "module/actor/ActiveDefenseDialog.js";
@@ -423,7 +423,7 @@ export default class SplittermondActor extends Actor {
 
     /**@returns VirtualToken[]*/
     getVirtualStatusTokens(currentTick = 0) {
-        return this.items.map((item) => statusTokenForBar(item, currentTick)).filter((token) => token !== null);
+        return tokensForBar(this, currentTick);
     }
 
     get healthNbrLevels() {

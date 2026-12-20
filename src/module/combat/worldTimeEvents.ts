@@ -8,97 +8,154 @@ import { secondsPerTick } from "module/worldTime/time";
 import type { VirtualToken } from "./VirtualToken";
 import { statusEventSchedule } from "./statusEventSchedule";
 
+// A condition owns its repeating event. A transferred timed effect can also bound that event.
 export function eventEffect(item: Item): SplittermondActiveEffect | undefined {
-    const effect = item.effects?.find((entry) => {
-        const mode = entry.getFlag("splittermond", "worldTimeEvents");
-        return mode === true || mode === "expiry";
-    });
+    const effect = item.effects?.find(
+        (entry) => entry instanceof SplittermondActiveEffect && entry.transfer && entry.durationMode === "timed"
+    );
     return effect instanceof SplittermondActiveEffect ? effect : undefined;
 }
 
-function statusToken(item: Item, startTick: number, interval: number, times: number): VirtualToken {
-    const system = item.system as StatusEffectDataModel;
+interface Timer {
+    source: Item | SplittermondActiveEffect;
+    status?: Item;
+    start: number;
+    seconds: number;
+    interval: number;
+    repeats: number | null;
+    expiryOnly: boolean;
+}
+
+function canTrigger(effect: SplittermondActiveEffect): boolean {
+    // A single clock update can cross both a trigger and the end of the effect.
+    return (
+        effect.durationMode === "timed" &&
+        (!effect.item || effect.transfer) &&
+        !effect.disabled &&
+        !effect.isSuppressedByItem &&
+        (!effect.isSuppressed || effect.duration.expired)
+    );
+}
+
+function schedules(actor: Actor, previous: number, now: number) {
+    const result: { timer: Timer; schedule: NonNullable<ReturnType<typeof statusEventSchedule>> }[] = [];
+    function add(timer: Timer) {
+        const schedule = statusEventSchedule(timer, previous, now);
+        if (schedule) result.push({ timer, schedule });
+        return schedule;
+    }
+
+    const covered = new Set<SplittermondActiveEffect>();
+    for (const item of actor.items) {
+        if (item.type !== "statuseffect") continue;
+        const { level, combatEvent } = item.system as StatusEffectDataModel;
+        if (level === 0) continue;
+        const effect = eventEffect(item);
+        if (effect && !canTrigger(effect)) continue;
+        const start = combatEvent.worldTimeStart ?? effect?.worldTimeStart;
+        if (start === undefined) continue;
+        const duration = effect?.duration.seconds;
+        const effectStart = effect?.worldTimeStart;
+        const seconds = duration && effectStart !== undefined ? duration + (effectStart - start) : Infinity;
+        const { interval, repeats } = combatEvent;
+        if (interval && interval > 0) {
+            const schedule = add({
+                source: effect ?? item,
+                status: item,
+                start,
+                seconds,
+                interval,
+                repeats,
+                expiryOnly: false,
+            });
+            // Do not announce a condition twice when its final occurrence already marks the end.
+            if (effect && schedule && schedule.times * schedule.period === seconds) covered.add(effect);
+        } else if (effect && duration && effectStart !== undefined) {
+            covered.add(effect);
+            add(expiryTimer(effect, effectStart, duration, item));
+        }
+    }
+
+    for (const effect of actor.allApplicableEffects()) {
+        if (!(effect instanceof SplittermondActiveEffect) || covered.has(effect) || !canTrigger(effect)) continue;
+        const start = effect.worldTimeStart;
+        const seconds = effect.duration.seconds;
+        if (start !== undefined && seconds && seconds > 0) add(expiryTimer(effect, start, seconds));
+    }
+    return result;
+}
+
+function expiryTimer(effect: SplittermondActiveEffect, start: number, duration: number, status?: Item): Timer {
+    // A pure expiry is due on the first inactive tick. Configured combat events still fire on their target tick.
+    const roundEnd = effect.duration.units === "rounds" && effect.duration.expiry === "roundEnd";
+    const seconds = duration + (roundEnd ? secondsPerTick() : 0);
     return {
-        name: item.name,
-        img: item.img,
-        statusId: item.id,
-        description: system.description ?? "",
-        level: system.level,
-        startTick,
-        interval,
-        times,
-        macroRef: system.combatEvent?.macroRef ?? null,
-        postDescription: system.combatEvent?.postDescription ?? true,
+        source: effect,
+        status,
+        start,
+        seconds,
+        interval: seconds / secondsPerTick(),
+        repeats: 1,
+        expiryOnly: true,
     };
 }
 
-function timer(item: Item, effect: SplittermondActiveEffect, previous: number, now: number) {
-    if (!effect.transfer || effect.durationMode !== "timed" || effect.disabled || effect.isSuppressedByItem) return;
-    const start = effect.worldTimeStart;
-    const { seconds, expired } = effect.duration;
-    // A large step can cross every trigger and the expiry boundary at once.
-    if (start === undefined || !seconds || (effect.isSuppressed && !expired)) return;
-    const expiryOnly = effect.getFlag("splittermond", "worldTimeEvents") === "expiry";
-    const { interval, repeats } = expiryOnly
-        ? { interval: seconds / secondsPerTick(), repeats: 1 }
-        : (item.system as StatusEffectDataModel).combatEvent;
-    const schedule = statusEventSchedule({ start, seconds, interval, repeats }, previous, now);
-    return schedule ? { ...schedule, start, expiryOnly } : undefined;
+function eventToken(timer: Timer, startTick: number, times: number): VirtualToken {
+    const { source, status, interval, expiryOnly } = timer;
+    const system = status?.system as StatusEffectDataModel | undefined;
+    return {
+        name: status?.name ?? source.name,
+        img: status?.img ?? source.img,
+        statusId: status?.id,
+        description: system?.description ?? "",
+        level: system?.level,
+        startTick,
+        interval,
+        times,
+        macroRef: system?.combatEvent.macroRef,
+        postDescription: system?.combatEvent.postDescription ?? true,
+        worldTime: true,
+        expiryOnly,
+        customStart: system?.combatEvent.worldTimeStart != null && !!system.combatEvent.startTick,
+    };
 }
 
-function lastActivation(effect: SplittermondActiveEffect, start: number): number {
-    const saved = effect.getFlag("splittermond", "lastStatusEvent");
-    if (!saved || typeof saved !== "object" || !("start" in saved) || saved.start !== start) return 0;
+function lastActivation(timer: Timer): number {
+    const saved = timer.source.getFlag("splittermond", "lastStatusEvent");
+    if (!saved || typeof saved !== "object" || !("start" in saved) || saved.start !== timer.start) return 0;
     return "number" in saved && typeof saved.number === "number" ? saved.number : 0;
 }
 
-export function statusTokenForBar(item: Item, currentTick: number): VirtualToken | null {
-    if (item.type !== "statuseffect") return null;
-    const system = item.system as StatusEffectDataModel & { startTick?: number; interval?: number; times?: number };
-    if (system.level === 0) return null;
-    const effect = eventEffect(item);
-    if (!effect) {
-        const start = system.combatEvent?.startTick ?? system.startTick;
-        const interval = system.combatEvent?.interval ?? system.interval;
-        if (!start || start <= 0 || !interval || interval <= 0) return null;
-        return statusToken(item, start, interval, system.combatEvent?.repeats ?? system.times ?? 90);
-    }
+export function tokensForBar(actor: Actor, currentTick: number): VirtualToken[] {
     const now = foundryApi.time.worldTime;
-    const schedule = timer(item, effect, now, now);
-    if (!schedule) return null;
-    const { start, period, interval, times, last, expiryOnly } = schedule;
-    // Rewinding restores the expiry marker. Only the chat delivery stays deduplicated.
-    const marksEnd = times === 1 && period === effect.duration.seconds;
-    const completed = marksEnd ? last : Math.max(last, lastActivation(effect, start));
-    if (completed >= times) return null;
-    const firstTick = currentTick + Math.ceil((start + period - now) / secondsPerTick());
-    return { ...statusToken(item, firstTick, interval, times), worldTime: true, expiryOnly, completed };
+    const tokens: VirtualToken[] = [];
+    for (const { timer, schedule } of schedules(actor, now, now)) {
+        const { period, times, last } = schedule;
+        // Rewinding restores the expiry marker. Only the chat delivery stays deduplicated.
+        const marksEnd = times === 1 && period === timer.seconds;
+        const completed = marksEnd ? last : Math.max(last, lastActivation(timer));
+        if (completed >= times) continue;
+        const firstTick = currentTick + Math.ceil((timer.start + period - now) / secondsPerTick());
+        tokens.push({ ...eventToken(timer, firstTick, times), completed });
+    }
+    return tokens;
 }
 
 export interface PendingEvent {
-    effect: SplittermondActiveEffect;
-    item: Item;
-    start: number;
+    timer: Timer;
     time: number;
     number: number;
     token: VirtualToken;
 }
 
-export function collectStatusEvents(
-    events: PendingEvent[],
-    effect: SplittermondActiveEffect,
-    previous: number,
-    now: number
-) {
-    const item = effect.item;
-    if (now <= previous || item?.type !== "statuseffect" || eventEffect(item) !== effect) return;
-    const schedule = timer(item, effect, previous, now);
-    if (!schedule) return;
-    const { start, interval, period, times, first, last } = schedule;
-    if (first > last) return;
-    const token = { ...statusToken(item, interval, interval, times), worldTime: true, expiryOnly: schedule.expiryOnly };
-    for (let number = first; number <= last; number++) {
-        events.push({ effect, item, start, time: start + period * number, number, token });
+export function collectStatusEvents(events: PendingEvent[], actor: Actor, previous: number, now: number) {
+    for (const { timer, schedule } of schedules(actor, previous, now)) {
+        if (schedule.first > schedule.last) continue;
+        const { interval, period, times, first, last } = schedule;
+        const token = eventToken(timer, interval, times);
+        for (let number = first; number <= last; number++) {
+            events.push({ timer, time: timer.start + period * number, number, token });
+        }
     }
 }
 
@@ -115,13 +172,28 @@ export function dispatchStatusEvents(events: PendingEvent[]) {
     }
 }
 
-async function sendEvent({ effect, item, start, number, token }: PendingEvent) {
-    const actor = item.actor;
-    if (!actor || actor.items.get(item.id) !== item || eventEffect(item) !== effect || effect.worldTimeStart !== start)
+async function sendEvent({ timer, number, token }: PendingEvent) {
+    const { source, status, start } = timer;
+    const actor = source.actor;
+    if (!actor || (status && lastActivation(timer) >= number)) return;
+    if (status && (actor.items.get(status.id) !== status || (status.system as StatusEffectDataModel).level === 0))
         return;
-    if (effect.disabled || effect.isSuppressedByItem || lastActivation(effect, start) >= number) return;
-
-    await effect.setFlag("splittermond", "lastStatusEvent", { start, number });
+    if (source instanceof SplittermondActiveEffect) {
+        const owner = source.item ?? actor;
+        if (owner.effects.get(source.id) !== source || !canTrigger(source)) return;
+        if (source.item && actor.items.get(source.item.id) !== source.item) return;
+    }
+    const statusStart =
+        status && !timer.expiryOnly ? (status.system as StatusEffectDataModel).combatEvent.worldTimeStart : null;
+    const currentStart =
+        statusStart ?? (source instanceof SplittermondActiveEffect ? source.worldTimeStart : undefined);
+    if (currentStart !== start) return;
+    // A pure notice belongs to the chat card. Writing its receipt to an embedded effect would
+    // reset the actor again for every effect expiring in the same clock update.
+    const expiry = status ? undefined : { effect: expiryIdentity(source), start };
+    if (status) {
+        await source.setFlag("splittermond", "lastStatusEvent", { start, number });
+    } else if (expiry && hasExpiryMessage(expiry)) return;
     if (token.postDescription) {
         const data = await prepareStatusEffectMessage(actor, {
             virtualToken: token,
@@ -129,10 +201,39 @@ async function sendEvent({ effect, item, start, number, token }: PendingEvent) {
             maxActivation: token.times,
             onTick: token.interval * number,
         });
-        await foundryApi.createChatMessage(data);
+        await foundryApi.createChatMessage(
+            expiry ? { ...data, flags: { splittermond: { effectExpiry: expiry } } } : data
+        );
     }
     if (token.macroRef?.uuid) {
         const combatant = foundryApi.getCombatForActor(actor)?.combatants.find((entry) => entry.actor === actor);
         await executeStatusMacro(token, actor, combatant?.token);
     }
+}
+
+function hasExpiryMessage(expiry: { effect: string; start: number }): boolean {
+    return foundryApi.messages.some((message) => {
+        const receipt = message.getFlag("splittermond", "effectExpiry");
+        return (
+            receipt &&
+            typeof receipt === "object" &&
+            "effect" in receipt &&
+            "start" in receipt &&
+            receipt.effect === expiry.effect &&
+            receipt.start === expiry.start
+        );
+    });
+}
+
+// A synthetic actor can inherit the same effect from its base actor. Token-only effects keep their own UUID.
+function expiryIdentity(source: Item | SplittermondActiveEffect): string {
+    if (!(source instanceof SplittermondActiveEffect) || !source.actor?.isToken) return source.uuid;
+    const base = foundryApi.collections.actors.get(source.actor.id);
+    const owner = source.item ? base?.items.get(source.item.id) : base;
+    const inherited = owner?.effects.get(source.id);
+    return inherited instanceof SplittermondActiveEffect &&
+        inherited.worldTimeStart === source.worldTimeStart &&
+        inherited.duration.seconds === source.duration.seconds
+        ? inherited.uuid
+        : source.uuid;
 }

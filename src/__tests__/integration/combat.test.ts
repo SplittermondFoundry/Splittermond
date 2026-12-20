@@ -9,6 +9,7 @@ import { deleteActorMessages, deleteTestCombats, useScene, withActor } from "./f
 import { actorCreator } from "module/data/EntityCreator";
 import { expect } from "chai";
 import { passesEventually } from "../util";
+import { expectStatusMessages } from "./conditionFixtures";
 import { cleanupInOrder, closeSheets } from "./cleanup";
 import Combatant = foundry.documents.Combatant;
 
@@ -185,6 +186,7 @@ export function combatTest(context: QuenchBatchContext) {
             // which fires the combatRound hook the future expiry hook is expected to listen on.
             // No separate nextRound() call needed.
             await combat.setInitiative(combatant.id, startTick + 3);
+            await expectStatusMessages(actor, 1);
 
             //setting start happens in a fire and forget hook spawned by "update"
             await passesEventually(

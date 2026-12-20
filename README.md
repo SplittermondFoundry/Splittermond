@@ -146,9 +146,23 @@ macht keine vergangenen Spielaktionen rückgängig. Bei älteren Effekten ohne g
 sich der ursprüngliche Beginn nicht ermitteln. Diese Effekte müssen neu angewendet oder mit einem
 Startzeitpunkt versehen werden.
 
-Bei **Angsterfüllt** erscheint nach einer Stunde eine Chatkarte zum Beenden des Zustands, auch außerhalb
-eines Kampfes. Die Tickleiste zeigt den Ablauf erst an, wenn der genaue Zieltick in ihren Anzeigebereich
-fällt. Beim Zurückstellen der Zeit kann der Marker wieder erscheinen.
+Die Tickleiste zeigt den Ablauf zeitlich begrenzter aktiver Effekte an, sobald der genaue Tick in ihren
+Anzeigebereich fällt. Das gilt auch für selbst erstellte Effekte und für Effekte, die ein Item überträgt.
+Beim Ablauf erscheint eine Meldung im Chat. Der Effekt und sein Item bleiben auf dem Bogen.
+Beim Zurückstellen der Zeit kann der Marker wieder erscheinen. Solange die Ablaufmeldung im Chat
+vorhanden ist, erzeugt derselbe Ablauf keine zweite Meldung.
+
+Jeder **Zustand** kann unter **Kampf-Ereignis** eine Auslösezeit in Ticks, eine Anzahl der Auslösungen
+und ein Makro erhalten. Das funktioniert auch ohne aktiven Effekt. Beispielsweise löst ein Intervall
+von 4 Ticks mit 3 Auslösungen nach 2, 4 und 6 Sekunden Weltzeit aus. Ohne **Beschreibung nach Auslösung
+anzeigen** läuft nur das hinterlegte Makro. Außerhalb eines Kampfes steht dem Makro der Akteur zur
+Verfügung, ein Kampf-Token kann fehlen. Ein ausdrücklich gesetzter erster Tick zählt außerhalb des
+Kampfes ab der Anwendung. Ein älterer Zustand ohne gespeicherten Zeitbezug beginnt beim ersten Laden
+mit aktiver Spielleitung, sofern kein Kampftermin oder Effektstart vorliegt.
+
+Ein übertragener zeitlich begrenzter Effekt begrenzt die Ereignisfolge eines Zustands. Fallen das letzte
+Ereignis und das Ende der Dauer zusammen, genügt die Zustandskarte. Bei **Angsterfüllt** erscheint nach
+einer Stunde eine Chatkarte zum Beenden des Zustands, auch außerhalb eines Kampfes.
 
 Die Kompendiumseinträge **Angsterfüllt (Furcht)**, **Benommen**, **Geblendet** und **Rasend** melden sich
 einmal nach 60 Ticks (30 Sekunden). Auf diesem Tick wirken sie noch. **Blutend** meldet sich viermal,
@@ -158,7 +172,7 @@ Ein Kampfwechsel setzt die Restzeit nicht zurück. Große Zeitschritte lösen al
 zeitlicher Reihenfolge aus. Schaden wird weiterhin über die Gruppe abgewickelt.
 
 Die erste aktive Spielleitung übernimmt die Chatmeldungen und gegebenenfalls hinterlegte Makros.
-Der Effekt merkt sich die Nummer der letzten Auslösung. Beim Zurückstellen der Zeit bleibt sie erhalten,
+Der Zustand oder sein Effekt merkt sich die Nummer der letzten Auslösung. Beim Zurückstellen der Zeit bleibt sie erhalten,
 damit derselbe Termin beim erneuten Vorstellen nicht noch einmal ausgelöst wird. Die letzte Chatkarte
 erlaubt das Entfernen des Zustands. Abgelaufene Effekte bleiben bis zum Entfernen auf dem Bogen.
 Bereits auf Akteure kopierte ältere Einträge behalten ihre bisherige Konfiguration.

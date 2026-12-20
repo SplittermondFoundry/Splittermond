@@ -7,6 +7,7 @@ import { evaluate, of, plus, ref, times } from "module/modifiers/expressions/sca
 import { createItemFixture, deleteTestCombats, useScene, withActiveEffect, withActor } from "./fixtures";
 import { closeSheetsAfterTest } from "./cleanup";
 import { passesEventually } from "../util";
+import { expectStatusMessages } from "./conditionFixtures";
 import SplittermondCharacterSheet from "module/actor/sheets/character-sheet";
 import SplittermondItemEffectsSheet from "module/item/sheets/item-effects-sheet";
 import { serialize as serializeScalar } from "module/modifiers/expressions/scalar/serialization";
@@ -545,6 +546,7 @@ export function activeEffectTest(context: QuenchBatchContext) {
 
                         try {
                             await game.time.advance(120);
+                            await expectStatusMessages(restored.actor!, 1);
                             await passesEventually(
                                 () => expect(restored.duration.expired, "after +120s").to.be.true,
                                 1500,
@@ -575,6 +577,7 @@ export function activeEffectTest(context: QuenchBatchContext) {
 
                         try {
                             await game.time.advance(3 * 3600 + 10);
+                            await expectStatusMessages(restored.actor!, 1);
                             await passesEventually(
                                 () => expect(restored.duration.expired, "after +3h10m").to.be.true,
                                 1500,

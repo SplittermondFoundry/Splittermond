@@ -19,7 +19,8 @@
 - Zeitlich begrenzte Effekte starten auch beim Übernehmen eines Items auf den Charakterbogen. Beim Vor- und Zurückstellen der Weltzeit oder der Kampfticks werden Modifikatoren und erzwungene Wurfarten wieder passend zur Restzeit berechnet.
 - Im Zustandskompendium dauert „Angsterfüllt“ eine Stunde. Für den Zauber „Furcht“ gibt es den eigenen Eintrag „Angsterfüllt (Furcht)“ mit 60 Ticks.
   Die Tickleiste zeigt das Ende der Stunde am genauen Zieltick an, sobald er im Anzeigebereich liegt. Beim Ablauf erscheint einmalig eine Chatkarte zum Beenden des Zustands.
-- Angsterfüllt (Furcht), Benommen, Blutend, Brennend, Geblendet und Rasend laufen auch außerhalb des Kampfes mit der Weltzeit ab. Ihre Meldungen und hinterlegten Makros werden bei einem Kampfwechsel oder einer Zeitkorrektur nicht doppelt ausgelöst.
+- Kampf-Ereignisse aller Zustände laufen auch außerhalb des Kampfes mit der Weltzeit weiter. Das gilt auch für selbst erstellte Zustände ohne aktiven Effekt. Meldungen und hinterlegte Makros werden bei einem Kampfwechsel oder einer Zeitkorrektur nicht doppelt ausgelöst.
+- Die Tickleiste und der Chat zeigen den Ablauf zeitlich begrenzter aktiver Effekte an. Das gilt sowohl für direkte als auch für von Items übertragene Effekte.
 - Der Modifikator-Helfer lässt sich auch über HTTP-Verbindungen ohne `crypto.randomUUID()` öffnen.
 - Leere Bereiche der Token-Aktionsleiste lassen Mausaktionen auf der darunterliegenden Spielfläche zu.
 - Der Tickzuschlag wird jetzt auch beim Auslösen von Zaubern und Fernkampfangriffen berücksichtigt.

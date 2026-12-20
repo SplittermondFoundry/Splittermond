@@ -90,7 +90,7 @@ export const foundryApi = new (class FoundryApi {
         void (notificationsAreLoaded() ? ui.notifications.info(message) : console.log(message));
     }
 
-    get messages(): { get: (id: string) => FoundryChatMessage } {
+    get messages(): { get: (id: string) => FoundryChatMessage } & Pick<Collection<FoundryChatMessage>, "some"> {
         //@ts-ignore
         return game.messages;
     }
