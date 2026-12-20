@@ -7,6 +7,23 @@ import { passesEventually } from "../util";
 
 declare const game: { messages: Collection<FoundryChatMessage> };
 
+declare const Macro: { create(data: object): Promise<{ uuid: string; delete(): Promise<unknown> }> };
+
+export async function createCountingMacro() {
+    const macro = await Macro.create({
+        name: "Count status events",
+        type: "script",
+        command:
+            'await actor.setFlag("splittermond", "eventCount", (actor.getFlag("splittermond", "eventCount") ?? 0) + 1)',
+    });
+    return {
+        uuid: macro.uuid,
+        async [Symbol.asyncDispose]() {
+            await macro.delete();
+        },
+    };
+}
+
 export function statusMessages(actor: Actor) {
     return game.messages.filter(
         (message) => message.speaker.actor === actor.id && message.content.includes("status-effect-message")

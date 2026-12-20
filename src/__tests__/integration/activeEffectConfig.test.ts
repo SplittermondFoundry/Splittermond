@@ -4,7 +4,14 @@ import { Modifier, SplittermondActiveEffect } from "module/activeEffect";
 import type SplittermondActor from "module/actor/actor";
 import { SplittermondActiveEffectConfig } from "module/activeEffect/sheets/SplittermondActiveEffectConfig";
 import { evaluate, of, plus, ref, times } from "module/modifiers/expressions/scalar";
-import { createItemFixture, deleteTestCombats, useScene, withActiveEffect, withActor } from "./fixtures";
+import {
+    createItemFixture,
+    deleteTestCombats,
+    useScene,
+    withActiveEffect,
+    withActor,
+    withWorldTimeClock,
+} from "./fixtures";
 import { closeSheetsAfterTest } from "./cleanup";
 import { passesEventually } from "../util";
 import { expectStatusMessages } from "./conditionFixtures";
@@ -13,8 +20,7 @@ import SplittermondItemEffectsSheet from "module/item/sheets/item-effects-sheet"
 import { serialize as serializeScalar } from "module/modifiers/expressions/scalar/serialization";
 import { splittermond } from "module/config";
 import type { FoundryScene } from "module/api/foundryTypes";
-
-declare const game: { time: { worldTime: number; advance(delta: number): Promise<unknown> } };
+import { foundryApi } from "module/api/foundryApi";
 
 async function enterInSheet(sheet: SplittermondActiveEffectConfig, inputName: string, value: string) {
     await sheet.render(true);
@@ -528,67 +534,33 @@ export function activeEffectTest(context: QuenchBatchContext) {
         });
 
         describe("Real-time duration expiry via worldTime advance", () => {
-            it(
-                "should mark a timed seconds-duration effect expired when worldTime advances past it",
-                withActiveEffect(
-                    {
-                        name: "Timed Seconds",
-                        type: "modifier",
-                        flags: { splittermond: { durationMode: "timed" } },
-                        duration: { value: 60, units: "seconds" },
-                        system: { modifiers: [], costModifiers: [] },
-                    },
-                    async (effect) => {
-                        const baseline = game.time.worldTime;
-                        const restored = effect as SplittermondActiveEffect;
-                        expect(restored.start?.time, "start.time must be set").to.be.a("number");
-                        expect(restored.duration.expired, "freshly created").to.be.false;
-
-                        try {
-                            await game.time.advance(120);
-                            await expectStatusMessages(restored.actor!, 1);
-                            await passesEventually(
-                                () => expect(restored.duration.expired, "after +120s").to.be.true,
-                                1500,
-                                50
-                            );
-                        } finally {
-                            await game.time.advance(baseline - game.time.worldTime);
-                        }
-                    }
-                )
-            );
-
-            it(
-                "should mark a timed hours-duration effect expired when worldTime advances past it",
-                withActiveEffect(
-                    {
-                        name: "Timed Hours",
-                        type: "modifier",
-                        flags: { splittermond: { durationMode: "timed" } },
-                        duration: { value: 2, units: "hours" },
-                        system: { modifiers: [], costModifiers: [] },
-                    },
-                    async (effect) => {
-                        const baseline = game.time.worldTime;
-                        const restored = effect as SplittermondActiveEffect;
-                        expect(restored.start?.time, "start.time must be set").to.be.a("number");
-                        expect(restored.duration.expired, "freshly created").to.be.false;
-
-                        try {
-                            await game.time.advance(3 * 3600 + 10);
-                            await expectStatusMessages(restored.actor!, 1);
-                            await passesEventually(
-                                () => expect(restored.duration.expired, "after +3h10m").to.be.true,
-                                1500,
-                                50
-                            );
-                        } finally {
-                            await game.time.advance(baseline - game.time.worldTime);
-                        }
-                    }
-                )
-            );
+            for (const [units, value, advance] of [
+                ["seconds", 60, 120],
+                ["hours", 2, 3 * 3600 + 10],
+            ] as const) {
+                it(
+                    `should mark a timed ${units}-duration effect expired when worldTime advances past it`,
+                    withWorldTimeClock(
+                        withActiveEffect(
+                            {
+                                name: `Timed ${units}`,
+                                type: "modifier",
+                                flags: { splittermond: { durationMode: "timed" } },
+                                duration: { value, units },
+                                system: { modifiers: [], costModifiers: [] },
+                            },
+                            async (effect) => {
+                                const restored = effect as SplittermondActiveEffect;
+                                expect(restored.start?.time, "start.time must be set").to.be.a("number");
+                                expect(restored.duration.expired, "freshly created").to.be.false;
+                                await foundryApi.time.advance(advance);
+                                await expectStatusMessages(restored.actor!, 1);
+                                expect(restored.duration.expired, "after advance").to.be.true;
+                            }
+                        )
+                    )
+                );
+            }
         });
 
         describe("SplittermondActiveEffect suppression", () => {

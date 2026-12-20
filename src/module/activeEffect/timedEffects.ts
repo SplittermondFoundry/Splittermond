@@ -1,5 +1,6 @@
 import { foundryApi } from "module/api/foundryApi";
 import { SplittermondActiveEffect } from "./SplittermondActiveEffect";
+import { isFirstActiveGM } from "module/util/foundryUserUtils";
 import { effectTime } from "./effectTime";
 import { collectStatusEvents, dispatchStatusEvents, type PendingEvent } from "module/combat/worldTimeEvents";
 
@@ -43,14 +44,18 @@ export function registerTimedEffects(): void {
 }
 
 function refreshTimedEffects(previous: number, now: number) {
+    const deliver = now > previous && isFirstActiveGM(foundryApi.currentUser, foundryApi.users);
     const events: PendingEvent[] = [];
     for (const actor of foundryApi.getAllActors()) {
+        if (!actor.items.size && !actor.effects.size) continue;
+        const timed: SplittermondActiveEffect[] = [];
         let reset = false;
         let refresh = false;
         for (const effect of actor.allApplicableEffects()) {
             if (!(effect instanceof SplittermondActiveEffect) || effect.durationMode !== "timed") continue;
             const start = effect.worldTimeStart;
             if (start === undefined) continue;
+            if (deliver) timed.push(effect);
             const duration = effect.updateDuration();
             const before = effectTime(duration, start, previous);
             if (!before) continue;
@@ -58,7 +63,7 @@ function refreshTimedEffects(previous: number, now: number) {
             if (crossed && !effect.disabled && !effect.isSuppressedByItem) reset = true;
             if (crossed || before.secondsRemaining !== duration.secondsRemaining) refresh = true;
         }
-        if (now > previous) collectStatusEvents(events, actor, previous, now);
+        if (deliver) collectStatusEvents(events, actor, timed, previous, now);
         if (reset) actor.reset();
         if (refresh && actor.sheet?.rendered) void actor.sheet.render();
     }

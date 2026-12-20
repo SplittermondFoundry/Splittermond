@@ -160,8 +160,11 @@ Verfügung, ein Kampf-Token kann fehlen. Ein ausdrücklich gesetzter erster Tick
 Kampfes ab der Anwendung. Ein älterer Zustand ohne gespeicherten Zeitbezug beginnt beim ersten Laden
 mit aktiver Spielleitung, sofern kein Kampftermin oder Effektstart vorliegt.
 
-Ein übertragener zeitlich begrenzter Effekt begrenzt die Ereignisfolge eines Zustands. Fallen das letzte
-Ereignis und das Ende der Dauer zusammen, genügt die Zustandskarte. Bei **Angsterfüllt** erscheint nach
+Bei mehreren zeitlich begrenzten Effekten eines Zustands endet jeder Bonus für sich. Ohne eigenen
+Starttermin zählt der früheste Beginn der anwendbaren übertragenen Effekte. Ihr spätestes Ende
+begrenzt die Ereignisfolge. Intervall und Anzahl der Wiederholungen legt der Zustand fest.
+Fallen das letzte Ereignis und das Ende der Dauer zusammen, genügt die Zustandskarte.
+Bei **Angsterfüllt** erscheint nach
 einer Stunde eine Chatkarte zum Beenden des Zustands, auch außerhalb eines Kampfes.
 
 Die Kompendiumseinträge **Angsterfüllt (Furcht)**, **Benommen**, **Geblendet** und **Rasend** melden sich

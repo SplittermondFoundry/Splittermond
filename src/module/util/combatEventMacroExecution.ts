@@ -1,19 +1,6 @@
 import { foundryApi } from "module/api/foundryApi";
 import { executeMacroByUuid } from "module/api/Macro";
 import type { VirtualToken } from "module/combat/VirtualToken";
-import type { FoundryCombatant } from "module/api/foundryTypes";
-
-export interface FiredMacroPair {
-    virtualToken: VirtualToken;
-    combatant: FoundryCombatant;
-}
-
-export function executeFiredMacros(pairs: FiredMacroPair[]): void {
-    for (const pair of pairs) {
-        const { virtualToken, combatant } = pair;
-        void executeStatusMacro(virtualToken, combatant.actor, combatant.token);
-    }
-}
 
 export async function executeStatusMacro(
     event: VirtualToken,

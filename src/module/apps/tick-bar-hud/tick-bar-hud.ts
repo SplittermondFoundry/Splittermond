@@ -1,7 +1,5 @@
 import { FoundryDragDrop } from "../../api/Application";
 import { TickBarHudTemplateData } from "./templateInterface";
-import type { StatusEffectMessageData } from "../../util/chat.js";
-import * as Chat from "../../util/chat.js";
 import { closestData } from "../../data/ClosestDataMixin";
 import { foundryApi } from "../../api/foundryApi";
 import {
@@ -17,17 +15,14 @@ import type { FoundryCombat, FoundryCombatant } from "module/api/foundryTypes";
 import type SplittermondItem from "module/item/item";
 import { combatantIsPaused, CombatPauseType } from "module/combat";
 import type SplittermondCombat from "module/combat/combat";
-import { isFirstActiveGM } from "module/util/foundryUserUtils";
-import { executeFiredMacros, type FiredMacroPair } from "module/util/combatEventMacroExecution";
 import type { FoundryActiveEffect } from "module/api/ActiveEffect";
 
-const maximumTick = 1000;
+const maximumTickSpan = 1000;
 
 export default class TickBarHud extends SplittermondApplication {
     viewed: SplittermondCombat | null = null;
     viewedTick: number = 0;
     currentTick: number = 0;
-    lastStatusTick: number = 0;
     maxTick: number = 0;
     minTick: number = 0;
     _dragOverTimeout: number = 0;
@@ -128,21 +123,19 @@ export default class TickBarHud extends SplittermondApplication {
                 .filter((combatant) => combatant.initiative != null && !combatant.isDefeated)
                 .map((combatant) => Math.round(combatant.initiative ?? 0))
                 .filter((initiative) => initiative < 9999);
-            let lastTick = this.minTick;
-            this.maxTick = Math.max(Math.max(...iniData) + 25, 50);
-            for (const token of statusOnCombatants.flatMap(({ virtualTokens }) => virtualTokens)) {
-                if (!token.worldTime) {
-                    this.maxTick = Math.max(this.maxTick, token.startTick + token.times * token.interval + 25);
-                    continue;
-                }
-                // A distant event must not trigger the safety fallback and hide nearer events.
-                const next = token.startTick + (token.completed ?? 0) * token.interval;
-                if (next > maximumTick) continue;
-                const last = token.startTick + (token.times - 1) * token.interval;
-                this.maxTick = Math.max(this.maxTick, Math.min(last + 25, maximumTick));
-            }
             this.minTick = Math.min(...iniData);
-            this.validateTickRange();
+            if (!Number.isFinite(this.minTick) || this.minTick < -100) {
+                this.minTick = Number.isSafeInteger(combat.round) && combat.round < 9999 ? combat.round : -20;
+            }
+            // Bound the number of rendered cells, not the absolute initiative of a long combat.
+            const limit = this.minTick + maximumTickSpan;
+            this.maxTick = Math.min(limit, Math.max(Math.max(...iniData) + 25, this.minTick + 25, 50));
+            for (const token of statusOnCombatants.flatMap(({ virtualTokens }) => virtualTokens)) {
+                const next = token.startTick + (token.completed ?? 0) * token.interval;
+                if (next > limit) continue;
+                const last = token.startTick + (token.times - 1) * token.interval;
+                this.maxTick = Math.max(this.maxTick, Math.min(last + 25, limit));
+            }
             for (let tickNumber = this.minTick; tickNumber <= this.maxTick; tickNumber++) {
                 data.ticks.push({
                     tickNumber: tickNumber,
@@ -195,103 +188,27 @@ export default class TickBarHud extends SplittermondApplication {
                     });
             }
 
-            const activatedStatusTokens: (StatusEffectMessageData & { combatant: FoundryCombatant })[] = [];
-            const firedMacroPairs: FiredMacroPair[] = [];
-            const canEmitStatusEffectMessages = isFirstActiveGM(foundryApi.currentUser, foundryApi.users);
-
-            statusOnCombatants.forEach((combatant) => {
-                combatant.virtualTokens.forEach((element) => {
-                    for (let index = element.completed ?? 0; index < element.times; index++) {
-                        const onTick = index * element.interval + element.startTick;
-                        if (element.worldTime && onTick > this.maxTick) break;
-                        if (onTick <= this.minTick) {
-                            if (
-                                !element.worldTime &&
-                                this.lastStatusTick != null &&
-                                lastTick <= onTick &&
-                                this.lastStatusTick != this.currentTick &&
-                                this.lastStatusTick != onTick &&
-                                canEmitStatusEffectMessages
-                            ) {
-                                //this effect was activated in between the last tick and the current tick or we just got to that tick
-                                activatedStatusTokens.push({
-                                    onTick,
-                                    virtualToken: element,
-                                    maxActivation: element.times,
-                                    activationNo: index + 1,
-                                    combatant: combatant.combatant,
-                                });
-                                const macroUuid = element.macroRef?.uuid;
-                                if (macroUuid !== null && macroUuid !== undefined) {
-                                    firedMacroPairs.push({
-                                        virtualToken: element,
-                                        combatant: combatant.combatant,
-                                    });
-                                }
-                            }
-                            if (onTick < this.minTick) {
-                                continue;
-                            }
-                        }
-                        data.ticks
-                            .find((t) => t.tickNumber == onTick)
-                            ?.statusEffects.push({
-                                id: combatant.combatant.id,
-                                owner: combatant.combatant.owner,
-                                active: false,
-                                img: element.img || combatant.combatant.img,
-                                description: element.description,
-                                name: element.statusId
-                                    ? `${combatant.combatant.name} - ${element.name} ${element.level} #${index}`
-                                    : `${combatant.combatant.name} - ${element.name}`,
-                            });
+            for (const { combatant, virtualTokens } of statusOnCombatants) {
+                for (const token of virtualTokens) {
+                    for (let index = token.completed ?? 0; index < token.times; index++) {
+                        const onTick = index * token.interval + token.startTick;
+                        if (onTick > this.maxTick) break;
+                        data.ticks[onTick - this.minTick]?.statusEffects.push({
+                            id: combatant.id,
+                            owner: combatant.owner,
+                            active: false,
+                            img: token.img || combatant.img,
+                            description: token.description,
+                            name: token.statusId
+                                ? `${combatant.name} - ${token.name} ${token.level} #${index}`
+                                : `${combatant.name} - ${token.name}`,
+                        });
                     }
-                });
-            });
-
-            //Prevent reissuing of status effects when initializing foundry and rendering the HUD for the first time
-            if (options.isFirstRender) {
-                return data;
-            }
-            for (let index = 0; index < activatedStatusTokens.length; index++) {
-                const element = activatedStatusTokens[index];
-                if (!element.virtualToken.postDescription) continue;
-                // noinspection ES6MissingAwait Chat message is info for the user, we don't need to await it.
-                foundryApi.createChatMessage(await Chat.prepareStatusEffectMessage(element.combatant.actor, element));
-            }
-
-            if (canEmitStatusEffectMessages) {
-                executeFiredMacros(firedMacroPairs);
+                }
             }
         }
-
-        this.lastStatusTick = this.currentTick;
 
         return data;
-    }
-
-    /**
-     * Validates the calculated tick range to ensure it falls within acceptable bounds. Through mishap or malicious input
-     * The range can be made to be absurdly large (like billions of ticks). For each tick we create and allocate an object
-     * easily crashing foundry on startup.
-     */
-    private validateTickRange() {
-        if (isNaN(this.minTick) || !isFinite(this.minTick) || this.minTick < -100) {
-            //try to set minTick from combat
-            const combatRound: number | undefined = this.firstApplicableCombat?.round;
-            if (combatRound !== undefined && isFinite(combatRound)) {
-                this.minTick = combatRound;
-                return;
-            }
-            console.warn(
-                "Splittermond | Tick Bar HUD calculated a faulty minimum tick value. Setting -20 as min Tick."
-            );
-            this.minTick = -20;
-        }
-        if (isNaN(this.maxTick) || !isFinite(this.maxTick) || this.maxTick > maximumTick) {
-            console.warn("Splittermond | Tick Bar HUD calculated a faulty maximum tick value. Setting 50 as max Tick.");
-            this.maxTick = 50;
-        }
     }
 
     private animateMouseMovement(event: Event, animation: (e: HTMLElement) => Keyframe[] | PropertyIndexedKeyframes) {

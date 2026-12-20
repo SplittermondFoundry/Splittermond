@@ -2,13 +2,17 @@ import type { QuenchBatchContext } from "@ethaks/fvtt-quench";
 import { expect } from "chai";
 import type SplittermondActor from "module/actor/actor";
 import { foundryApi } from "module/api/foundryApi";
-import { dropCondition, expectStatusMessages as expectMessages, statusMessages as messages } from "./conditionFixtures";
+import sinon from "sinon";
+import {
+    createCountingMacro,
+    dropCondition,
+    expectStatusMessages as expectMessages,
+    statusMessages as messages,
+} from "./conditionFixtures";
 import { withActor, withUnlinkedToken, withWorldTimeClock } from "./fixtures";
 import { synchronizeWorldTime, withClockCombat } from "./worldTime.fixtures";
 import { pauseWorldTime } from "module/worldTime/settings";
 import { passesEventually } from "../util";
-
-declare const Macro: { create(data: object): Promise<{ uuid: string; delete(): Promise<unknown> }> };
 
 const dazed = { name: "Benommen", id: "UfIqTMgCrPFr116f" };
 const frightened = { name: "Angsterfüllt", id: "gzmLLIA2iubCUVUD" };
@@ -112,71 +116,93 @@ export function statusEventTests(this: Mocha.Suite, { it }: QuenchBatchContext) 
                 const [item] = await actor.createEmbeddedDocuments("Item", [
                     { type: "statuseffect", name: "Custom macro" },
                 ]);
-                const macro = await Macro.create({
-                    name: "Custom status",
-                    type: "script",
-                    command:
-                        'await actor.setFlag("splittermond", "customCount", (actor.getFlag("splittermond", "customCount") ?? 0) + 1)',
+                await using macro = await createCountingMacro();
+                await foundryApi.time.advance(30);
+                await item.update({
+                    "system.combatEvent": {
+                        interval: 3,
+                        repeats: 2,
+                        postDescription: false,
+                        macroRef: { uuid: macro.uuid },
+                    },
                 });
-                try {
-                    await foundryApi.time.advance(30);
-                    await item.update({
-                        "system.combatEvent": {
-                            interval: 3,
-                            repeats: 2,
-                            postDescription: false,
-                            macroRef: { uuid: macro.uuid },
-                        },
-                    });
-                    expect(actor.getVirtualStatusTokens(10)[0]).to.include({ startTick: 13, times: 2 });
-                    await foundryApi.time.advance(3);
-                    await passesEventually(
-                        () => expect(actor.getFlag("splittermond", "customCount")).to.equal(2),
-                        5000
-                    );
-                    expect(messages(actor)).to.be.empty;
-                } finally {
-                    await macro.delete();
-                }
+                expect(actor.getVirtualStatusTokens(10)[0]).to.include({ startTick: 13, times: 2 });
+                await foundryApi.time.advance(3);
+                await passesEventually(() => expect(actor.getFlag("splittermond", "eventCount")).to.equal(2), 5000);
+                expect(messages(actor)).to.be.empty;
             })
         )
     );
 
     it(
-        "merges a matching custom status expiry with its final event and retains independent effect expiries",
+        "delivers chat and macro together only on the first active GM",
         withWorldTimeClock(
             withActor(async (actor) => {
-                const timed = (name: string, value: number) => ({
-                    name,
-                    type: "modifier",
-                    transfer: true,
-                    flags: { splittermond: { durationMode: "timed" } },
-                    duration: { units: "seconds", value },
-                    system: { modifiers: [], costModifiers: [] },
-                });
-                await actor.createEmbeddedDocuments("Item", [
-                    {
-                        type: "statuseffect",
-                        name: "Custom condition",
-                        system: { combatEvent: { interval: 4, repeats: 2 } },
-                        effects: [timed("Condition modifier", 4), timed("Short bonus", 1)],
-                    },
-                ]);
-                expect(
-                    actor
-                        .getVirtualStatusTokens(10)
-                        .map((t) => t.startTick)
-                        .sort()
-                ).to.deep.equal([12, 14]);
-                await foundryApi.time.advance(5);
-                await expectMessages(actor, 3);
-                const cards = messages(actor);
-                expect(cards[0].content).to.include("Short bonus").and.not.include("remove-status");
-                expect(cards[1].content).to.include("Custom condition").and.not.include("remove-status");
-                expect(cards[2].content).to.include("Custom condition").and.include("remove-status");
+                await using macro = await createCountingMacro();
+                const effect = await dropCondition(actor, bleeding);
+                await effect.item!.update({ "system.combatEvent.macroRef.uuid": macro.uuid });
+                const sandbox = sinon.createSandbox();
+                try {
+                    sandbox.stub(foundryApi, "users").get(() => [{ id: "", isGM: true, active: true }]);
+                    await foundryApi.time.advance(7.5);
+                } finally {
+                    sandbox.restore();
+                }
+                await foundryApi.time.advance(7.5);
+                await passesEventually(() => expect(actor.getFlag("splittermond", "eventCount")).to.equal(1), 5000);
+                expect(messages(actor)).to.have.length(1);
+                expect(messages(actor)[0].content).to.include("30");
             })
         )
     );
+
+    for (const shortFirst of [true, false]) {
+        it(
+            shortFirst
+                ? "keeps the status schedule when the short bonus is listed first"
+                : "keeps the first interval when a later-starting bonus lasts longer",
+            withWorldTimeClock(
+                withActor(async (actor) => {
+                    const timed = (name: string, value: number) => ({
+                        name,
+                        type: "modifier",
+                        transfer: true,
+                        flags: { splittermond: { durationMode: "timed" } },
+                        duration: { units: "seconds", value },
+                        system: { modifiers: [], costModifiers: [] },
+                    });
+                    const short = timed("Short bonus", 1);
+                    const long = shortFirst
+                        ? timed("Condition modifier", 4)
+                        : {
+                              ...timed("Condition modifier", 3),
+                              start: { time: foundryApi.time.worldTime + 1 },
+                          };
+                    const disabled = { ...timed("Disabled", 20), disabled: true };
+                    await actor.createEmbeddedDocuments("Item", [
+                        {
+                            type: "statuseffect",
+                            name: "Custom condition",
+                            system: { combatEvent: { interval: 4, repeats: 2 } },
+                            effects: shortFirst ? [short, long, disabled] : [disabled, long, short],
+                        },
+                    ]);
+                    expect(
+                        actor
+                            .getVirtualStatusTokens(10)
+                            .map((t) => t.startTick)
+                            .sort()
+                    ).to.deep.equal([12, 14]);
+                    await foundryApi.time.advance(4);
+                    await expectMessages(actor, 3);
+                    const cards = messages(actor);
+                    expect(cards[0].content).to.include("Short bonus").and.not.include("remove-status");
+                    expect(cards[1].content).to.include("Custom condition").and.not.include("remove-status");
+                    expect(cards[2].content).to.include("Custom condition").and.include("remove-status");
+                })
+            )
+        );
+    }
 
     it(
         "offers to end Angsterfüllt exactly once after one hour outside combat",
@@ -225,7 +251,7 @@ export function statusEventTests(this: Mocha.Suite, { it }: QuenchBatchContext) 
                 await foundryApi.time.advance(1);
                 await synchronizeWorldTime();
                 expect(messages(actor)).to.be.empty;
-                expect(effect.getFlag("splittermond", "lastStatusEvent")).not.to.exist;
+                expect(effect.item!.getFlag("splittermond", "lastStatusEvent")).not.to.exist;
 
                 await foundryApi.time.advance(-0.5);
                 await effect.item!.update({ "system.level": 1 });
@@ -368,26 +394,17 @@ export function statusEventTests(this: Mocha.Suite, { it }: QuenchBatchContext) 
         withWorldTimeClock(
             withActor(async (actor) => {
                 const effect = await dropCondition(actor, bleeding);
-                const macro = await Macro.create({
-                    name: "Count status events",
-                    type: "script",
-                    command:
-                        'await actor.setFlag("splittermond", "eventCount", (actor.getFlag("splittermond", "eventCount") ?? 0) + 1)',
+                await using macro = await createCountingMacro();
+                await effect.item!.update({
+                    "system.combatEvent.postDescription": false,
+                    "system.combatEvent.macroRef.uuid": macro.uuid,
                 });
-                try {
-                    await effect.item!.update({
-                        "system.combatEvent.postDescription": false,
-                        "system.combatEvent.macroRef.uuid": macro.uuid,
-                    });
-                    await foundryApi.time.advance(7.5);
-                    await passesEventually(() => expect(actor.getFlag("splittermond", "eventCount")).to.equal(1), 5000);
-                    await foundryApi.time.advance(-7.5);
-                    await foundryApi.time.advance(15);
-                    await passesEventually(() => expect(actor.getFlag("splittermond", "eventCount")).to.equal(2), 5000);
-                    expect(messages(actor)).to.be.empty;
-                } finally {
-                    await macro.delete();
-                }
+                await foundryApi.time.advance(7.5);
+                await passesEventually(() => expect(actor.getFlag("splittermond", "eventCount")).to.equal(1), 5000);
+                await foundryApi.time.advance(-7.5);
+                await foundryApi.time.advance(15);
+                await passesEventually(() => expect(actor.getFlag("splittermond", "eventCount")).to.equal(2), 5000);
+                expect(messages(actor)).to.be.empty;
             })
         )
     );

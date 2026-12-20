@@ -1,3 +1,4 @@
+import { withIsolatedWorldTime } from "./fixtures";
 import { applicationTests } from "./application.tests";
 import { chatActionFeatureTest } from "./chatActionFeature.test";
 import { DamageProcessingTest } from "./DamageProcessingTest";
@@ -16,8 +17,7 @@ import { timedEffectTests } from "./timedEffects.test";
 import { statusEventTests } from "./statusEvents.test";
 import { sheetDropsTest } from "./sheetDrops.test";
 
-declare const Hooks: any;
-declare class Scene extends FoundryDocument {}
+declare const Hooks: { on(event: "quenchReady", handler: (quench: Quench) => void): void };
 
 function createRegistrar(quench: Quench, infix: string) {
     return (name: string, func: QuenchRegisterBatchFunction) =>
@@ -33,15 +33,15 @@ function registerQuenchTests(quench: Quench) {
     registerActorBatches(createRegistrar(quench, "actor"));
     registerItemBatches(createRegistrar(quench, "item"));
 
-    quench.registerBatch("splittermond.applications", applicationTests);
+    quench.registerBatch("splittermond.applications", withIsolatedWorldTime(applicationTests));
     quench.registerBatch("splittermond.sheetDrops", sheetDropsTest);
-    quench.registerBatch("splittermond.combat", combatTest);
-    quench.registerBatch("splittermond.worldTime", worldTimeTests);
-    quench.registerBatch("splittermond.timedEffects", timedEffectTests);
-    quench.registerBatch("splittermond.statusEvents", statusEventTests);
+    quench.registerBatch("splittermond.combat", withIsolatedWorldTime(combatTest));
+    quench.registerBatch("splittermond.worldTime", withIsolatedWorldTime(worldTimeTests));
+    quench.registerBatch("splittermond.timedEffects", withIsolatedWorldTime(timedEffectTests));
+    quench.registerBatch("splittermond.statusEvents", withIsolatedWorldTime(statusEventTests));
     quench.registerBatch("splittermond.chatSystem", chatActionFeatureTest);
     quench.registerBatch("splittermond.damageProcessing", DamageProcessingTest);
-    quench.registerBatch("splittermond.activeEffectConfig", activeEffectTest);
+    quench.registerBatch("splittermond.activeEffectConfig", withIsolatedWorldTime(activeEffectTest));
     quench.registerBatch("splittermond.modifierHelper", modifierHelperTest);
     quench.registerBatch("splittermond.compendiumEffectAssignment", compendiumEffectAssignmentTest);
     console.groupEnd();

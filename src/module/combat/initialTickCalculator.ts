@@ -2,7 +2,7 @@ import type SplittermondItem from "module/item/item";
 import { foundryApi } from "module/api/foundryApi";
 import type SplittermondCombat from "module/combat/combat";
 import type { StatusEffectDataModel } from "module/item/dataModel/StatusEffectDataModel";
-import { eventEffect } from "./worldTimeEvents";
+import { eventTiming } from "./worldTimeEvents";
 import { secondsPerTick } from "module/worldTime/time";
 import { isFirstActiveGM } from "module/util/foundryUserUtils";
 
@@ -24,7 +24,7 @@ export function registerStatusEventTiming() {
         const tick = currentTick(item);
         // Keep the editable combat tick, but anchor events without a timed effect to the world clock.
         const first = tick == null ? startTick : tick + interval;
-        const worldTimeStart = eventEffect(item) && !startTick ? null : clockStart(tick, interval, first);
+        const worldTimeStart = eventTiming(item).effect && !startTick ? null : clockStart(tick, interval, first);
         item.updateSource({
             flags: { splittermond: { lastStatusEvent: null } },
             system: { combatEvent: { startTick: first, worldTimeStart } },
@@ -53,7 +53,7 @@ export function registerStatusEventTiming() {
         if (!isFirstActiveGM(foundryApi.currentUser, foundryApi.users)) return;
         for (const actor of foundryApi.getAllActors()) {
             for (const item of actor.items) {
-                if (item.type !== "statuseffect" || eventEffect(item)?.worldTimeStart !== undefined) continue;
+                if (item.type !== "statuseffect" || eventTiming(item).start !== undefined) continue;
                 const { interval, startTick, worldTimeStart } = (item.system as StatusEffectDataModel).combatEvent;
                 if (interval && interval > 0 && worldTimeStart == null) {
                     void item

@@ -231,7 +231,7 @@ export async function prepareCheckMessageData(actor, rollMode, roll, data) {
 export async function prepareStatusEffectMessage(actor, data) {
     let template = `${TEMPLATE_BASE_PATH}/chat/status-effect.hbs`;
     const { virtualToken, activationNo, onTick } = data;
-    const subtitleKey = virtualToken.customStart ? "occurrence" : virtualToken.worldTime ? "elapsed" : "subtitle";
+    const subtitleKey = virtualToken.customStart ? "occurrence" : "elapsed";
     let templateContext = {
         ...data,
         actions: [],

@@ -5,6 +5,7 @@ import { foundryApi } from "module/api/foundryApi";
 import { ChatMessage, type FoundryChatMessage } from "module/api/ChatMessage";
 import { retryFor } from "../util";
 import type SplittermondItem from "module/item/item";
+import sinon from "sinon";
 import type { QuenchBatchContext, QuenchRegisterBatchFunction } from "@ethaks/fvtt-quench";
 
 declare const ui: { combat: { viewed: foundry.documents.Combat | null } };
@@ -15,6 +16,30 @@ declare const Scene: FoundryScene;
 declare const User: User & FoundryDocument;
 
 export type BatchRegistrar = (name: string, batch: QuenchRegisterBatchFunction) => void;
+
+// Clock changes during a batch must not trigger macros or record events on existing actors.
+export function withIsolatedWorldTime(batch: QuenchRegisterBatchFunction): QuenchRegisterBatchFunction {
+    return function (context) {
+        const sandbox = sinon.createSandbox();
+        let originalTime: number;
+        context.before(() => {
+            originalTime = foundryApi.time.worldTime;
+            const existing = new Set(Array.from(foundryApi.collections.actors, (actor) => actor.id));
+            const getAllActors = foundryApi.getAllActors.bind(foundryApi);
+            sandbox.replace(foundryApi, "getAllActors", () =>
+                getAllActors().filter((actor) => !existing.has(actor.id))
+            );
+        });
+        context.after(async () => {
+            try {
+                if (foundryApi.time.worldTime !== originalTime) await foundryApi.time.set(originalTime);
+            } finally {
+                sandbox.restore();
+            }
+        });
+        return batch.call(this, context);
+    };
+}
 
 export function withWorldTimeClock(test: () => Promise<void>) {
     return async () => {

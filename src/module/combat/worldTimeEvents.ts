@@ -3,17 +3,35 @@ import { foundryApi } from "module/api/foundryApi";
 import type { StatusEffectDataModel } from "module/item/dataModel/StatusEffectDataModel";
 import { prepareStatusEffectMessage } from "module/util/chat";
 import { executeStatusMacro } from "module/util/combatEventMacroExecution";
-import { isFirstActiveGM } from "module/util/foundryUserUtils";
+import type { FoundryActiveEffect } from "module/api/ActiveEffect";
 import { secondsPerTick } from "module/worldTime/time";
 import type { VirtualToken } from "./VirtualToken";
 import { statusEventSchedule } from "./statusEventSchedule";
 
-// A condition owns its repeating event. A transferred timed effect can also bound that event.
-export function eventEffect(item: Item): SplittermondActiveEffect | undefined {
-    const effect = item.effects?.find(
-        (entry) => entry instanceof SplittermondActiveEffect && entry.transfer && entry.durationMode === "timed"
-    );
-    return effect instanceof SplittermondActiveEffect ? effect : undefined;
+// The first applicable effect sets the cadence, the last to end bounds it.
+export function eventTiming(item: Item) {
+    let effect: SplittermondActiveEffect | undefined;
+    let start: number | undefined;
+    let latest = -Infinity;
+    for (const candidate of item.effects) {
+        if (
+            !(candidate instanceof SplittermondActiveEffect) ||
+            !candidate.transfer ||
+            candidate.durationMode !== "timed"
+        )
+            continue;
+        // A disabled timer is different from a condition with no timer at all.
+        effect ??= candidate;
+        if (!canTrigger(candidate)) continue;
+        const from = candidate.worldTimeStart;
+        if (from !== undefined) start = Math.min(start ?? from, from);
+        const end = (from ?? 0) + (candidate.duration.seconds ?? 0);
+        if (end > latest || (end === latest && candidate.id < effect.id)) {
+            effect = candidate;
+            latest = end;
+        }
+    }
+    return { effect, start: start ?? effect?.worldTimeStart };
 }
 
 interface Timer {
@@ -37,7 +55,7 @@ function canTrigger(effect: SplittermondActiveEffect): boolean {
     );
 }
 
-function schedules(actor: Actor, previous: number, now: number) {
+function schedules(actor: Actor, effects: Iterable<FoundryActiveEffect>, previous: number, now: number) {
     const result: { timer: Timer; schedule: NonNullable<ReturnType<typeof statusEventSchedule>> }[] = [];
     function add(timer: Timer) {
         const schedule = statusEventSchedule(timer, previous, now);
@@ -50,9 +68,9 @@ function schedules(actor: Actor, previous: number, now: number) {
         if (item.type !== "statuseffect") continue;
         const { level, combatEvent } = item.system as StatusEffectDataModel;
         if (level === 0) continue;
-        const effect = eventEffect(item);
+        const { effect, start: firstStart } = eventTiming(item);
         if (effect && !canTrigger(effect)) continue;
-        const start = combatEvent.worldTimeStart ?? effect?.worldTimeStart;
+        const start = combatEvent.worldTimeStart ?? firstStart;
         if (start === undefined) continue;
         const duration = effect?.duration.seconds;
         const effectStart = effect?.worldTimeStart;
@@ -76,7 +94,7 @@ function schedules(actor: Actor, previous: number, now: number) {
         }
     }
 
-    for (const effect of actor.allApplicableEffects()) {
+    for (const effect of effects) {
         if (!(effect instanceof SplittermondActiveEffect) || covered.has(effect) || !canTrigger(effect)) continue;
         const start = effect.worldTimeStart;
         const seconds = effect.duration.seconds;
@@ -114,14 +132,15 @@ function eventToken(timer: Timer, startTick: number, times: number): VirtualToke
         times,
         macroRef: system?.combatEvent.macroRef,
         postDescription: system?.combatEvent.postDescription ?? true,
-        worldTime: true,
         expiryOnly,
         customStart: system?.combatEvent.worldTimeStart != null && !!system.combatEvent.startTick,
     };
 }
 
 function lastActivation(timer: Timer): number {
-    const saved = timer.source.getFlag("splittermond", "lastStatusEvent");
+    const saved =
+        timer.status?.getFlag("splittermond", "lastStatusEvent") ??
+        timer.source.getFlag("splittermond", "lastStatusEvent");
     if (!saved || typeof saved !== "object" || !("start" in saved) || saved.start !== timer.start) return 0;
     return "number" in saved && typeof saved.number === "number" ? saved.number : 0;
 }
@@ -129,7 +148,7 @@ function lastActivation(timer: Timer): number {
 export function tokensForBar(actor: Actor, currentTick: number): VirtualToken[] {
     const now = foundryApi.time.worldTime;
     const tokens: VirtualToken[] = [];
-    for (const { timer, schedule } of schedules(actor, now, now)) {
+    for (const { timer, schedule } of schedules(actor, actor.allApplicableEffects(), now, now)) {
         const { period, times, last } = schedule;
         // Rewinding restores the expiry marker. Only the chat delivery stays deduplicated.
         const marksEnd = times === 1 && period === timer.seconds;
@@ -148,8 +167,14 @@ export interface PendingEvent {
     token: VirtualToken;
 }
 
-export function collectStatusEvents(events: PendingEvent[], actor: Actor, previous: number, now: number) {
-    for (const { timer, schedule } of schedules(actor, previous, now)) {
+export function collectStatusEvents(
+    events: PendingEvent[],
+    actor: Actor,
+    effects: SplittermondActiveEffect[],
+    previous: number,
+    now: number
+) {
+    for (const { timer, schedule } of schedules(actor, effects, previous, now)) {
         if (schedule.first > schedule.last) continue;
         const { interval, period, times, first, last } = schedule;
         const token = eventToken(timer, interval, times);
@@ -162,7 +187,6 @@ export function collectStatusEvents(events: PendingEvent[], actor: Actor, previo
 // Serialize overlapping clock updates. A rewind can restore a modifier, but cannot undo a chat card or macro.
 let pending = Promise.resolve();
 export function dispatchStatusEvents(events: PendingEvent[]) {
-    if (!events.length || !isFirstActiveGM(foundryApi.currentUser, foundryApi.users)) return;
     for (const event of events.sort((a, b) => a.time - b.time)) {
         pending = pending
             .then(() => sendEvent(event))
@@ -183,16 +207,15 @@ async function sendEvent({ timer, number, token }: PendingEvent) {
         if (owner.effects.get(source.id) !== source || !canTrigger(source)) return;
         if (source.item && actor.items.get(source.item.id) !== source.item) return;
     }
-    const statusStart =
-        status && !timer.expiryOnly ? (status.system as StatusEffectDataModel).combatEvent.worldTimeStart : null;
-    const currentStart =
-        statusStart ?? (source instanceof SplittermondActiveEffect ? source.worldTimeStart : undefined);
-    if (currentStart !== start) return;
+    if (status && !timer.expiryOnly) {
+        const { combatEvent } = status.system as StatusEffectDataModel;
+        if ((combatEvent.worldTimeStart ?? eventTiming(status).start) !== start) return;
+    } else if (source instanceof SplittermondActiveEffect && source.worldTimeStart !== start) return;
     // A pure notice belongs to the chat card. Writing its receipt to an embedded effect would
     // reset the actor again for every effect expiring in the same clock update.
     const expiry = status ? undefined : { effect: expiryIdentity(source), start };
     if (status) {
-        await source.setFlag("splittermond", "lastStatusEvent", { start, number });
+        await status.setFlag("splittermond", "lastStatusEvent", { start, number });
     } else if (expiry && hasExpiryMessage(expiry)) return;
     if (token.postDescription) {
         const data = await prepareStatusEffectMessage(actor, {
