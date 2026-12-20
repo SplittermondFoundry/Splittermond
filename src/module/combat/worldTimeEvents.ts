@@ -150,9 +150,9 @@ export function tokensForBar(actor: Actor, currentTick: number): VirtualToken[] 
     const tokens: VirtualToken[] = [];
     for (const { timer, schedule } of schedules(actor, actor.allApplicableEffects(), now, now)) {
         const { period, times, last } = schedule;
-        // Rewinding restores the expiry marker. Only the chat delivery stays deduplicated.
-        const marksEnd = times === 1 && period === timer.seconds;
-        const completed = marksEnd ? last : Math.max(last, lastActivation(timer));
+        // A rewind restores an expiry marker even when it coincided with the last occurrence.
+        const delivered = timer.status ? lastActivation(timer) : 0;
+        const completed = Math.max(last, times * period === timer.seconds ? Math.min(delivered, times - 1) : delivered);
         if (completed >= times) continue;
         const firstTick = currentTick + Math.ceil((timer.start + period - now) / secondsPerTick());
         tokens.push({ ...eventToken(timer, firstTick, times), completed });

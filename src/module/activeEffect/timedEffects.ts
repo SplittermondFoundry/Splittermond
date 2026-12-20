@@ -46,6 +46,7 @@ export function registerTimedEffects(): void {
 function refreshTimedEffects(previous: number, now: number) {
     const deliver = now > previous && isFirstActiveGM(foundryApi.currentUser, foundryApi.users);
     const events: PendingEvent[] = [];
+    const changedActors = new Set<Actor>();
     for (const actor of foundryApi.getAllActors()) {
         if (!actor.items.size && !actor.effects.size) continue;
         const timed: SplittermondActiveEffect[] = [];
@@ -64,8 +65,12 @@ function refreshTimedEffects(previous: number, now: number) {
             if (crossed || before.secondsRemaining !== duration.secondsRemaining) refresh = true;
         }
         if (deliver) collectStatusEvents(events, actor, timed, previous, now);
-        if (reset) actor.reset();
+        if (reset) {
+            actor.reset();
+            changedActors.add(actor);
+        }
         if (refresh && actor.sheet?.rendered) void actor.sheet.render();
     }
+    if (changedActors.size) foundryApi.refreshCombatTracker(changedActors);
     dispatchStatusEvents(events);
 }

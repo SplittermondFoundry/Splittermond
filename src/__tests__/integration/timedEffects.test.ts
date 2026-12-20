@@ -6,7 +6,7 @@ import { dropCondition, expectStatusMessages, statusMessages } from "./condition
 import { foundryApi } from "module/api/foundryApi";
 import { withActor, withWorldTimeClock, withUnlinkedToken } from "./fixtures";
 import { pauseWorldTime, worldTimeFromTicks } from "module/worldTime/settings";
-import { synchronizeWorldTime, withClockCombat } from "./worldTime.fixtures";
+import { renderCombatTracker, synchronizeWorldTime, withClockCombat } from "./worldTime.fixtures";
 import { passesEventually } from "../util";
 
 const frightened = { name: "Angsterfüllt", id: "gzmLLIA2iubCUVUD", roll: "safety" } as const;
@@ -196,6 +196,25 @@ export function timedEffectTests(this: Mocha.Suite, { it }: QuenchBatchContext) 
             expect(await restriction(actor)).to.deep.equal({ roll: "safety", requirements: 1 });
             await foundryApi.time.advance(0.5);
             expect(await restriction(actor)).to.deep.equal(unrestricted);
+        })
+    );
+
+    it(
+        "updates the viewed combat's effect icons on manual clock changes without an initiative edit",
+        withClockCombat(async (combat, actor, id) => {
+            await combat.startCombat();
+            const img = "icons/svg/aura.svg";
+            await actor.createEmbeddedDocuments("ActiveEffect", [{ ...damageReduction(), img }]);
+            const tracker = await renderCombatTracker();
+            const icon = () => tracker.querySelector(`[data-combatant-id="${id}"] img[src$="${img}"]`);
+            expect(icon(), "active before advancing").to.exist;
+
+            await foundryApi.time.advance(1);
+            await expectStatusMessages(actor, 1);
+            await passesEventually(() => expect(icon(), "expired on the same initiative").not.to.exist);
+            await foundryApi.time.advance(-0.5);
+            await passesEventually(() => expect(icon(), "restored on rewind").to.exist);
+            expect(combat.currentTick).to.equal(10);
         })
     );
 

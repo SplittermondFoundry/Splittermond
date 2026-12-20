@@ -199,6 +199,15 @@ export function statusEventTests(this: Mocha.Suite, { it }: QuenchBatchContext) 
                     expect(cards[0].content).to.include("Short bonus").and.not.include("remove-status");
                     expect(cards[1].content).to.include("Custom condition").and.not.include("remove-status");
                     expect(cards[2].content).to.include("Custom condition").and.include("remove-status");
+
+                    await foundryApi.time.advance(-4);
+                    const restored = actor
+                        .getVirtualStatusTokens(10)
+                        .find((token) => token.name === "Custom condition");
+                    expect(restored, "only the final expiry is shown again").to.include({ completed: 1, times: 2 });
+                    await foundryApi.time.advance(4);
+                    await synchronizeWorldTime();
+                    expect(messages(actor)).to.have.length(3);
                 })
             )
         );

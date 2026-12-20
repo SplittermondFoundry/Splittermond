@@ -20,7 +20,10 @@ import { ChatMessage as ChatMessageApi, type FoundryChatMessage } from "./ChatMe
 import { FoundryApplication } from "./Application";
 
 declare const game: { time: Pick<WorldTime, "set"> };
-declare const ui: { players: Pick<InstanceType<typeof FoundryApplication>, "element"> };
+declare const ui: {
+    players: Pick<InstanceType<typeof FoundryApplication>, "element">;
+    combat: Pick<InstanceType<typeof FoundryApplication>, "rendered" | "render"> & { viewed: FoundryCombat | null };
+};
 
 interface SheetRegistrationOptions {
     types?: string[];
@@ -182,6 +185,13 @@ export const foundryApi = new (class FoundryApi {
     get combat(): FoundryCombat | null {
         //@ts-ignore
         return game.combat;
+    }
+
+    refreshCombatTracker(actors: ReadonlySet<Actor>): void {
+        const tracker = ui.combat;
+        if (tracker.rendered && tracker.viewed?.combatants.some((entry) => actors.has(entry.actor))) {
+            void tracker.render({ parts: ["tracker"] });
+        }
     }
 
     getCombatForActor(actor: Actor): FoundryCombat | null {
