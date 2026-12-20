@@ -1,6 +1,22 @@
+import { expect } from "chai";
 import type SplittermondActor from "module/actor/actor";
+import type { FoundryChatMessage } from "module/api/ChatMessage";
 import SplittermondCharacterSheet from "module/actor/sheets/character-sheet";
 import { foundryApi } from "module/api/foundryApi";
+import { passesEventually } from "../util";
+
+declare const game: { messages: Collection<FoundryChatMessage> };
+
+export function statusMessages(actor: Actor) {
+    return game.messages.filter(
+        (message) => message.speaker.actor === actor.id && message.content.includes("status-effect-message")
+    );
+}
+
+export async function expectStatusMessages(actor: Actor, count: number) {
+    // Delivery includes a flag update and a chat document. Wait for both before actor cleanup.
+    await passesEventually(() => expect(statusMessages(actor)).to.have.length(count), 5000);
+}
 
 export async function dropCondition(actor: SplittermondActor, { name, id }: { name: string; id: string }) {
     const source = await foundryApi.utils.fromUUID(`Compendium.splittermond.statuseffects.Item.${id}`);

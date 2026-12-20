@@ -12,5 +12,6 @@ export interface VirtualToken {
     postDescription?: boolean;
     /** World-time events are projected onto the bar for display only. */
     worldTime?: boolean;
+    expiryOnly?: boolean;
     completed?: number;
 }

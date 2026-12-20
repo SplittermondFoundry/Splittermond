@@ -9,7 +9,10 @@ import type { VirtualToken } from "./VirtualToken";
 import { statusEventSchedule } from "./statusEventSchedule";
 
 export function eventEffect(item: Item): SplittermondActiveEffect | undefined {
-    const effect = item.effects?.find((entry) => entry.getFlag("splittermond", "worldTimeEvents") === true);
+    const effect = item.effects?.find((entry) => {
+        const mode = entry.getFlag("splittermond", "worldTimeEvents");
+        return mode === true || mode === "expiry";
+    });
     return effect instanceof SplittermondActiveEffect ? effect : undefined;
 }
 
@@ -35,9 +38,12 @@ function timer(item: Item, effect: SplittermondActiveEffect, previous: number, n
     const { seconds, expired } = effect.duration;
     // A large step can cross every trigger and the expiry boundary at once.
     if (start === undefined || !seconds || (effect.isSuppressed && !expired)) return;
-    const { interval, repeats } = (item.system as StatusEffectDataModel).combatEvent;
+    const expiryOnly = effect.getFlag("splittermond", "worldTimeEvents") === "expiry";
+    const { interval, repeats } = expiryOnly
+        ? { interval: seconds / secondsPerTick(), repeats: 1 }
+        : (item.system as StatusEffectDataModel).combatEvent;
     const schedule = statusEventSchedule({ start, seconds, interval, repeats }, previous, now);
-    return schedule ? { ...schedule, start } : undefined;
+    return schedule ? { ...schedule, start, expiryOnly } : undefined;
 }
 
 function lastActivation(effect: SplittermondActiveEffect, start: number): number {
@@ -60,11 +66,13 @@ export function statusTokenForBar(item: Item, currentTick: number): VirtualToken
     const now = foundryApi.time.worldTime;
     const schedule = timer(item, effect, now, now);
     if (!schedule) return null;
-    const { start, period, interval, times, last } = schedule;
-    const completed = Math.max(last, lastActivation(effect, start));
+    const { start, period, interval, times, last, expiryOnly } = schedule;
+    // Rewinding restores the expiry marker. Only the chat delivery stays deduplicated.
+    const marksEnd = times === 1 && period === effect.duration.seconds;
+    const completed = marksEnd ? last : Math.max(last, lastActivation(effect, start));
     if (completed >= times) return null;
     const firstTick = currentTick + Math.ceil((start + period - now) / secondsPerTick());
-    return { ...statusToken(item, firstTick, interval, times), worldTime: true, completed };
+    return { ...statusToken(item, firstTick, interval, times), worldTime: true, expiryOnly, completed };
 }
 
 export interface PendingEvent {
@@ -88,7 +96,7 @@ export function collectStatusEvents(
     if (!schedule) return;
     const { start, interval, period, times, first, last } = schedule;
     if (first > last) return;
-    const token = { ...statusToken(item, interval, interval, times), worldTime: true };
+    const token = { ...statusToken(item, interval, interval, times), worldTime: true, expiryOnly: schedule.expiryOnly };
     for (let number = first; number <= last; number++) {
         events.push({ effect, item, start, time: start + period * number, number, token });
     }

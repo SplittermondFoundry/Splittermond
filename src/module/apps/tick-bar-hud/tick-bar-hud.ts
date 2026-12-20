@@ -21,6 +21,8 @@ import { isFirstActiveGM } from "module/util/foundryUserUtils";
 import { executeFiredMacros, type FiredMacroPair } from "module/util/combatEventMacroExecution";
 import { eventEffect } from "module/combat/worldTimeEvents";
 
+const maximumTick = 1000;
+
 export default class TickBarHud extends SplittermondApplication {
     viewed: SplittermondCombat | null = null;
     viewedTick: number = 0;
@@ -126,17 +128,19 @@ export default class TickBarHud extends SplittermondApplication {
                 .filter((combatant) => combatant.initiative != null && !combatant.isDefeated)
                 .map((combatant) => Math.round(combatant.initiative ?? 0))
                 .filter((initiative) => initiative < 9999);
-            var maxStatusEffectTick = Math.max(
-                ...statusOnCombatants.map((e) => {
-                    var ticks = e.virtualTokens.map((f) => {
-                        return f.times * f.interval + f.startTick;
-                    });
-                    return Math.max(...ticks);
-                })
-            );
-
             let lastTick = this.minTick;
-            this.maxTick = Math.max(Math.max(...iniData, maxStatusEffectTick) + 25, 50);
+            this.maxTick = Math.max(Math.max(...iniData) + 25, 50);
+            for (const token of statusOnCombatants.flatMap(({ virtualTokens }) => virtualTokens)) {
+                if (!token.worldTime) {
+                    this.maxTick = Math.max(this.maxTick, token.startTick + token.times * token.interval + 25);
+                    continue;
+                }
+                // A distant event must not trigger the safety fallback and hide nearer events.
+                const next = token.startTick + (token.completed ?? 0) * token.interval;
+                if (next > maximumTick) continue;
+                const last = token.startTick + (token.times - 1) * token.interval;
+                this.maxTick = Math.max(this.maxTick, Math.min(last + 25, maximumTick));
+            }
             this.minTick = Math.min(...iniData);
             this.validateTickRange();
             for (let tickNumber = this.minTick; tickNumber <= this.maxTick; tickNumber++) {
@@ -281,7 +285,7 @@ export default class TickBarHud extends SplittermondApplication {
             );
             this.minTick = -20;
         }
-        if (isNaN(this.maxTick) || !isFinite(this.maxTick) || this.maxTick > 1000) {
+        if (isNaN(this.maxTick) || !isFinite(this.maxTick) || this.maxTick > maximumTick) {
             console.warn("Splittermond | Tick Bar HUD calculated a faulty maximum tick value. Setting 50 as max Tick.");
             this.maxTick = 50;
         }

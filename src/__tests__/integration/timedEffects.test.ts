@@ -2,7 +2,7 @@ import type { QuenchBatchContext } from "@ethaks/fvtt-quench";
 import { expect } from "chai";
 import sinon from "sinon";
 import type SplittermondActor from "module/actor/actor";
-import { dropCondition } from "./conditionFixtures";
+import { dropCondition, expectStatusMessages, statusMessages } from "./conditionFixtures";
 import { foundryApi } from "module/api/foundryApi";
 import { withActor, withWorldTimeClock, withUnlinkedToken } from "./fixtures";
 import { pauseWorldTime, worldTimeFromTicks } from "module/worldTime/settings";
@@ -70,6 +70,8 @@ export function timedEffectTests(this: Mocha.Suite, { it }: QuenchBatchContext) 
                     expect(await restriction(actor)).to.deep.equal(unrestricted);
                     expect(effect.start?.time).to.equal(100);
                     expect(effect.duration.expired).to.equal(true);
+                    await expectStatusMessages(actor, 1);
+                    expect(statusMessages(actor)[0].content).to.include(condition.name).and.include("remove-status");
                 })
             )
         );
@@ -111,6 +113,7 @@ export function timedEffectTests(this: Mocha.Suite, { it }: QuenchBatchContext) 
                 expect(await restriction(actor)).to.deep.equal({ roll: "safety", requirements: 1 });
                 await foundryApi.time.advance(0.5);
                 expect(await restriction(actor)).to.deep.equal(unrestricted);
+                await expectStatusMessages(actor, 1);
             })
         )
     );
@@ -130,6 +133,7 @@ export function timedEffectTests(this: Mocha.Suite, { it }: QuenchBatchContext) 
 
                 await combat.setInitiative(id, 72);
                 await synchronizeWorldTime();
+                await expectStatusMessages(actor, 1);
                 expect(await restriction(actor)).to.deep.equal(unrestricted);
                 expect(effect.duration.expired).to.equal(true);
 
@@ -138,6 +142,7 @@ export function timedEffectTests(this: Mocha.Suite, { it }: QuenchBatchContext) 
                 expect(effect.isSuppressed).to.equal(false);
                 await combat.setInitiative(id, 71);
                 expect(await restriction(actor)).to.deep.equal(unrestricted);
+                expect(statusMessages(actor)).to.have.length(1);
             })
         );
 
@@ -151,16 +156,24 @@ export function timedEffectTests(this: Mocha.Suite, { it }: QuenchBatchContext) 
                     expect(effect.duration.units).to.equal("rounds");
                     expect(effect.duration.expiry).to.equal("roundEnd");
                     expect(effect.duration.remaining).to.equal(60);
+                    expect(actor.getVirtualStatusTokens(10)[0]).to.include({ startTick: 70, times: 1 });
 
                     await foundryApi.time.advance(29.5);
                     expect(effect.duration.remaining).to.equal(1);
+                    expect(statusMessages(actor)).to.be.empty;
                     await foundryApi.time.advance(0.5);
                     expect(effect.duration.remaining).to.equal(0);
+                    await expectStatusMessages(actor, 1);
                     expect(await restriction(actor)).to.deep.equal(required);
                     await foundryApi.time.advance(0.5);
                     expect(await restriction(actor)).to.deep.equal(unrestricted);
                     await foundryApi.time.advance(-0.5);
                     expect(await restriction(actor)).to.deep.equal(required);
+                    await foundryApi.time.advance(-0.5);
+                    expect(actor.getVirtualStatusTokens(10)[0]).to.include({ startTick: 11, times: 1 });
+                    await foundryApi.time.advance(1);
+                    await synchronizeWorldTime();
+                    expect(statusMessages(actor)).to.have.length(1);
                 })
             )
         );
@@ -179,6 +192,7 @@ export function timedEffectTests(this: Mocha.Suite, { it }: QuenchBatchContext) 
             expect(foundryApi.getCombatForActor(actor)).to.equal(null);
             await foundryApi.time.advance(20);
             expect(effect.duration.remaining).to.equal(0);
+            await expectStatusMessages(actor, 1);
             expect(await restriction(actor)).to.deep.equal({ roll: "safety", requirements: 1 });
             await foundryApi.time.advance(0.5);
             expect(await restriction(actor)).to.deep.equal(unrestricted);
@@ -196,6 +210,7 @@ export function timedEffectTests(this: Mocha.Suite, { it }: QuenchBatchContext) 
 
                 await foundryApi.time.set(102);
                 await passesEventually(() => expect(actor.damageReduction.calculateSync()).to.equal(initial));
+                expect(statusMessages(actor)).to.be.empty;
                 await foundryApi.time.set(100.5);
 
                 expect(actor.damageReduction.calculateSync(), "rewound damage reduction").to.equal(initial + 2);
@@ -286,8 +301,10 @@ export function timedEffectTests(this: Mocha.Suite, { it }: QuenchBatchContext) 
 
                 expect(effect.duration.remaining).to.equal(59);
                 expect(await restriction(actor)).to.deep.equal({ roll: "risk", requirements: 1 });
+                expect(statusMessages(actor)).to.be.empty;
 
                 await foundryApi.time.advance(30);
+                await expectStatusMessages(actor, 1);
                 expect(await restriction(actor)).to.deep.equal(unrestricted);
             })
         );
@@ -300,6 +317,7 @@ export function timedEffectTests(this: Mocha.Suite, { it }: QuenchBatchContext) 
                 await foundryApi.time.set(0);
                 const effect = await dropCondition(actor, frightened);
                 await foundryApi.time.set(3600);
+                await expectStatusMessages(actor, 1);
                 await effect.item!.update({ "system.level": 0 });
 
                 await foundryApi.time.set(0);
@@ -396,6 +414,7 @@ export function timedEffectTests(this: Mocha.Suite, { it }: QuenchBatchContext) 
                 expect(actor.damageReduction.calculateSync()).to.equal(initial + 2);
                 await foundryApi.time.advance(1);
                 expect(actor.damageReduction.calculateSync()).to.equal(initial);
+                expect(statusMessages(actor)).to.be.empty;
                 await foundryApi.time.advance(-0.5);
                 expect(actor.damageReduction.calculateSync()).to.equal(initial + 2);
                 await foundryApi.time.advance(2);

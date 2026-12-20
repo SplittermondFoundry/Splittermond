@@ -146,9 +146,13 @@ macht keine vergangenen Spielaktionen rückgängig. Bei älteren Effekten ohne g
 sich der ursprüngliche Beginn nicht ermitteln. Diese Effekte müssen neu angewendet oder mit einem
 Startzeitpunkt versehen werden.
 
-Die Kompendiumseinträge **Benommen**, **Blutend**, **Brennend** und **Geblendet** verwenden die Restzeit
-des jeweiligen aktiven Effekts auch für ihre Ereignisse. Blutend meldet sich viermal, Brennend sechsmal
-im Abstand von jeweils 15 Ticks (7,5 Sekunden). Benommen und Geblendet melden sich einmal nach 60 Ticks.
+Bei **Angsterfüllt** erscheint nach einer Stunde eine Chatkarte zum Beenden des Zustands, auch außerhalb
+eines Kampfes. Die Tickleiste zeigt den Ablauf erst an, wenn der genaue Zieltick in ihren Anzeigebereich
+fällt. Beim Zurückstellen der Zeit kann der Marker wieder erscheinen.
+
+Die Kompendiumseinträge **Angsterfüllt (Furcht)**, **Benommen**, **Geblendet** und **Rasend** melden sich
+einmal nach 60 Ticks (30 Sekunden). Auf diesem Tick wirken sie noch. **Blutend** meldet sich viermal,
+**Brennend** sechsmal im Abstand von jeweils 15 Ticks (7,5 Sekunden).
 Die Meldungen erscheinen auch außerhalb eines Kampfes, sobald die Weltzeit den jeweiligen Zeitpunkt erreicht.
 Ein Kampfwechsel setzt die Restzeit nicht zurück. Große Zeitschritte lösen alle fälligen Ereignisse in
 zeitlicher Reihenfolge aus. Schaden wird weiterhin über die Gruppe abgewickelt.

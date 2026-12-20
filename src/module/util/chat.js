@@ -234,16 +234,18 @@ export async function prepareStatusEffectMessage(actor, data) {
         ...data,
         actions: [],
         title: `${data.virtualToken.name} ${data.virtualToken.level}`,
-        subtitle: foundryApi.format(
-            data.virtualToken.worldTime
-                ? "splittermond.combatEffect.statusEffectActivated.elapsed"
-                : "splittermond.combatEffect.statusEffectActivated.subtitle",
-            {
-                onTick: data.onTick,
-                activationNo: data.activationNo,
-                maxActivation: data.virtualToken.times,
-            }
-        ),
+        subtitle: data.virtualToken.expiryOnly
+            ? foundryApi.localize("splittermond.combatEffect.statusEffectActivated.expired")
+            : foundryApi.format(
+                  data.virtualToken.worldTime
+                      ? "splittermond.combatEffect.statusEffectActivated.elapsed"
+                      : "splittermond.combatEffect.statusEffectActivated.subtitle",
+                  {
+                      onTick: data.onTick,
+                      activationNo: data.activationNo,
+                      maxActivation: data.virtualToken.times,
+                  }
+              ),
     };
 
     if (data.activationNo == data.virtualToken.times) {

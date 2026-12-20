@@ -1,36 +1,105 @@
 import type { QuenchBatchContext } from "@ethaks/fvtt-quench";
 import { expect } from "chai";
 import type SplittermondActor from "module/actor/actor";
-import type { FoundryChatMessage } from "module/api/ChatMessage";
 import { foundryApi } from "module/api/foundryApi";
-import { dropCondition } from "./conditionFixtures";
+import { dropCondition, expectStatusMessages as expectMessages, statusMessages as messages } from "./conditionFixtures";
 import { withActor, withUnlinkedToken, withWorldTimeClock } from "./fixtures";
 import { synchronizeWorldTime, withClockCombat } from "./worldTime.fixtures";
 import { pauseWorldTime } from "module/worldTime/settings";
 import { passesEventually } from "../util";
 
-declare const game: { messages: Collection<FoundryChatMessage> };
 declare const Macro: { create(data: object): Promise<{ uuid: string; delete(): Promise<unknown> }> };
 
 const dazed = { name: "Benommen", id: "UfIqTMgCrPFr116f" };
+const frightened = { name: "Angsterfüllt", id: "gzmLLIA2iubCUVUD" };
 const blinded = { name: "Geblendet", id: "uyXtwhA8wKPVHsHy" };
 const bleeding = { name: "Blutend", id: "JTXYbkUACGEKDGt1", times: 4 };
 const burning = { name: "Brennend", id: "3YkS4JJANi0QBMaS", times: 6 };
 
-function messages(actor: Actor) {
-    return game.messages.filter(
-        (message) => message.speaker.actor === actor.id && message.content.includes("status-effect-message")
-    );
-}
-
-async function expectMessages(actor: Actor, count: number) {
-    // Each occurrence creates a separate chat document via the server.
-    await passesEventually(() => expect(messages(actor)).to.have.length(count), 5000);
-}
-
 export function statusEventTests(this: Mocha.Suite, { it }: QuenchBatchContext) {
     // One jump can require six flag writes, six chat documents and their notification cleanup.
     this.timeout(15000);
+
+    it(
+        "offers to end Angsterfüllt exactly once after one hour outside combat",
+        withWorldTimeClock(
+            withActor(async (actor) => {
+                await foundryApi.time.set(100.5);
+                const effect = await dropCondition(actor, frightened);
+                await foundryApi.time.advance(3599.5);
+                expect(messages(actor)).to.be.empty;
+                expect(effect.duration.expired).to.equal(false);
+
+                await foundryApi.time.advance(0.5);
+                await expectMessages(actor, 1);
+                expect(effect.duration.expired).to.equal(true);
+                expect(messages(actor)[0].content).to.include(frightened.name).and.include("remove-status");
+                expect(messages(actor)[0].content).to.include(
+                    foundryApi.localize("splittermond.combatEffect.statusEffectActivated.expired")
+                );
+
+                await foundryApi.time.advance(-1);
+                expect(effect.duration.expired).to.equal(false);
+                expect(actor.getVirtualStatusTokens(10)[0]).to.include({ startTick: 12, times: 1 });
+                await foundryApi.time.advance(3600);
+                await synchronizeWorldTime();
+                expect(messages(actor)).to.have.length(1);
+            })
+        )
+    );
+
+    it(
+        "uses the edited effect duration for the expiry marker and respects disabled and suppressed states",
+        withWorldTimeClock(
+            withActor(async (actor) => {
+                await foundryApi.time.set(100.5);
+                const effect = await dropCondition(actor, frightened);
+                await effect.update({ duration: { value: 2, units: "seconds" } });
+                expect(actor.getVirtualStatusTokens(10)[0]).to.include({ startTick: 14, times: 1 });
+
+                await effect.update({ disabled: true });
+                expect(actor.getVirtualStatusTokens(10)).to.be.empty;
+                await foundryApi.time.advance(2);
+                await foundryApi.time.advance(-1);
+                await effect.item!.update({ "system.level": 0 });
+                await effect.update({ disabled: false });
+                expect(actor.getVirtualStatusTokens(10)).to.be.empty;
+                await foundryApi.time.advance(1);
+                await synchronizeWorldTime();
+                expect(messages(actor)).to.be.empty;
+                expect(effect.getFlag("splittermond", "lastStatusEvent")).not.to.exist;
+
+                await foundryApi.time.advance(-0.5);
+                await effect.item!.update({ "system.level": 1 });
+                expect(actor.getVirtualStatusTokens(10)[0]).to.include({ startTick: 11 });
+                await foundryApi.time.advance(0.5);
+                await expectMessages(actor, 1);
+            })
+        )
+    );
+
+    it(
+        "projects the remaining hour onto combat ticks without changing shorter schedules",
+        withClockCombat(async (combat, actor, id) => {
+            await foundryApi.time.set(100.5);
+            const effect = await dropCondition(actor, frightened);
+            await foundryApi.time.advance(3590);
+            await combat.startCombat();
+            await dropCondition(actor, bleeding);
+
+            const tokens = actor.getVirtualStatusTokens(10);
+            expect(tokens.find((token) => token.name === frightened.name)).to.include({ startTick: 30, times: 1 });
+            expect(tokens.find((token) => token.name === bleeding.name)).to.include({ startTick: 25, times: 4 });
+
+            await combat.setInitiative(id, 29);
+            await expectMessages(actor, 1);
+            expect(messages(actor)[0].content).to.include(bleeding.name);
+            await combat.setInitiative(id, 30);
+            await expectMessages(actor, 2);
+            expect(effect.duration.expired).to.equal(true);
+            expect(messages(actor)[1].content).to.include(frightened.name).and.include("remove-status");
+        })
+    );
 
     it(
         "expires the Benommen tick malus after roundEnd and restores it without repeating the message",

@@ -40,6 +40,7 @@ effects:
       flags:
           splittermond:
               durationMode: timed
+              worldTimeEvents: true
               rawInput: check.require rollType="safety"
       _stats:
           coreVersion: null
@@ -72,9 +73,9 @@ system:
     modifier: ""
     level: "1"
     combatEvent:
-        startTick: null
-        interval: null
-        repeats: null
+        startTick: 0
+        interval: "60"
+        repeats: "1"
         macroRef:
             name: null
             uuid: null

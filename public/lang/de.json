@@ -154,6 +154,7 @@
             "statusEffectActivated": {
                 "subtitle": "in Tick {onTick} ({activationNo} von {maxActivation})",
                 "elapsed": "nach {onTick} Ticks ({activationNo} von {maxActivation})",
+                "expired": "Wirkungsdauer abgelaufen",
                 "remove": "Status Effekt beenden"
             },
             "statusEffect": {

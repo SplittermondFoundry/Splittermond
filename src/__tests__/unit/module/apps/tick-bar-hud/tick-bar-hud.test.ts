@@ -334,6 +334,66 @@ describe("TickBarHud", () => {
             expect(tick12?.statusEffects[0].description).to.equal("Poisoned");
         });
 
+        it("shows a distant expiry only at its actual tick once it fits the bar", async () => {
+            const combat = createCombat(sandbox, { isActive: true, started: true, turn: 0 });
+            const fighter = addNewCombatant(sandbox, combat, { initiative: 100, visible: true, name: "Fighter" });
+            addToCombatTurns(combat, fighter);
+            sandbox.stub(foundryApi, "combats").get(() => [combat]);
+            const expiry = {
+                name: "Dread",
+                statusId: "dread",
+                img: "icon.svg",
+                description: "",
+                level: 1,
+                interval: 7200,
+                times: 1,
+                startTick: 7300,
+                worldTime: true,
+                expiryOnly: true,
+            };
+            fighter.actor.getVirtualStatusTokens.returns([expiry]);
+            const bar = new TickBarHud();
+
+            const distant = await bar._prepareContext({ parts: [] });
+            expect(distant.ticks.map((tick) => tick.tickNumber)).to.include(100);
+            expect(distant.ticks.length).to.be.lessThan(100);
+            expect(distant.ticks.flatMap((tick) => tick.statusEffects)).to.be.empty;
+
+            fighter.actor.getVirtualStatusTokens.returns([{ ...expiry, startTick: 1000 }]);
+            const near = await bar._prepareContext({ parts: [] });
+            expect(near.ticks.filter((tick) => tick.statusEffects.length).map((tick) => tick.tickNumber)).to.deep.equal(
+                [1000]
+            );
+            expect(bar.maxTick).to.equal(1000);
+        });
+
+        it("keeps the in-range occurrences when a later world-time event is outside the bar", async () => {
+            const combat = createCombat(sandbox, { isActive: true, started: true, turn: 0 });
+            const fighter = addNewCombatant(sandbox, combat, { initiative: 950, visible: true, name: "Fighter" });
+            addToCombatTurns(combat, fighter);
+            sandbox.stub(foundryApi, "combats").get(() => [combat]);
+            fighter.actor.getVirtualStatusTokens.returns([
+                {
+                    name: "Bleeding",
+                    statusId: "bleed",
+                    img: "icon.svg",
+                    description: "",
+                    level: 1,
+                    interval: 15,
+                    times: 4,
+                    startTick: 965,
+                    worldTime: true,
+                },
+            ]);
+
+            const context = await new TickBarHud()._prepareContext({ parts: [] });
+
+            expect(
+                context.ticks.filter((tick) => tick.statusEffects.length).map((tick) => tick.tickNumber)
+            ).to.deep.equal([965, 980, 995]);
+            expect(context.ticks.length).to.be.at.most(51);
+        });
+
         it("should create chat messages for activated status effects", async () => {
             // Setup: Mock status effects that should be activated between ticks
             const combat = createCombat(sandbox, { isActive: true, started: true, turn: 0 });
