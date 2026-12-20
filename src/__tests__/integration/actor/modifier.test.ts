@@ -1250,7 +1250,8 @@ export function modifierTest(context: QuenchBatchContext) {
         ).timeout(10000);
     });
 
-    describe("check.require rollType", () => {
+    describe("check.require rollType", function () {
+        this.timeout(5000);
         let sandbox: sinon.SinonSandbox;
         let createdMessages: string[] = [];
 

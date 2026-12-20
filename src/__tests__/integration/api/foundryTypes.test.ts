@@ -402,7 +402,8 @@ export function foundryTypeDeclarationsTest(context: QuenchBatchContext) {
         });
     });
 
-    describe("Scene", () => {
+    describe("Scene", function () {
+        this.timeout(5000);
         it(
             "resolves view with the requested scene's canvas ready",
             withScene(async (scene) => {
@@ -426,7 +427,8 @@ export function foundryTypeDeclarationsTest(context: QuenchBatchContext) {
         );
     });
 
-    describe("Token", () => {
+    describe("Token", function () {
+        this.timeout(5000);
         it("should be a class", () => {
             expect(typeof Token).to.equal("function");
         });

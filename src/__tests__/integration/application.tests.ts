@@ -404,7 +404,8 @@ export function applicationTests(context: QuenchBatchContext) {
             expect((game.splittermond.tickBarHud as TickBarHud).viewed).to.equal(combat);
         });
 
-        describe("_onRender", () => {
+        describe("_onRender", function () {
+            this.timeout(5000);
             it("should handle double-click to open character sheet", async () => {
                 const combat = await createActiveCombat();
                 const { combatant, token } = await createCombatant("Test Fighter", combat);

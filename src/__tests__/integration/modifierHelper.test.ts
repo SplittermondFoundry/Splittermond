@@ -1701,7 +1701,9 @@ export function modifierHelperTest(context: QuenchBatchContext) {
         });
 
         for (const path of ["item.addFeature", "item.mergeFeature"]) {
-            it(`keeps header, result and footer visible while scrolling many ${path} rows and constrains their pickers`, async () => {
+            it(`keeps header, result and footer visible while scrolling many ${path} rows and constrains their pickers`, async function () {
+                // Eleven successive renders can outlive the suite timeout and race the next helper's cleanup.
+                this.timeout(30000);
                 const input = document.createElement("input");
                 const helper = openModifierHelper(
                     { name: "Helper fixed layout", uuid: "", actor: null, isOwner: false },

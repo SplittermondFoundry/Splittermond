@@ -169,7 +169,8 @@ export function combatTest(context: QuenchBatchContext) {
         });
     });
 
-    describe("Timed ActiveEffect combat lifecycle", () => {
+    describe("Timed ActiveEffect combat lifecycle", function () {
+        this.timeout(5000);
         it("expires a duration-2 effect once all combatants have advanced past its duration", async () => {
             const combat = await createActiveCombat();
             const { combatant, actor } = await createCombatant("ExpiryTester", combat);

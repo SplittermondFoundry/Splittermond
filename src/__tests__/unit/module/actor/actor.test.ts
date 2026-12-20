@@ -145,6 +145,7 @@ describe("SplittermondActor", () => {
             sandbox.stub(item, "id").get(() => "status-id");
             Object.assign(item, {
                 name: "Brennend",
+                effects: [],
                 system: {
                     level,
                     combatEvent: {

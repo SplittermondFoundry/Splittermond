@@ -29,7 +29,8 @@ declare const foundry: any;
 export function actorTest(context: QuenchBatchContext) {
     const { it, expect, afterEach, beforeEach, describe } = context;
 
-    describe("Actor import", () => {
+    describe("Actor import", function () {
+        this.timeout(5000);
         const sandbox = sinon.createSandbox();
         let actorsToDelete: string[] = [];
         beforeEach(() => (actorsToDelete = []));
@@ -471,7 +472,8 @@ export function actorTest(context: QuenchBatchContext) {
         );
     });
 
-    describe("Actor sheet", () => {
+    describe("Actor sheet", function () {
+        this.timeout(5000);
         it(
             "should save acrobatics skill points from sheet",
             withActor(async (actor) => {

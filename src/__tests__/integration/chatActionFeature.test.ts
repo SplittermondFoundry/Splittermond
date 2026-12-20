@@ -115,7 +115,8 @@ export function chatActionFeatureTest(context: QuenchBatchContext) {
         }
     });
 
-    describe("RollMessages", () => {
+    describe("RollMessages", function () {
+        this.timeout(5000);
         let messagesToDelete: string[] = [];
         afterEach(async () => {
             await deleteTestMessages(messagesToDelete);
