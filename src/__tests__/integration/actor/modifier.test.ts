@@ -1250,8 +1250,7 @@ export function modifierTest(context: QuenchBatchContext) {
         ).timeout(10000);
     });
 
-    describe("check.require rollType", function () {
-        this.timeout(5000);
+    describe("check.require rollType", () => {
         let sandbox: sinon.SinonSandbox;
         let createdMessages: string[] = [];
 
@@ -1532,7 +1531,7 @@ export function modifierTest(context: QuenchBatchContext) {
                 expect(result, "preset pick after dismiss resolves the dialog").to.not.be.null;
                 expect(result!.rollType).to.equal("safety");
             })
-        );
+        ).timeout(5000);
     });
 
     describe("Item modifiers", () => {

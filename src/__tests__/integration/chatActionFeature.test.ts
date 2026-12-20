@@ -115,8 +115,7 @@ export function chatActionFeatureTest(context: QuenchBatchContext) {
         }
     });
 
-    describe("RollMessages", function () {
-        this.timeout(5000);
+    describe("RollMessages", () => {
         let messagesToDelete: string[] = [];
         afterEach(async () => {
             await deleteTestMessages(messagesToDelete);
@@ -149,7 +148,7 @@ export function chatActionFeatureTest(context: QuenchBatchContext) {
                 expect(actor.system.focus.exhausted.value).to.equal(3);
                 expect(actor.system.focus.consumed.value).to.equal(1);
             })
-        );
+        ).timeout(5000);
 
         it(
             "should await delayed focus persistence for successive enhanced spell casts",
@@ -202,7 +201,7 @@ export function chatActionFeatureTest(context: QuenchBatchContext) {
                     }
                 }
             })
-        );
+        ).timeout(5000);
 
         function createSpellChatMessage(actor: SplittermondActor, spell: SplittermondSpellItem): SplittermondChatCard {
             const checkReport: CheckReport = {
@@ -299,7 +298,7 @@ export function chatActionFeatureTest(context: QuenchBatchContext) {
                     value: 3,
                 });
             })
-        );
+        ).timeout(5000);
 
         function createAttackChatMessage(
             actor: SplittermondActor,

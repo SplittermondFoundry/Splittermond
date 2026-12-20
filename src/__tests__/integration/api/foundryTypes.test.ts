@@ -402,8 +402,7 @@ export function foundryTypeDeclarationsTest(context: QuenchBatchContext) {
         });
     });
 
-    describe("Scene", function () {
-        this.timeout(5000);
+    describe("Scene", () => {
         it(
             "resolves view with the requested scene's canvas ready",
             withScene(async (scene) => {
@@ -427,8 +426,7 @@ export function foundryTypeDeclarationsTest(context: QuenchBatchContext) {
         );
     });
 
-    describe("Token", function () {
-        this.timeout(5000);
+    describe("Token", () => {
         it("should be a class", () => {
             expect(typeof Token).to.equal("function");
         });
@@ -446,7 +444,7 @@ export function foundryTypeDeclarationsTest(context: QuenchBatchContext) {
                         `Token property ${property} is a function`
                     ).to.not.equal("function");
                 })
-            );
+            ).timeout(5000);
         });
 
         ["_onHoverOut", "_onHoverIn", "control"].forEach((property) => {

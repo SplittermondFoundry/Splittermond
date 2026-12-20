@@ -29,8 +29,7 @@ declare const foundry: any;
 export function actorTest(context: QuenchBatchContext) {
     const { it, expect, afterEach, beforeEach, describe } = context;
 
-    describe("Actor import", function () {
-        this.timeout(5000);
+    describe("Actor import", () => {
         const sandbox = sinon.createSandbox();
         let actorsToDelete: string[] = [];
         beforeEach(() => (actorsToDelete = []));
@@ -268,7 +267,7 @@ export function actorTest(context: QuenchBatchContext) {
                     },
                 },
             });
-        });
+        }).timeout(5000);
     });
 
     describe("Actor rest methods update document", () => {
@@ -472,8 +471,7 @@ export function actorTest(context: QuenchBatchContext) {
         );
     });
 
-    describe("Actor sheet", function () {
-        this.timeout(5000);
+    describe("Actor sheet", () => {
         it(
             "should save acrobatics skill points from sheet",
             withActor(async (actor) => {
@@ -492,7 +490,7 @@ export function actorTest(context: QuenchBatchContext) {
                     expect((actor.system as CharacterDataModel).skills.acrobatics.points).to.equal(8)
                 );
             })
-        );
+        ).timeout(5000);
 
         it(
             "should post a damage message, on click",
@@ -536,7 +534,7 @@ export function actorTest(context: QuenchBatchContext) {
                     if (messageId) await deleteTestMessages([messageId]);
                 }
             })
-        );
+        ).timeout(5000);
         it(
             "should drag an attack between actors",
             withActor(
@@ -571,7 +569,7 @@ export function actorTest(context: QuenchBatchContext) {
                     targetSheet.close();
                 })
             )
-        );
+        ).timeout(5000);
         it(
             "should drag an item between actors",
             withActor(
@@ -603,7 +601,7 @@ export function actorTest(context: QuenchBatchContext) {
                     targetSheet.close();
                 })
             )
-        );
+        ).timeout(5000);
         it(
             "should retain the hover state of health/focus on rerender",
             withActor(async (actor) => {
@@ -625,7 +623,7 @@ export function actorTest(context: QuenchBatchContext) {
                         ?.checkVisibility({ opacityProperty: true, visibilityProperty: true })
                 ).to.be.true;
             })
-        );
+        ).timeout(5000);
 
         it(
             "should sort items correctly in prepareContext",

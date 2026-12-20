@@ -404,8 +404,7 @@ export function applicationTests(context: QuenchBatchContext) {
             expect((game.splittermond.tickBarHud as TickBarHud).viewed).to.equal(combat);
         });
 
-        describe("_onRender", function () {
-            this.timeout(5000);
+        describe("_onRender", () => {
             it("should handle double-click to open character sheet", async () => {
                 const combat = await createActiveCombat();
                 const { combatant, token } = await createCombatant("Test Fighter", combat);
@@ -424,7 +423,7 @@ export function applicationTests(context: QuenchBatchContext) {
                     () => expect(token.actor.sheet.rendered, "Actor sheet was rendered").to.be.true,
                     500
                 );
-            });
+            }).timeout(5000);
 
             it("should handle single-click to control token", async () => {
                 // Setup: Create combatant item with token

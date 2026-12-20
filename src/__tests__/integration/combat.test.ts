@@ -169,8 +169,7 @@ export function combatTest(context: QuenchBatchContext) {
         });
     });
 
-    describe("Timed ActiveEffect combat lifecycle", function () {
-        this.timeout(5000);
+    describe("Timed ActiveEffect combat lifecycle", () => {
         it("expires a duration-2 effect once all combatants have advanced past its duration", async () => {
             const combat = await createActiveCombat();
             const { combatant, actor } = await createCombatant("ExpiryTester", combat);
@@ -197,7 +196,7 @@ export function combatTest(context: QuenchBatchContext) {
                         "effect expired after advancing past its duration"
                     ).to.be.true
             );
-        });
+        }).timeout(5000);
 
         it("sets start tick from the combat's current tick when created mid-combat", async () => {
             const combat = await createActiveCombat();
@@ -212,7 +211,7 @@ export function combatTest(context: QuenchBatchContext) {
             const effect = await createTimedEffect(actor, 3);
 
             expect(effect.start!.round, "start tick set to combat current tick (2)").to.equal(2);
-        });
+        }).timeout(5000);
 
         it("does not start an existing timed effect's duration when its actor is drawn into a newly-started combat (core behavior)", async () => {
             // Leave other scenes' combats intact while creating an effect outside combat.
