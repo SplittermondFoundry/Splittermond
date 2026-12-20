@@ -28,17 +28,9 @@ export async function renderPlayerList(): Promise<void> {
     await ui.players.render({ force: true });
 }
 
-export async function withCombatTracker(combat: SplittermondCombat, test: (tracker: HTMLElement) => Promise<void>) {
-    const tracker = ui.combat;
-    const original = tracker.viewed;
-    try {
-        tracker.viewed = combat;
-        await tracker.render({ force: true });
-        await test(tracker.element);
-    } finally {
-        tracker.viewed = original;
-        await tracker.render({ force: true });
-    }
+export async function renderCombatTracker(): Promise<HTMLElement> {
+    await ui.combat.render({ force: true });
+    return ui.combat.element;
 }
 
 export async function removeRenderedChatMessages(ids: string[]): Promise<void> {
@@ -204,17 +196,30 @@ export function withClockCombat(
 ) {
     return withWorldTime(
         withActor(async (actor) => {
+            const previous = ui.combat.viewed;
             const document = await FoundryCombat.create({ active: false });
             try {
                 if (!(document instanceof SplittermondCombat))
                     throw new Error("Expected the registered Splittermond combat class");
+                // Foundry 14 expects turn updates for the viewed combat. Keep the world's active combat intact.
+                ui.combat.viewed = document;
                 const [combatant] = await document.createEmbeddedDocuments("Combatant", [
                     { actorId: actor.id, initiative: initialTick },
                 ]);
                 await test(document, actor, combatant.id);
             } finally {
-                await queueWorldTimeChange(() => FoundryCombat.deleteDocuments([document.id]));
+                await queueWorldTimeChange(() => removeClockCombat(document.id, previous));
             }
         })
     );
+}
+
+async function removeClockCombat(id: string, previous: foundry.documents.Combat | null) {
+    try {
+        // Pending tracker renders must still see the combat that issued the update.
+        await renderCombatTracker();
+    } finally {
+        ui.combat.viewed = previous;
+        await FoundryCombat.deleteDocuments([id]);
+    }
 }

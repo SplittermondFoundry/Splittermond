@@ -6,7 +6,7 @@ import { advanceWorldTime } from "module/worldTime/service";
 import { formatWorldTime } from "module/worldTime/presentation";
 import {
     withClockCombat,
-    withCombatTracker,
+    renderCombatTracker,
     withWorldTime,
     worldTimeHud,
     worldTimeMenu,
@@ -22,6 +22,7 @@ import {
     synchronizeWorldTime,
 } from "./worldTime.fixtures";
 import { withActiveEffect, withActor } from "./fixtures";
+import { expectStatusMessages, statusMessages } from "./conditionFixtures";
 import { passesEventually } from "../util";
 
 function readTimeFields(): Record<string, number> {
@@ -182,27 +183,26 @@ export function worldTimeTests(this: Mocha.Suite, { it }: QuenchBatchContext) {
         withClockCombat(async (combat, _actor, id) => {
             await combat.startCombat();
             const baseline = foundryApi.time.worldTime;
-            await withCombatTracker(combat, async (tracker) => {
-                const input = tracker.querySelector<HTMLInputElement>(`[data-combatant-id="${id}"] input`);
-                expect(input?.value).to.equal("10 | 0");
+            const tracker = await renderCombatTracker();
+            const input = tracker.querySelector<HTMLInputElement>(`[data-combatant-id="${id}"] input`);
+            expect(input?.value).to.equal("10 | 0");
 
-                input!.value = "9";
-                input!.dispatchEvent(new Event("change", { bubbles: true }));
+            input!.value = "9";
+            input!.dispatchEvent(new Event("change", { bubbles: true }));
 
-                await passesEventually(() => {
-                    expect(combat.currentTick).to.equal(9);
-                    expect(foundryApi.time.worldTime).to.equal(baseline - 0.5);
-                    expect(combat.round).to.equal(9);
-                }, 2000);
-                await combat.previousTurn();
-                await synchronizeWorldTime();
+            await passesEventually(() => {
+                expect(combat.currentTick).to.equal(9);
                 expect(foundryApi.time.worldTime).to.equal(baseline - 0.5);
+                expect(combat.round).to.equal(9);
+            }, 2000);
+            await combat.previousTurn();
+            await synchronizeWorldTime();
+            expect(foundryApi.time.worldTime).to.equal(baseline - 0.5);
 
-                await combat.nextTurn(1);
-                await synchronizeWorldTime();
-                expect(combat.currentTick).to.equal(10);
-                expect(foundryApi.time.worldTime).to.equal(baseline);
-            });
+            await combat.nextTurn(1);
+            await synchronizeWorldTime();
+            expect(combat.currentTick).to.equal(10);
+            expect(foundryApi.time.worldTime).to.equal(baseline);
         })
     );
 
@@ -384,7 +384,7 @@ export function worldTimeTests(this: Mocha.Suite, { it }: QuenchBatchContext) {
     );
 
     it(
-        "advances through the HUD and expires a native effect from a whole-second start",
+        "advances through the HUD, expires a native effect and delivers its expiry card before cleanup",
         withWorldTime(async () => {
             // Native effect start times are rounded; this smoke test needs a deterministic whole-second baseline.
             await foundryApi.time.set(100);
@@ -396,7 +396,7 @@ export function worldTimeTests(this: Mocha.Suite, { it }: QuenchBatchContext) {
                     duration: { value: 60, units: "seconds" },
                     system: { modifiers: [], costModifiers: [] },
                 },
-                async (effect) => {
+                async (effect, actor) => {
                     const baseline = foundryApi.time.worldTime;
                     expect(effect.duration.expired, "the new effect has not expired before the HUD step").to.equal(
                         false
@@ -408,6 +408,8 @@ export function worldTimeTests(this: Mocha.Suite, { it }: QuenchBatchContext) {
                         expect(foundryApi.time.worldTime - baseline).to.equal(60);
                         expect(effect.duration.expired).to.equal(true);
                     });
+                    await expectStatusMessages(actor, 1);
+                    expect(statusMessages(actor)[0].content).to.include(effect.name);
                     await waitForWorldTimeUi();
                 }
             )();
@@ -624,15 +626,19 @@ export function worldTimeTests(this: Mocha.Suite, { it }: QuenchBatchContext) {
     );
 
     it(
-        "finishes queued changes before removing a failed test's combat and restoring its clock",
-        withWorldTime(async () => {
+        "finishes queued changes and restores the previous combat tracker and clock after a failed test",
+        withClockCombat(async (previous, _actor, previousCombatantId) => {
+            await previous.startCombat();
             const baseline = foundryApi.time.worldTime;
             const combatIds = Array.from(foundryApi.combats.keys());
             const failure = new Error("Expected fixture failure with queued combat and clock changes");
             let changes: Promise<unknown> = Promise.resolve();
+            let displayed = false;
 
             const error = await withClockCombat(async (combat, _actor, id) => {
                 await combat.startCombat();
+                const tracker = await renderCombatTracker();
+                displayed = !!tracker.querySelector(`[data-combatant-id="${id}"]`);
                 changes = Promise.all([advanceWorldTime(60), combat.setInitiative(id, 12)]).catch(
                     (error: unknown) => error
                 );
@@ -640,9 +646,14 @@ export function worldTimeTests(this: Mocha.Suite, { it }: QuenchBatchContext) {
             })().catch((error: unknown) => error);
 
             expect(error).to.equal(failure);
+            expect(displayed, "the tracker displayed the test combat").to.be.true;
             expect(await changes, "queued operations finish before their combat is deleted").to.be.an("array");
             expect(Array.from(foundryApi.combats.keys())).to.deep.equal(combatIds);
             expect(foundryApi.time.worldTime).to.equal(baseline);
+            expect(previous.currentTick).to.equal(10);
+            const tracker = await renderCombatTracker();
+            const restored = tracker.querySelector(`[data-combatant-id="${previousCombatantId}"]`);
+            expect(restored, "the previous combat is back").to.exist;
         })
     );
 
