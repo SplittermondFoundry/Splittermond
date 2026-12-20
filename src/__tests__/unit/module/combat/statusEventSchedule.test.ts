@@ -16,6 +16,13 @@ describe("Status events on the world clock", () => {
         expect(statusEventSchedule({ ...schedule, repeats: 1 }, 0, 100000)?.last).to.equal(1);
     });
 
+    it("counts the last decimal interval exactly once at the duration boundary", () => {
+        const timer = { start: 100, seconds: 16.5, interval: 2.2, repeats: 15 };
+        expect(statusEventSchedule(timer, 116, 116.5)).to.include({ first: 15, last: 15, times: 15 });
+        expect(statusEventSchedule(timer, 116.5, 117)?.first).to.equal(16);
+        expect(statusEventSchedule({ ...timer, seconds: 16.49999 }, 100, 117)?.times).to.equal(14);
+    });
+
     it("has no pending triggers when rewinding or synchronizing the same instant", () => {
         for (const now of [100, 120]) {
             const range = statusEventSchedule(schedule, 120, now)!;

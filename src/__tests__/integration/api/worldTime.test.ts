@@ -2,12 +2,12 @@ import { expect } from "chai";
 import sinon from "sinon";
 import type { QuenchBatchContext } from "@ethaks/fvtt-quench";
 import { foundryApi } from "module/api/foundryApi";
-import type { WorldTime } from "module/api/foundryTypes";
+import type { FoundryScene, WorldTime } from "module/api/foundryTypes";
 import { FoundryActiveEffect } from "module/api/ActiveEffect";
 import { FoundryCombat } from "module/api/Combat";
 import { pauseWorldTime } from "module/worldTime/settings";
 import { cleanupInOrder } from "../cleanup";
-import { deleteTestCombats, withActor, withUnlinkedToken, withWorldTimeClock } from "../fixtures";
+import { deleteTestCombats, withActor, withScene, withUnlinkedToken, withWorldTimeClock } from "../fixtures";
 import { renderCombatTracker, withClockCombat, withWorldTime } from "../worldTime.fixtures";
 
 declare const game: {
@@ -16,7 +16,7 @@ declare const game: {
 };
 declare const ui: {
     players: { element: HTMLElement };
-    combat: { render(options: { parts: string[] }): Promise<unknown> };
+    combat: { viewed: foundry.documents.Combat | null; render(options: { parts: string[] }): Promise<unknown> };
 };
 
 export function worldTimeApiTests(this: Mocha.Suite, { it }: QuenchBatchContext) {
@@ -66,6 +66,53 @@ export function worldTimeApiTests(this: Mocha.Suite, { it }: QuenchBatchContext)
                     () => deleteTestCombats(combats.map((combat) => combat.id)),
                     () => scene.deleteEmbeddedDocuments("Token", [second.id])
                 );
+            }
+        })
+    );
+
+    it(
+        "selects the running combat and its linked token over an earlier prepared encounter",
+        withScene(
+            withActor(async (actor, scene: FoundryScene) => {
+                const token = { actorId: actor.id, actorLink: true };
+                const [first, second] = await scene.createEmbeddedDocuments("Token", [token, { ...token }]);
+                const combats: FoundryDocument[] = [];
+                try {
+                    for (const entry of [first, second]) {
+                        const combat = await FoundryCombat.create({ active: entry === second, scene: scene.id });
+                        combats.push(combat);
+                        await combat.createEmbeddedDocuments("Combatant", [
+                            { actorId: actor.id, sceneId: scene.id, tokenId: entry.id, initiative: 10 },
+                        ]);
+                        if (entry === second && combat instanceof FoundryCombat) {
+                            ui.combat.viewed = combat;
+                            await combat.startCombat();
+                        }
+                    }
+                    expect(foundryApi.getCombatForActor(actor)).to.equal(combats[1]);
+                    expect(foundryApi.getCombatantForActor(actor)?.token).to.equal(second);
+                } finally {
+                    await cleanupInOrder(renderCombatTracker, () =>
+                        deleteTestCombats(combats.map((combat) => combat.id))
+                    );
+                }
+            })
+        )
+    );
+
+    it(
+        "blocks clock writes if a second GM joins during an isolated batch",
+        withWorldTimeClock(async () => {
+            const start = foundryApi.time.worldTime;
+            const users = Array.from(foundryApi.users);
+            const sandbox = sinon.createSandbox();
+            try {
+                sandbox.stub(foundryApi, "users").get(() => [...users, { id: "other", active: true, isGM: true }]);
+                const error = await foundryApi.time.advance(1).catch((cause: unknown) => cause);
+                expect(foundryApi.time.worldTime).to.equal(start);
+                expect(error).to.be.an("error").with.property("message").that.includes("only active GM");
+            } finally {
+                sandbox.restore();
             }
         })
     );

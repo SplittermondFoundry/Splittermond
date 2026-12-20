@@ -196,11 +196,14 @@ export const foundryApi = new (class FoundryApi {
 
     getCombatantForActor(actor: Actor): FoundryCombatant | null {
         // Unlinked tokens share the base actor's ID, but have independent effects and clocks.
+        let match: FoundryCombatant | null = null;
         for (const combat of this.combats) {
             const combatant = combat.combatants.find((entry) => entry.actor === actor);
-            if (combatant) return combatant;
+            if (!combatant) continue;
+            if (combat.started && combat.isActive) return combatant;
+            if (!match || (!match.combat.started && (combat.started || combat.isActive))) match = combatant;
         }
-        return null;
+        return match;
     }
 
     getCombatForActor(actor: Actor): FoundryCombat | null {

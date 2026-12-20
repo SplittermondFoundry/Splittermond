@@ -1,6 +1,6 @@
 import type SplittermondActor from "module/actor/actor";
 import type { FoundryActiveEffect } from "module/api/ActiveEffect";
-import type { FoundryScene, Socket, User } from "module/api/foundryTypes";
+import type { FoundryScene, Socket, User, WorldTime } from "module/api/foundryTypes";
 import { foundryApi } from "module/api/foundryApi";
 import { ChatMessage, type FoundryChatMessage } from "module/api/ChatMessage";
 import { retryFor } from "../util";
@@ -9,7 +9,7 @@ import sinon from "sinon";
 import type { QuenchBatchContext, QuenchRegisterBatchFunction } from "@ethaks/fvtt-quench";
 
 declare const ui: { combat: { viewed: foundry.documents.Combat | null } };
-declare const game: { messages: Collection<FoundryChatMessage> };
+declare const game: { messages: Collection<FoundryChatMessage>; time: Pick<WorldTime, "set"> };
 declare const canvas: { ready: boolean };
 declare const foundry: { Game: { connect(): Promise<Socket & { disconnect(): void }> } };
 declare const Scene: FoundryScene;
@@ -17,13 +17,25 @@ declare const User: User & FoundryDocument;
 
 export type BatchRegistrar = (name: string, batch: QuenchRegisterBatchFunction) => void;
 
+function requireSingleGM() {
+    if (!foundryApi.currentUser.isGM || foundryApi.users.filter((user) => user.active && user.isGM).length !== 1)
+        throw new Error("World-time tests require the runner to be the only active GM.");
+}
+
 // Clock changes during a batch must not trigger macros or record events on existing actors.
 export function withIsolatedWorldTime(batch: QuenchRegisterBatchFunction): QuenchRegisterBatchFunction {
     return function (context) {
         const sandbox = sinon.createSandbox();
-        let originalTime: number;
+        let originalTime: number | undefined;
         context.before(() => {
+            requireSingleGM();
             originalTime = foundryApi.time.worldTime;
+            // Only this client filters actors. Another GM can connect between setup and a native clock write.
+            const setTime = game.time.set.bind(game.time);
+            sandbox.replace(game.time, "set", async (...args) => {
+                requireSingleGM();
+                return setTime(...args);
+            });
             const existing = new Set(Array.from(foundryApi.collections.actors, (actor) => actor.id));
             const getAllActors = foundryApi.getAllActors.bind(foundryApi);
             sandbox.replace(foundryApi, "getAllActors", () =>
@@ -32,7 +44,8 @@ export function withIsolatedWorldTime(batch: QuenchRegisterBatchFunction): Quenc
         });
         context.after(async () => {
             try {
-                if (foundryApi.time.worldTime !== originalTime) await foundryApi.time.set(originalTime);
+                if (originalTime !== undefined && foundryApi.time.worldTime !== originalTime)
+                    await foundryApi.time.set(originalTime);
             } finally {
                 sandbox.restore();
             }

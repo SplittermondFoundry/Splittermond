@@ -184,6 +184,8 @@ jeder Termin auf dem nächsten ganzen Tick. Der Zeitpunkt der Auslösung bleibt 
 Öffentliche Chatkarten gibt es für sichtbare Kampfteilnehmer in der aktiven Szene oder einem szenenübergreifenden
 Kampf und außerhalb des Kampfes für sichtbare Tokens der aktiven Szene. In allen anderen Fällen erhalten
 nur die Spielleitung und Personen mit Besitzerrechten am Akteur die Karte.
+Erbt ein unverbundenes Token einen Effekt vom Basisakteur, erscheint die gemeinsame Ablaufmeldung bevorzugt
+über ein sichtbares Token. Bei verknüpften Tokens in mehreren Kämpfen hat der aktive laufende Kampf Vorrang.
 Auch wenn die Chatmeldung fehlschlägt, wird das zugehörige Makro einmal ausgeführt.
 Der Zustand oder sein Effekt merkt sich die Nummer der letzten Auslösung. Beim Zurückstellen der Zeit bleibt sie erhalten,
 damit derselbe Termin beim erneuten Vorstellen nicht noch einmal ausgelöst wird. Die letzte Chatkarte

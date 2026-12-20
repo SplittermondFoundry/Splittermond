@@ -344,13 +344,14 @@ describe("TickBarHud", () => {
             addToCombatTurns(combat, fighter);
             fighter.actor.getVirtualStatusTokens.returns([
                 { name: "Pulse", img: "", description: "", interval: 1.5, times: 3, startTick: 11.5 },
+                { name: "Last", img: "", description: "", interval: 4.4, times: 15, startTick: 14.4, completed: 14 },
             ]);
             sandbox.stub(foundryApi, "combats").get(() => [combat]);
 
             const { ticks } = await new TickBarHud()._prepareContext({ parts: [] });
 
             expect(ticks.filter((tick) => tick.statusEffects.length).map((tick) => tick.tickNumber)).to.deep.equal([
-                12, 13, 15,
+                12, 13, 15, 76,
             ]);
         });
 

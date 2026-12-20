@@ -499,17 +499,21 @@ export function timedEffectTests(this: Mocha.Suite, { it }: QuenchBatchContext) 
     );
 
     it(
-        "reports an expiry inherited by an unlinked token only once alongside a token-only effect",
+        "reports an inherited expiry once as the visible unlinked token alongside a token-only effect",
         withWorldTimeClock(
             withUnlinkedToken(async (token) => {
                 const actor = token.actor;
                 const base = foundryApi.collections.actors.get(actor.id)!;
+                await token.parent.activate();
                 await base.createEmbeddedDocuments("ActiveEffect", [{ ...damageReduction(), name: "Base timer" }]);
                 await actor.createEmbeddedDocuments("ActiveEffect", [{ ...damageReduction(), name: "Token timer" }]);
                 await foundryApi.time.advance(2);
                 await expectStatusMessages(actor, 2);
                 const cards = statusMessages(actor);
-                expect(cards.filter((c) => c.content.includes("Base timer"))).to.have.length(1);
+                const inherited = cards.filter((c) => c.content.includes("Base timer"));
+                expect(inherited).to.have.length(1);
+                expect(inherited[0].whisper).to.be.empty;
+                expect(foundryApi.getSpeakerActor(inherited[0].speaker)).to.equal(actor);
                 expect(cards.filter((c) => c.content.includes("Token timer"))).to.have.length(1);
             })
         )

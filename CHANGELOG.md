@@ -26,8 +26,9 @@
   Der Kampftracker aktualisiert die Effektsymbole auch bei manuellen Zeitänderungen. Nach dem Zurückstellen zeigt die Tickleiste das Ende erneut an.
 - Die Tickleiste und der Chat zeigen den Ablauf zeitlich begrenzter aktiver Effekte an. Das gilt sowohl für direkte als auch für von Items übertragene Effekte.
   Nach einer Verlängerung erscheint die Meldung auch zum neuen Ablaufzeitpunkt.
-  Verborgene Figuren verraten sich nicht mehr durch Effektmarker oder öffentliche Chatkarten. Bei gebrochenen Tickintervallen zeigt die Leiste jeden Termin auf dem passenden ganzen Tick an.
+  Verborgene Figuren verraten sich nicht mehr durch Effektmarker oder öffentliche Chatkarten. Bei gebrochenen Tickintervallen zeigt die Leiste jeden Termin auf dem passenden ganzen Tick an. Auch die letzte Auslösung am Ende der Dauer zählt.
   Unverbundene Tokens derselben Vorlage verwenden jeweils ihren eigenen Kampf für Effektstart und Makros.
+  Geerbte Effekte melden ihren Ablauf einmal über das sichtbare Token. Bei verknüpften Tokens in mehreren Kämpfen hat der aktive laufende Kampf Vorrang.
 - Der Modifikator-Helfer lässt sich auch über HTTP-Verbindungen ohne `crypto.randomUUID()` öffnen.
 - Leere Bereiche der Token-Aktionsleiste lassen Mausaktionen auf der darunterliegenden Spielfläche zu.
 - Der Tickzuschlag wird jetzt auch beim Auslösen von Zaubern und Fernkampfangriffen berücksichtigt.

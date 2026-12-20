@@ -10,6 +10,7 @@ import {
     TEMPLATE_BASE_PATH,
 } from "../../data/SplittermondApplication";
 import type { VirtualToken } from "../../combat/VirtualToken";
+import { snapToInteger } from "../../combat/statusEventSchedule";
 import { initMaxWidthTransitionForTickBarHud } from "./tickBarResizing";
 import type { FoundryCombat, FoundryCombatant } from "module/api/foundryTypes";
 import type SplittermondItem from "module/item/item";
@@ -20,7 +21,7 @@ import type { FoundryActiveEffect } from "module/api/ActiveEffect";
 const maximumTickSpan = 1000;
 
 function markerTick(token: VirtualToken, index: number) {
-    return Math.ceil(token.startTick + index * token.interval);
+    return Math.ceil(snapToInteger(token.startTick + index * token.interval));
 }
 
 export default class TickBarHud extends SplittermondApplication {

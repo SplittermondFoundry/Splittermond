@@ -91,7 +91,7 @@ function schedules(actor: Actor, effects: Iterable<FoundryActiveEffect>, previou
                 expiryOnly: false,
             });
             // Do not announce a condition twice when its final occurrence already marks the end.
-            if (effect && schedule && schedule.times * schedule.period === seconds) covered.add(effect);
+            if (effect && schedule?.endsAtExpiry) covered.add(effect);
         } else if (effect && duration && effectStart !== undefined) {
             covered.add(effect);
             add(expiryTimer(effect, effectStart, duration, item));
@@ -154,12 +154,12 @@ export function tokensForBar(actor: Actor, currentTick: number): VirtualToken[] 
     const now = foundryApi.time.worldTime;
     const tokens: VirtualToken[] = [];
     for (const { timer, schedule } of schedules(actor, actor.allApplicableEffects(), now, now)) {
-        const { period, times, last } = schedule;
+        const { times, last, endsAtExpiry } = schedule;
         // A rewind restores an expiry marker even when it coincided with the last occurrence.
         const delivered = timer.status ? lastActivation(timer) : 0;
-        const completed = Math.max(last, times * period === timer.seconds ? Math.min(delivered, times - 1) : delivered);
+        const completed = Math.max(last, endsAtExpiry ? Math.min(delivered, times - 1) : delivered);
         if (completed >= times) continue;
-        const firstTick = currentTick + (timer.start + period - now) / secondsPerTick();
+        const firstTick = currentTick + (timer.start - now) / secondsPerTick() + timer.interval;
         tokens.push({ ...eventToken(timer, firstTick, times), completed });
     }
     return tokens;
@@ -170,6 +170,7 @@ export interface PendingEvent {
     time: number;
     number: number;
     token: VirtualToken;
+    publicTokenExpiry: boolean;
 }
 
 export function collectStatusEvents(
@@ -185,8 +186,10 @@ export function collectStatusEvents(
         const next = timer.status ? Math.max(first, lastActivation(timer) + 1) : first;
         if (next > last) continue;
         const token = eventToken(timer, interval, times);
+        const publicTokenExpiry =
+            !timer.status && actor.isToken && isPublic(actor, foundryApi.getCombatantForActor(actor));
         for (let number = next; number <= last; number++) {
-            events.push({ timer, time: timer.start + period * number, number, token });
+            events.push({ timer, time: timer.start + period * number, number, token, publicTokenExpiry });
         }
     }
 }
@@ -194,7 +197,9 @@ export function collectStatusEvents(
 // Serialize overlapping clock updates. A rewind can restore a modifier, but cannot undo a chat card or macro.
 let pending = Promise.resolve();
 export function dispatchStatusEvents(events: PendingEvent[]) {
-    for (const event of events.sort((a, b) => a.time - b.time)) {
+    // A visible token must claim a shared expiry before its unrepresented base actor does.
+    events.sort((a, b) => a.time - b.time || Number(b.publicTokenExpiry) - Number(a.publicTokenExpiry));
+    for (const event of events) {
         pending = pending
             .then(() => sendEvent(event))
             .catch((error: unknown) => {
@@ -246,12 +251,15 @@ async function sendEvent({ timer, number, token, time }: PendingEvent) {
     if (token.macroRef?.uuid) await executeStatusMacro(token, actor, combatant?.token);
 }
 
-function eventRecipients(actor: Actor, combatant: FoundryCombatant | null): string[] {
+function isPublic(actor: Actor, combatant: FoundryCombatant | null): boolean {
     // The GM advances time for actors across all scenes. Only publicly represented actors get public cards.
-    const visible = combatant
+    return combatant
         ? !combatant.hidden && !combatant.token?.hidden && (!combatant.combat.scene || combatant.combat.scene.active)
         : foundryApi.scenes.some((scene) => scene.active && scene.tokens.some((t) => !t.hidden && t.actor === actor));
-    if (visible) return [];
+}
+
+function eventRecipients(actor: Actor, combatant: FoundryCombatant | null): string[] {
+    if (isPublic(actor, combatant)) return [];
     return foundryApi.users
         .filter((user) => user.isGM || actor.testUserPermission(user, "OWNER"))
         .map((user) => user.id);

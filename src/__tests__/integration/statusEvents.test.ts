@@ -51,6 +51,38 @@ export function statusEventTests(this: Mocha.Suite, { it }: QuenchBatchContext) 
     );
 
     it(
+        "delivers the last decimal interval as a single status card and macro at expiry",
+        withWorldTimeClock(
+            withActor(async (actor) => {
+                await foundryApi.time.set(116);
+                await using macro = await createCountingMacro();
+                await actor.createEmbeddedDocuments("Item", [
+                    {
+                        type: "statuseffect",
+                        name: "Pulse",
+                        system: { combatEvent: { interval: 2.2, repeats: 15, macroRef: { uuid: macro.uuid } } },
+                        effects: [
+                            {
+                                ...timedBonus("Pulse", 33),
+                                start: { time: 100 },
+                                duration: { units: "rounds", value: 33, expiry: "roundEnd" },
+                            },
+                        ],
+                    },
+                ]);
+                const markers = actor.getVirtualStatusTokens(10);
+                expect(markers).to.have.length(1);
+                expect(markers[0]).to.include({ times: 15, completed: 14 });
+                await foundryApi.time.advance(1);
+                await passesEventually(() => expect(actor.getFlag("splittermond", "eventCount")).to.equal(1), 5000);
+                const cards = messages(actor);
+                expect(cards).to.have.length(1);
+                expect(cards[0].content).to.include("remove-status");
+            })
+        )
+    );
+
+    it(
         "limits hidden event and expiry cards to GMs and owners while still running macros",
         withPlayer(async (player) => {
             await withClockCombat(async (combat, actor, id) => {
