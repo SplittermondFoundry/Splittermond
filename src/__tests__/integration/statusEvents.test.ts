@@ -2,6 +2,7 @@ import type { QuenchBatchContext } from "@ethaks/fvtt-quench";
 import { expect } from "chai";
 import type SplittermondActor from "module/actor/actor";
 import { foundryApi } from "module/api/foundryApi";
+import { collectStatusEvents, type PendingEvent } from "module/combat/worldTimeEvents";
 import sinon from "sinon";
 import {
     createCountingMacro,
@@ -63,6 +64,9 @@ export function statusEventTests(this: Mocha.Suite, { it }: QuenchBatchContext) 
             await expectMessages(actor, 3);
             expect(messages(actor)[2].content).to.include("Custom timer").and.include("remove-status");
             await foundryApi.time.set(100.5);
+            const pending: PendingEvent[] = [];
+            collectStatusEvents(pending, actor, [], 100.5, 160.5);
+            expect(pending, "already delivered occurrences stay out of the queue").to.be.empty;
             await foundryApi.time.advance(60);
             await synchronizeWorldTime();
             expect(messages(actor)).to.have.length(3);
@@ -225,6 +229,76 @@ export function statusEventTests(this: Mocha.Suite, { it }: QuenchBatchContext) 
         )
     );
 
+    it(
+        "keeps the original cadence when a second bonus is added to an owned status",
+        withWorldTimeClock(
+            withActor(async (actor) => {
+                await foundryApi.time.set(100);
+                await using macro = await createCountingMacro();
+                const [status] = await actor.createEmbeddedDocuments("Item", [
+                    {
+                        type: "statuseffect",
+                        name: "Growing condition",
+                        system: { combatEvent: { interval: 4, repeats: 3, macroRef: { uuid: macro.uuid } } },
+                        effects: [timedBonus("First", 8)],
+                    },
+                ]);
+                const [first] = status.effects;
+                await foundryApi.time.advance(1);
+                await status.createEmbeddedDocuments("ActiveEffect", [timedBonus("Later", 9)]);
+                await foundryApi.time.advance(1);
+                await passesEventually(() => expect(actor.getFlag("splittermond", "eventCount")).to.equal(1), 5000);
+
+                await first.update({ disabled: true });
+                await foundryApi.time.advance(1);
+                const marker = actor.getVirtualStatusTokens(10).find((token) => token.statusId === status.id);
+                expect(marker, "second occurrence remains due at 104 seconds").to.include({
+                    completed: 1,
+                    startTick: 8,
+                });
+                await foundryApi.time.advance(1);
+                await passesEventually(() => expect(actor.getFlag("splittermond", "eventCount")).to.equal(2), 5000);
+                expect(messages(actor)).to.have.length(2);
+                expect(messages(actor)[1].content).to.include(
+                    foundryApi.format("splittermond.combatEffect.statusEffectActivated.elapsed", {
+                        onTick: "8",
+                        activationNo: "2",
+                        maxActivation: "3",
+                    })
+                );
+            })
+        )
+    );
+
+    it(
+        "keeps the first event due when enabling transfer of a backdated bonus",
+        withWorldTimeClock(
+            withActor(async (actor) => {
+                await foundryApi.time.set(100);
+                const [status] = await actor.createEmbeddedDocuments("Item", [
+                    {
+                        type: "statuseffect",
+                        name: "Changing transfer",
+                        system: { combatEvent: { interval: 4, repeats: 2 } },
+                        effects: [timedBonus("First", 8), { ...timedBonus("Pending", 9), transfer: false }],
+                    },
+                ]);
+                const [first, pending] = status.effects;
+                await foundryApi.time.advance(1);
+                await pending.update({ transfer: true, start: { time: 99 } });
+                await first.update({ disabled: true });
+
+                const marker = actor.getVirtualStatusTokens(10).find((token) => token.statusId === status.id);
+                expect(marker, "first occurrence remains due at 102 seconds").to.include({
+                    startTick: 12,
+                    completed: 0,
+                });
+                await foundryApi.time.advance(1);
+                await expectMessages(actor, 1);
+            })
+        )
+    );
+
     for (const shortFirst of [true, false]) {
         it(
             shortFirst
@@ -298,6 +372,21 @@ export function statusEventTests(this: Mocha.Suite, { it }: QuenchBatchContext) 
                 await foundryApi.time.advance(3600);
                 await synchronizeWorldTime();
                 expect(messages(actor)).to.have.length(1);
+            })
+        )
+    );
+
+    it(
+        "offers to end a condition again at its extended deadline",
+        withWorldTimeClock(
+            withActor(async (actor) => {
+                const effect = await dropCondition(actor, frightened);
+                await foundryApi.time.advance(3600);
+                await expectMessages(actor, 1);
+                await effect.update({ duration: { value: 3601, units: "seconds" } });
+                await foundryApi.time.advance(1);
+                await expectMessages(actor, 2);
+                expect(messages(actor)[1].content).to.include("remove-status");
             })
         )
     );

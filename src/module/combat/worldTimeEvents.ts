@@ -9,7 +9,7 @@ import type { VirtualToken } from "./VirtualToken";
 import { statusEventSchedule } from "./statusEventSchedule";
 
 // The first applicable effect sets the initial cadence, the last to end bounds it.
-export function eventTiming(item: Item) {
+export function eventTiming(item: Item, added?: SplittermondActiveEffect) {
     let effect: SplittermondActiveEffect | undefined;
     let multiple = false;
     let start: number | undefined;
@@ -26,7 +26,8 @@ export function eventTiming(item: Item) {
         effect ??= candidate;
         if (!canTrigger(candidate)) continue;
         const from = candidate.worldTimeStart;
-        if (from !== undefined) start = Math.min(start ?? from, from);
+        // A newly transferred bonus can extend an existing sequence, but cannot move its first tick.
+        if (candidate !== added && from !== undefined) start = Math.min(start ?? from, from);
         const end = (from ?? 0) + (candidate.duration.seconds ?? 0);
         if (end > latest || (end === latest && candidate.id < effect.id)) {
             effect = candidate;
@@ -144,6 +145,7 @@ function lastActivation(timer: Timer): number {
         timer.status?.getFlag("splittermond", "lastStatusEvent") ??
         timer.source.getFlag("splittermond", "lastStatusEvent");
     if (!saved || typeof saved !== "object" || !("start" in saved) || saved.start !== timer.start) return 0;
+    if (timer.expiryOnly && "end" in saved && saved.end !== timer.start + timer.seconds) return 0;
     return "number" in saved && typeof saved.number === "number" ? saved.number : 0;
 }
 
@@ -179,8 +181,10 @@ export function collectStatusEvents(
     for (const { timer, schedule } of schedules(actor, effects, previous, now)) {
         if (schedule.first > schedule.last) continue;
         const { interval, period, times, first, last } = schedule;
+        const next = timer.status ? Math.max(first, lastActivation(timer) + 1) : first;
+        if (next > last) continue;
         const token = eventToken(timer, interval, times);
-        for (let number = first; number <= last; number++) {
+        for (let number = next; number <= last; number++) {
             events.push({ timer, time: timer.start + period * number, number, token });
         }
     }
@@ -198,7 +202,7 @@ export function dispatchStatusEvents(events: PendingEvent[]) {
     }
 }
 
-async function sendEvent({ timer, number, token }: PendingEvent) {
+async function sendEvent({ timer, number, token, time }: PendingEvent) {
     const { source, status, start } = timer;
     const actor = source.actor;
     if (!actor || (status && lastActivation(timer) >= number)) return;
@@ -215,9 +219,10 @@ async function sendEvent({ timer, number, token }: PendingEvent) {
     } else if (source instanceof SplittermondActiveEffect && source.worldTimeStart !== start) return;
     // A pure notice belongs to the chat card. Writing its receipt to an embedded effect would
     // reset the actor again for every effect expiring in the same clock update.
-    const expiry = status ? undefined : { effect: expiryIdentity(source), start };
+    const expiry = status ? undefined : { effect: expiryIdentity(source), start, end: time };
     if (status) {
-        await status.setFlag("splittermond", "lastStatusEvent", { start, number });
+        const receipt = timer.expiryOnly ? { start, number, end: time } : { start, number };
+        await status.setFlag("splittermond", "lastStatusEvent", receipt);
     } else if (expiry && hasExpiryMessage(expiry)) return;
     if (token.postDescription) {
         try {
@@ -240,7 +245,7 @@ async function sendEvent({ timer, number, token }: PendingEvent) {
     }
 }
 
-function hasExpiryMessage(expiry: { effect: string; start: number }): boolean {
+function hasExpiryMessage(expiry: { effect: string; start: number; end: number }): boolean {
     return foundryApi.messages.some((message) => {
         const receipt = message.getFlag("splittermond", "effectExpiry");
         return (
@@ -249,7 +254,8 @@ function hasExpiryMessage(expiry: { effect: string; start: number }): boolean {
             "effect" in receipt &&
             "start" in receipt &&
             receipt.effect === expiry.effect &&
-            receipt.start === expiry.start
+            receipt.start === expiry.start &&
+            (!("end" in receipt) || receipt.end === expiry.end)
         );
     });
 }

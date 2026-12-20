@@ -1,19 +1,42 @@
 import { expect } from "chai";
+import sinon from "sinon";
 import type { QuenchBatchContext } from "@ethaks/fvtt-quench";
 import { foundryApi } from "module/api/foundryApi";
 import type { WorldTime } from "module/api/foundryTypes";
 import { FoundryActiveEffect } from "module/api/ActiveEffect";
 import { withActor, withUnlinkedToken, withWorldTimeClock } from "../fixtures";
+import { renderCombatTracker, withClockCombat } from "../worldTime.fixtures";
 
 declare const game: {
     time: WorldTime & { sync(): Promise<unknown> };
     settings: { get(namespace: "core", key: "time"): number };
 };
-declare const ui: { players: { element: HTMLElement } };
+declare const ui: {
+    players: { element: HTMLElement };
+    combat: { render(options: { parts: string[] }): Promise<unknown> };
+};
 
 export function worldTimeApiTests(this: Mocha.Suite, { it }: QuenchBatchContext) {
     // Include the round trips needed to restore the native clock on slower connections.
     this.timeout(10000);
+
+    it(
+        "refreshes only the tracker part when a viewed combatant is affected",
+        withClockCombat(async (_combat, actor) => {
+            await renderCombatTracker();
+            const render = sinon.spy(ui.combat, "render");
+            try {
+                foundryApi.refreshCombatTracker(new Set());
+                sinon.assert.notCalled(render);
+                foundryApi.refreshCombatTracker(new Set([actor]));
+                sinon.assert.calledOnce(render);
+                await render.firstCall.returnValue;
+                expect(render.firstCall.args[0].parts).to.deep.equal(["tracker"]);
+            } finally {
+                render.restore();
+            }
+        })
+    );
 
     it(
         "prepares the native duration and restores actor data from its source",

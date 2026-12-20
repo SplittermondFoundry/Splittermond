@@ -251,6 +251,28 @@ export function timedEffectTests(this: Mocha.Suite, { it }: QuenchBatchContext) 
     );
 
     it(
+        "announces a new expiry after extending an expired effect but not when crossing the same deadline again",
+        withWorldTimeClock(
+            withActor(async (actor) => {
+                await foundryApi.time.set(100);
+                const [effect] = await actor.createEmbeddedDocuments("ActiveEffect", [damageReduction()]);
+                await foundryApi.time.advance(1);
+                await expectStatusMessages(actor, 1);
+
+                await effect.update({ duration: { value: 2.5, units: "seconds" } });
+                expect(actor.getVirtualStatusTokens(10)[0]).to.include({ startTick: 13 });
+                await foundryApi.time.advance(1.5);
+                await expectStatusMessages(actor, 2);
+
+                await foundryApi.time.advance(-0.5);
+                await foundryApi.time.advance(0.5);
+                await synchronizeWorldTime();
+                expect(statusMessages(actor)).to.have.length(2);
+            })
+        )
+    );
+
+    it(
         "resets the actor once per boundary crossing when two effects expire together",
         withWorldTimeClock(
             withActor(async (actor) => {

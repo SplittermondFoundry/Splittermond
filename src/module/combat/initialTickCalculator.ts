@@ -1,4 +1,5 @@
 import type SplittermondItem from "module/item/item";
+import type { SplittermondActiveEffect } from "module/activeEffect/SplittermondActiveEffect";
 import { foundryApi } from "module/api/foundryApi";
 import type SplittermondCombat from "module/combat/combat";
 import type { StatusEffectDataModel } from "module/item/dataModel/StatusEffectDataModel";
@@ -50,26 +51,39 @@ export function registerStatusEventTiming() {
         changes["system.combatEvent.worldTimeStart"] = clockStart(currentTick(item), period, startTick);
     });
 
+    foundryApi.hooks.on("createActiveEffect", anchorSharedClock);
+    foundryApi.hooks.on(
+        "updateActiveEffect",
+        (effect: SplittermondActiveEffect, changes: object, options: object, userId: string) => {
+            if (
+                "transfer" in changes ||
+                foundryApi.utils.resolveProperty(changes, "flags.splittermond.durationMode") === "timed"
+            )
+                anchorSharedClock(effect, options, userId);
+        }
+    );
+
     // Existing status items may have only a combat tick. Start unanchored timers at load, without replaying past actions.
     foundryApi.hooks.once("ready", () => {
         if (!isFirstActiveGM(foundryApi.currentUser, foundryApi.users)) return;
         for (const actor of foundryApi.getAllActors()) {
-            for (const item of actor.items) {
-                if (item.type !== "statuseffect") continue;
-                const { interval, startTick, worldTimeStart } = (item.system as StatusEffectDataModel).combatEvent;
-                if (interval && interval > 0 && worldTimeStart == null) {
-                    const { multiple, start } = eventTiming(item);
-                    if (start !== undefined && !multiple) continue;
-                    void item
-                        .update({
-                            "system.combatEvent.worldTimeStart":
-                                start ?? clockStart(currentTick(item), interval, startTick),
-                        })
-                        .catch((error: unknown) =>
-                            console.error("Splittermond | Failed to initialize status event", error)
-                        );
-                }
-            }
+            for (const item of actor.items) initializeClock(item);
         }
     });
+}
+
+function anchorSharedClock(effect: SplittermondActiveEffect, _options: object, userId: string) {
+    if (userId !== foundryApi.currentUser.id || !effect.item || !effect.actor) return;
+    if (effect.transfer && effect.durationMode === "timed") initializeClock(effect.item, effect);
+}
+
+function initializeClock(item: Item, added?: SplittermondActiveEffect) {
+    if (item.type !== "statuseffect") return;
+    const { interval, startTick, worldTimeStart } = (item.system as StatusEffectDataModel).combatEvent;
+    if (!interval || worldTimeStart != null) return;
+    const { multiple, start } = eventTiming(item, added);
+    if (!multiple && (added || start !== undefined)) return;
+    void item
+        .update({ "system.combatEvent.worldTimeStart": start ?? clockStart(currentTick(item), interval, startTick) })
+        .catch((error: unknown) => console.error("Splittermond | Failed to initialize status event", error));
 }

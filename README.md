@@ -152,7 +152,8 @@ Die Tickleiste zeigt den Ablauf zeitlich begrenzter aktiver Effekte an, sobald d
 Anzeigebereich fällt. Das gilt auch für selbst erstellte Effekte und für Effekte, die ein Item überträgt.
 Beim Ablauf erscheint eine Meldung im Chat. Der Effekt und sein Item bleiben auf dem Bogen.
 Beim Zurückstellen der Zeit kann der Marker wieder erscheinen. Solange die Ablaufmeldung im Chat
-vorhanden ist, erzeugt derselbe Ablauf keine zweite Meldung.
+vorhanden ist, erzeugt derselbe Ablauf keine zweite Meldung. Wird ein abgelaufener Effekt verlängert,
+erscheint zum neuen Ablaufzeitpunkt wieder eine Meldung.
 
 Jeder **Zustand** kann unter **Kampf-Ereignis** eine Auslösezeit in Ticks, eine Anzahl der Auslösungen
 und ein Makro erhalten. Das funktioniert auch ohne aktiven Effekt. Beispielsweise löst ein Intervall
@@ -163,8 +164,8 @@ Kampfes ab der Anwendung. Ein älterer Zustand ohne gespeicherten Zeitbezug begi
 mit aktiver Spielleitung, sofern kein Kampftermin oder Effektstart vorliegt.
 
 Bei mehreren zeitlich begrenzten Effekten eines Zustands endet jeder Bonus für sich. Ohne eigenen
-Starttermin zählt beim Anwenden der früheste Beginn der anwendbaren übertragenen Effekte. Wird einer
-der Boni deaktiviert oder wieder aktiviert, bleibt der Rhythmus erhalten. Das späteste Ende der
+Starttermin zählt beim Anwenden der früheste Beginn der anwendbaren übertragenen Effekte. Der Rhythmus
+bleibt erhalten, wenn ein Bonus hinzukommt, deaktiviert oder wieder aktiviert wird. Das späteste Ende der
 anwendbaren Effekte begrenzt die Ereignisfolge. Intervall und Anzahl der Wiederholungen legt der Zustand fest.
 Fallen das letzte Ereignis und das Ende der Dauer zusammen, genügt die Zustandskarte.
 Bei **Angsterfüllt** erscheint nach
