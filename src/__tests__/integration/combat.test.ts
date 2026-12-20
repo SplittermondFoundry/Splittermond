@@ -66,6 +66,7 @@ export function combatTest(context: QuenchBatchContext) {
                 {
                     type: "base",
                     actorId: actor.id,
+                    actorLink: true,
                     x: scene._viewPosition.x,
                     y: scene._viewPosition.y,
                 },

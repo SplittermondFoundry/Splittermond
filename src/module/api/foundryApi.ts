@@ -194,13 +194,17 @@ export const foundryApi = new (class FoundryApi {
         }
     }
 
-    getCombatForActor(actor: Actor): FoundryCombat | null {
-        for (const combat of foundryApi.combats) {
-            if (combat.combatants.some((c: FoundryCombatant) => c.actorId === actor.id)) {
-                return combat;
-            }
+    getCombatantForActor(actor: Actor): FoundryCombatant | null {
+        // Unlinked tokens share the base actor's ID, but have independent effects and clocks.
+        for (const combat of this.combats) {
+            const combatant = combat.combatants.find((entry) => entry.actor === actor);
+            if (combatant) return combatant;
         }
         return null;
+    }
+
+    getCombatForActor(actor: Actor): FoundryCombat | null {
+        return this.getCombatantForActor(actor)?.combat ?? null;
     }
 
     getAllActors(): Actor[] {

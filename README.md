@@ -179,6 +179,11 @@ Ein Kampfwechsel setzt die Restzeit nicht zurück. Große Zeitschritte lösen al
 zeitlicher Reihenfolge aus. Schaden wird weiterhin über die Gruppe abgewickelt.
 
 Die erste aktive Spielleitung übernimmt die Chatmeldungen und gegebenenfalls hinterlegte Makros.
+Die Tickleiste zeigt Termine nur für sichtbare Kampfteilnehmer. Bei Bruchteilen eines Ticks erscheint
+jeder Termin auf dem nächsten ganzen Tick. Der Zeitpunkt der Auslösung bleibt unverändert.
+Öffentliche Chatkarten gibt es für sichtbare Kampfteilnehmer in der aktiven Szene oder einem szenenübergreifenden
+Kampf und außerhalb des Kampfes für sichtbare Tokens der aktiven Szene. In allen anderen Fällen erhalten
+nur die Spielleitung und Personen mit Besitzerrechten am Akteur die Karte.
 Auch wenn die Chatmeldung fehlschlägt, wird das zugehörige Makro einmal ausgeführt.
 Der Zustand oder sein Effekt merkt sich die Nummer der letzten Auslösung. Beim Zurückstellen der Zeit bleibt sie erhalten,
 damit derselbe Termin beim erneuten Vorstellen nicht noch einmal ausgelöst wird. Die letzte Chatkarte

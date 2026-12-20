@@ -4,8 +4,11 @@ import type { QuenchBatchContext } from "@ethaks/fvtt-quench";
 import { foundryApi } from "module/api/foundryApi";
 import type { WorldTime } from "module/api/foundryTypes";
 import { FoundryActiveEffect } from "module/api/ActiveEffect";
-import { withActor, withUnlinkedToken, withWorldTimeClock } from "../fixtures";
-import { renderCombatTracker, withClockCombat } from "../worldTime.fixtures";
+import { FoundryCombat } from "module/api/Combat";
+import { pauseWorldTime } from "module/worldTime/settings";
+import { cleanupInOrder } from "../cleanup";
+import { deleteTestCombats, withActor, withUnlinkedToken, withWorldTimeClock } from "../fixtures";
+import { renderCombatTracker, withClockCombat, withWorldTime } from "../worldTime.fixtures";
 
 declare const game: {
     time: WorldTime & { sync(): Promise<unknown> };
@@ -19,6 +22,53 @@ declare const ui: {
 export function worldTimeApiTests(this: Mocha.Suite, { it }: QuenchBatchContext) {
     // Include the round trips needed to restore the native clock on slower connections.
     this.timeout(10000);
+
+    it(
+        "returns a promise that settles after the world setting is available",
+        withWorldTime(async () => {
+            const write = foundryApi.settings.set("splittermond", pauseWorldTime.key, true);
+            await write;
+
+            expect(write).to.be.instanceOf(Promise);
+            expect(pauseWorldTime.get()).to.equal(true);
+        })
+    );
+
+    it(
+        "distinguishes unlinked tokens of one actor in separate combats",
+        withUnlinkedToken(async (first) => {
+            const scene = first.parent;
+            const actorId = first.actor.id;
+            const [second] = (await scene.createEmbeddedDocuments("Token", [
+                { actorId, actorLink: false, hidden: true, x: first.x, y: first.y },
+            ])) as TokenDocument[];
+            const combats: FoundryDocument[] = [];
+            try {
+                for (const token of [first, second]) {
+                    const combat = await FoundryCombat.create({ active: false, scene: scene.id });
+                    combats.push(combat);
+                    await combat.createEmbeddedDocuments("Combatant", [
+                        { actorId, sceneId: scene.id, tokenId: token.id, hidden: token.hidden },
+                    ]);
+                }
+
+                expect(first.hidden).to.equal(false);
+                expect(second.hidden).to.equal(true);
+                const fighter = foundryApi.getCombatantForActor(second.actor);
+                expect(fighter?.token).to.equal(second);
+                expect(fighter?.hidden).to.equal(true);
+                expect(fighter?.combat.scene?.active).to.be.a("boolean");
+                expect(foundryApi.getCombatForActor(first.actor)).to.equal(combats[0]);
+                expect(foundryApi.getCombatForActor(second.actor)).to.equal(combats[1]);
+                expect(foundryApi.getCombatForActor(foundryApi.collections.actors.get(actorId)!)).to.be.null;
+            } finally {
+                await cleanupInOrder(
+                    () => deleteTestCombats(combats.map((combat) => combat.id)),
+                    () => scene.deleteEmbeddedDocuments("Token", [second.id])
+                );
+            }
+        })
+    );
 
     it(
         "refreshes only the tracker part when a viewed combatant is affected",

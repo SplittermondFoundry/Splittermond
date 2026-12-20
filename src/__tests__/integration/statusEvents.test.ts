@@ -10,7 +10,7 @@ import {
     expectStatusMessages as expectMessages,
     statusMessages as messages,
 } from "./conditionFixtures";
-import { withActor, withUnlinkedToken, withWorldTimeClock } from "./fixtures";
+import { withActor, withPlayer, withUnlinkedToken, withWorldTimeClock } from "./fixtures";
 import { synchronizeWorldTime, withClockCombat } from "./worldTime.fixtures";
 import { pauseWorldTime } from "module/worldTime/settings";
 import { passesEventually } from "../util";
@@ -35,6 +35,73 @@ function timedBonus(name: string, value: number) {
 export function statusEventTests(this: Mocha.Suite, { it }: QuenchBatchContext) {
     // One jump can require six flag writes, six chat documents and their notification cleanup.
     this.timeout(15000);
+
+    it(
+        "keeps the original fractional deadline and fires twice by the third tick",
+        withClockCombat(async (combat, actor) => {
+            await combat.startCombat();
+            await actor.createEmbeddedDocuments("Item", [
+                { type: "statuseffect", name: "Pulse", system: { combatEvent: { interval: 1.5, repeats: 3 } } },
+            ]);
+
+            expect(actor.getVirtualStatusTokens(10)[0]).to.include({ startTick: 11.5, interval: 1.5 });
+            await foundryApi.time.advance(1.5);
+            await expectMessages(actor, 2);
+        })
+    );
+
+    it(
+        "limits hidden event and expiry cards to GMs and owners while still running macros",
+        withPlayer(async (player) => {
+            await withClockCombat(async (combat, actor, id) => {
+                await combat.startCombat();
+                const fighter = combat.combatants.get(id)!;
+                await fighter.update({ hidden: true });
+                await using macro = await createCountingMacro();
+                const gms = foundryApi.users.filter((user) => user.isGM).map((user) => user.id);
+                await actor.createEmbeddedDocuments("Item", [
+                    {
+                        type: "statuseffect",
+                        name: "Hidden pulse",
+                        system: { combatEvent: { interval: 2, repeats: 1, macroRef: { uuid: macro.uuid } } },
+                    },
+                ]);
+                await foundryApi.time.advance(1);
+                await expectMessages(actor, 1);
+                await passesEventually(() => expect(actor.getFlag("splittermond", "eventCount")).to.equal(1), 5000);
+                expect(messages(actor)[0].whisper).to.have.members(gms);
+
+                await actor.update({ ownership: { [player.id]: 3 } });
+                await actor.createEmbeddedDocuments("ActiveEffect", [timedBonus("Private", 1)]);
+                await foundryApi.time.advance(1);
+                await expectMessages(actor, 2);
+                expect(messages(actor)[1].whisper).to.have.members([...gms, player.id]);
+
+                await fighter.update({ hidden: false });
+                await actor.createEmbeddedDocuments("ActiveEffect", [timedBonus("Public", 1)]);
+                await foundryApi.time.advance(1);
+                await expectMessages(actor, 3);
+                expect(messages(actor)[2].whisper).to.be.empty;
+            })();
+        })
+    );
+
+    it(
+        "keeps expiry cards of hidden unlinked tokens private outside combat",
+        withWorldTimeClock(
+            withUnlinkedToken(async (token) => {
+                await token.update({ hidden: true });
+                await token.actor.createEmbeddedDocuments("ActiveEffect", [timedBonus("Hidden", 1)]);
+
+                await foundryApi.time.advance(1);
+                await expectMessages(token.actor, 1);
+
+                expect(messages(token.actor)[0].whisper).to.have.members(
+                    foundryApi.users.filter((user) => user.isGM).map((user) => user.id)
+                );
+            })
+        )
+    );
 
     it(
         "runs a custom status without any ActiveEffect on the same clock before, during and after combat",

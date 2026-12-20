@@ -172,6 +172,7 @@ declare global {
         readonly parent: FoundryDocument;
         actor: Actor;
         actorLink: boolean;
+        readonly hidden: boolean;
         x: number;
         y: number;
         get object(): Token;

@@ -1,5 +1,6 @@
 import { SplittermondActiveEffect } from "module/activeEffect/SplittermondActiveEffect";
 import { foundryApi } from "module/api/foundryApi";
+import type { FoundryCombatant } from "module/api/foundryTypes";
 import type { StatusEffectDataModel } from "module/item/dataModel/StatusEffectDataModel";
 import { prepareStatusEffectMessage } from "module/util/chat";
 import { executeStatusMacro } from "module/util/combatEventMacroExecution";
@@ -158,7 +159,7 @@ export function tokensForBar(actor: Actor, currentTick: number): VirtualToken[] 
         const delivered = timer.status ? lastActivation(timer) : 0;
         const completed = Math.max(last, times * period === timer.seconds ? Math.min(delivered, times - 1) : delivered);
         if (completed >= times) continue;
-        const firstTick = currentTick + Math.ceil((timer.start + period - now) / secondsPerTick());
+        const firstTick = currentTick + (timer.start + period - now) / secondsPerTick();
         tokens.push({ ...eventToken(timer, firstTick, times), completed });
     }
     return tokens;
@@ -224,6 +225,7 @@ async function sendEvent({ timer, number, token, time }: PendingEvent) {
         const receipt = timer.expiryOnly ? { start, number, end: time } : { start, number };
         await status.setFlag("splittermond", "lastStatusEvent", receipt);
     } else if (expiry && hasExpiryMessage(expiry)) return;
+    const combatant = foundryApi.getCombatantForActor(actor);
     if (token.postDescription) {
         try {
             const data = await prepareStatusEffectMessage(actor, {
@@ -232,17 +234,27 @@ async function sendEvent({ timer, number, token, time }: PendingEvent) {
                 maxActivation: token.times,
                 onTick: token.interval * number,
             });
-            await foundryApi.createChatMessage(
-                expiry ? { ...data, flags: { splittermond: { effectExpiry: expiry } } } : data
-            );
+            await foundryApi.createChatMessage({
+                ...data,
+                whisper: eventRecipients(actor, combatant),
+                ...(expiry && { flags: { splittermond: { effectExpiry: expiry } } }),
+            });
         } catch (error) {
             console.error("Splittermond | Failed to post status message", error);
         }
     }
-    if (token.macroRef?.uuid) {
-        const combatant = foundryApi.getCombatForActor(actor)?.combatants.find((entry) => entry.actor === actor);
-        await executeStatusMacro(token, actor, combatant?.token);
-    }
+    if (token.macroRef?.uuid) await executeStatusMacro(token, actor, combatant?.token);
+}
+
+function eventRecipients(actor: Actor, combatant: FoundryCombatant | null): string[] {
+    // The GM advances time for actors across all scenes. Only publicly represented actors get public cards.
+    const visible = combatant
+        ? !combatant.hidden && !combatant.token?.hidden && (!combatant.combat.scene || combatant.combat.scene.active)
+        : foundryApi.scenes.some((scene) => scene.active && scene.tokens.some((t) => !t.hidden && t.actor === actor));
+    if (visible) return [];
+    return foundryApi.users
+        .filter((user) => user.isGM || actor.testUserPermission(user, "OWNER"))
+        .map((user) => user.id);
 }
 
 function hasExpiryMessage(expiry: { effect: string; start: number; end: number }): boolean {

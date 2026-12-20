@@ -19,6 +19,10 @@ import type { FoundryActiveEffect } from "module/api/ActiveEffect";
 
 const maximumTickSpan = 1000;
 
+function markerTick(token: VirtualToken, index: number) {
+    return Math.ceil(token.startTick + index * token.interval);
+}
+
 export default class TickBarHud extends SplittermondApplication {
     viewed: SplittermondCombat | null = null;
     viewedTick: number = 0;
@@ -110,7 +114,7 @@ export default class TickBarHud extends SplittermondApplication {
                 combatant: FoundryCombatant;
                 virtualTokens: VirtualToken[];
             }[] = combat.combatants.contents
-                .filter((combatant) => !!combatant.actor) //safeguard against combatants whose actor got deleted
+                .filter((c) => c.actor && c.visible && !c.isDefeated && (c.isOwner || (!c.hidden && !c.token?.hidden)))
                 .map((e) => {
                     return {
                         combatant: e,
@@ -131,9 +135,9 @@ export default class TickBarHud extends SplittermondApplication {
             const limit = this.minTick + maximumTickSpan;
             this.maxTick = Math.min(limit, Math.max(Math.max(...iniData) + 25, this.minTick + 25, 50));
             for (const token of statusOnCombatants.flatMap(({ virtualTokens }) => virtualTokens)) {
-                const next = token.startTick + (token.completed ?? 0) * token.interval;
+                const next = markerTick(token, token.completed ?? 0);
                 if (next > limit) continue;
-                const last = token.startTick + (token.times - 1) * token.interval;
+                const last = markerTick(token, token.times - 1);
                 this.maxTick = Math.max(this.maxTick, Math.min(last + 25, limit));
             }
             for (let tickNumber = this.minTick; tickNumber <= this.maxTick; tickNumber++) {
@@ -191,7 +195,7 @@ export default class TickBarHud extends SplittermondApplication {
             for (const { combatant, virtualTokens } of statusOnCombatants) {
                 for (const token of virtualTokens) {
                     for (let index = token.completed ?? 0; index < token.times; index++) {
-                        const onTick = index * token.interval + token.startTick;
+                        const onTick = markerTick(token, index);
                         if (onTick > this.maxTick) break;
                         data.ticks[onTick - this.minTick]?.statusEffects.push({
                             id: combatant.id,
@@ -528,7 +532,7 @@ export function initTickBarHud(splittermond: Record<string, unknown>) {
         const actor = document.actor;
         if (!actor) return;
         if (document.documentName === "Item" && document.type !== "statuseffect" && !document.effects.size) return;
-        const combatant = foundryApi.combat?.combatants.find((c) => c.actorId === actor.id);
+        const combatant = foundryApi.combat?.combatants.find((c) => c.actor === actor);
         if (combatant) {
             renderForActiveCombatant(combatant);
         }

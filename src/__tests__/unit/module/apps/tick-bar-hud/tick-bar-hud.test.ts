@@ -306,6 +306,54 @@ describe("TickBarHud", () => {
             expect(tick10?.combatants[0].hidden).to.be.false;
         });
 
+        it("only projects markers and extends the bar for fighters visible to this viewer", async () => {
+            const combat = createCombat(sandbox, { isActive: true, started: true });
+            for (const props of [
+                { visible: false },
+                { isDefeated: true },
+                { hidden: true, isOwner: false },
+                { hidden: true, isOwner: true },
+            ]) {
+                const fighter = addNewCombatant(sandbox, combat, { initiative: 10, ...props });
+                addToCombatTurns(combat, fighter);
+                fighter.actor.getVirtualStatusTokens.returns([
+                    {
+                        name: "Timer",
+                        img: "",
+                        description: "",
+                        interval: 1,
+                        times: 1,
+                        startTick: props.isOwner ? 20 : 400,
+                    },
+                ]);
+            }
+            sandbox.stub(foundryApi, "combats").get(() => [combat]);
+
+            const bar = new TickBarHud();
+            const { ticks } = await bar._prepareContext({ parts: [] });
+
+            expect(ticks.filter((tick) => tick.statusEffects.length).map((tick) => tick.tickNumber)).to.deep.equal([
+                20,
+            ]);
+            expect(bar.maxTick).to.equal(50);
+        });
+
+        it("rounds each occurrence to the first whole tick on or after its own deadline", async () => {
+            const combat = createCombat(sandbox, { isActive: true, started: true });
+            const fighter = addNewCombatant(sandbox, combat, { initiative: 10 });
+            addToCombatTurns(combat, fighter);
+            fighter.actor.getVirtualStatusTokens.returns([
+                { name: "Pulse", img: "", description: "", interval: 1.5, times: 3, startTick: 11.5 },
+            ]);
+            sandbox.stub(foundryApi, "combats").get(() => [combat]);
+
+            const { ticks } = await new TickBarHud()._prepareContext({ parts: [] });
+
+            expect(ticks.filter((tick) => tick.statusEffects.length).map((tick) => tick.tickNumber)).to.deep.equal([
+                12, 13, 15,
+            ]);
+        });
+
         it("should populate status effects on appropriate ticks", async () => {
             // Setup: Mock combatants with virtual status tokens
             const combat = createCombat(sandbox, { isActive: true, started: true });
