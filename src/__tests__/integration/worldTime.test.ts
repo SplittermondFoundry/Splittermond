@@ -259,6 +259,19 @@ export function worldTimeTests(this: Mocha.Suite, { it }: QuenchBatchContext) {
     );
 
     it(
+        "adds overlapping turn costs to the latest initiative and advances world time for both",
+        withClockCombat(async (combat) => {
+            await combat.startCombat();
+            const baseline = foundryApi.time.worldTime;
+
+            await Promise.all([combat.nextTurn(2), combat.nextTurn(3)]);
+
+            expect(combat.currentTick).to.equal(15);
+            expect(foundryApi.time.worldTime - baseline).to.equal(2.5);
+        })
+    );
+
+    it(
         "preserves a HUD minute clicked while a two-tick combat update is being committed",
         withClockCombat(async (combat, _actor, id) => {
             await combat.startCombat();

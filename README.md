@@ -132,6 +132,8 @@ gespeicherten Resttick und keine zweite, nur für Effekte laufende Zeit. Ein Zei
 Nullpunkt zurückstellen. Direkte Zeitaufrufe anderer Module werden durch diesen Adapter nicht korrigiert.
 Manuelle Zeitänderungen und Kampfaktionen werden auf demselben Client gemeinsam nacheinander verarbeitet,
 damit überlappende Speichervorgänge keinen Zeitfortschritt überschreiben.
+Werden derselben Figur kurz hintereinander Ticks hinzugefügt, zählen beide Aktionen ab der jeweils
+aktuellen Initiative.
 
 Zeitlich begrenzte Systemeffekte beginnen beim Anwenden auf einen Akteur. Das gilt auch für Effekte,
 die ein Item überträgt. Ein ausdrücklich gesetzter Start bleibt erhalten. Da Foundry Start und Dauer in
@@ -161,8 +163,9 @@ Kampfes ab der Anwendung. Ein älterer Zustand ohne gespeicherten Zeitbezug begi
 mit aktiver Spielleitung, sofern kein Kampftermin oder Effektstart vorliegt.
 
 Bei mehreren zeitlich begrenzten Effekten eines Zustands endet jeder Bonus für sich. Ohne eigenen
-Starttermin zählt der früheste Beginn der anwendbaren übertragenen Effekte. Ihr spätestes Ende
-begrenzt die Ereignisfolge. Intervall und Anzahl der Wiederholungen legt der Zustand fest.
+Starttermin zählt beim Anwenden der früheste Beginn der anwendbaren übertragenen Effekte. Wird einer
+der Boni deaktiviert oder wieder aktiviert, bleibt der Rhythmus erhalten. Das späteste Ende der
+anwendbaren Effekte begrenzt die Ereignisfolge. Intervall und Anzahl der Wiederholungen legt der Zustand fest.
 Fallen das letzte Ereignis und das Ende der Dauer zusammen, genügt die Zustandskarte.
 Bei **Angsterfüllt** erscheint nach
 einer Stunde eine Chatkarte zum Beenden des Zustands, auch außerhalb eines Kampfes.
@@ -175,6 +178,7 @@ Ein Kampfwechsel setzt die Restzeit nicht zurück. Große Zeitschritte lösen al
 zeitlicher Reihenfolge aus. Schaden wird weiterhin über die Gruppe abgewickelt.
 
 Die erste aktive Spielleitung übernimmt die Chatmeldungen und gegebenenfalls hinterlegte Makros.
+Auch wenn die Chatmeldung fehlschlägt, wird das zugehörige Makro einmal ausgeführt.
 Der Zustand oder sein Effekt merkt sich die Nummer der letzten Auslösung. Beim Zurückstellen der Zeit bleibt sie erhalten,
 damit derselbe Termin beim erneuten Vorstellen nicht noch einmal ausgelöst wird. Die letzte Chatkarte
 erlaubt das Entfernen des Zustands. Abgelaufene Effekte bleiben bis zum Entfernen auf dem Bogen.

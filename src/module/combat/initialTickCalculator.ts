@@ -22,9 +22,11 @@ export function registerStatusEventTiming() {
         const { interval, startTick } = (item.system as StatusEffectDataModel).combatEvent;
         if (!interval) return;
         const tick = currentTick(item);
-        // Keep the editable combat tick, but anchor events without a timed effect to the world clock.
         const first = tick == null ? startTick : tick + interval;
-        const worldTimeStart = eventTiming(item).effect && !startTick ? null : clockStart(tick, interval, first);
+        // A single timer follows edits to its effect. Several bonuses share one stable event clock.
+        const { effect, start, multiple } = eventTiming(item);
+        let worldTimeStart = multiple ? start : null;
+        if (!effect || startTick) worldTimeStart = clockStart(tick, interval, first);
         item.updateSource({
             flags: { splittermond: { lastStatusEvent: null } },
             system: { combatEvent: { startTick: first, worldTimeStart } },
@@ -53,12 +55,15 @@ export function registerStatusEventTiming() {
         if (!isFirstActiveGM(foundryApi.currentUser, foundryApi.users)) return;
         for (const actor of foundryApi.getAllActors()) {
             for (const item of actor.items) {
-                if (item.type !== "statuseffect" || eventTiming(item).start !== undefined) continue;
+                if (item.type !== "statuseffect") continue;
                 const { interval, startTick, worldTimeStart } = (item.system as StatusEffectDataModel).combatEvent;
                 if (interval && interval > 0 && worldTimeStart == null) {
+                    const { multiple, start } = eventTiming(item);
+                    if (start !== undefined && !multiple) continue;
                     void item
                         .update({
-                            "system.combatEvent.worldTimeStart": clockStart(currentTick(item), interval, startTick),
+                            "system.combatEvent.worldTimeStart":
+                                start ?? clockStart(currentTick(item), interval, startTick),
                         })
                         .catch((error: unknown) =>
                             console.error("Splittermond | Failed to initialize status event", error)

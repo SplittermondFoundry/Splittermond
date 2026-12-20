@@ -8,9 +8,10 @@ import { secondsPerTick } from "module/worldTime/time";
 import type { VirtualToken } from "./VirtualToken";
 import { statusEventSchedule } from "./statusEventSchedule";
 
-// The first applicable effect sets the cadence, the last to end bounds it.
+// The first applicable effect sets the initial cadence, the last to end bounds it.
 export function eventTiming(item: Item) {
     let effect: SplittermondActiveEffect | undefined;
+    let multiple = false;
     let start: number | undefined;
     let latest = -Infinity;
     for (const candidate of item.effects) {
@@ -21,6 +22,7 @@ export function eventTiming(item: Item) {
         )
             continue;
         // A disabled timer is different from a condition with no timer at all.
+        if (effect) multiple = true;
         effect ??= candidate;
         if (!canTrigger(candidate)) continue;
         const from = candidate.worldTimeStart;
@@ -31,7 +33,7 @@ export function eventTiming(item: Item) {
             latest = end;
         }
     }
-    return { effect, start: start ?? effect?.worldTimeStart };
+    return { effect, start: start ?? effect?.worldTimeStart, multiple };
 }
 
 interface Timer {
@@ -218,15 +220,19 @@ async function sendEvent({ timer, number, token }: PendingEvent) {
         await status.setFlag("splittermond", "lastStatusEvent", { start, number });
     } else if (expiry && hasExpiryMessage(expiry)) return;
     if (token.postDescription) {
-        const data = await prepareStatusEffectMessage(actor, {
-            virtualToken: token,
-            activationNo: number,
-            maxActivation: token.times,
-            onTick: token.interval * number,
-        });
-        await foundryApi.createChatMessage(
-            expiry ? { ...data, flags: { splittermond: { effectExpiry: expiry } } } : data
-        );
+        try {
+            const data = await prepareStatusEffectMessage(actor, {
+                virtualToken: token,
+                activationNo: number,
+                maxActivation: token.times,
+                onTick: token.interval * number,
+            });
+            await foundryApi.createChatMessage(
+                expiry ? { ...data, flags: { splittermond: { effectExpiry: expiry } } } : data
+            );
+        } catch (error) {
+            console.error("Splittermond | Failed to post status message", error);
+        }
     }
     if (token.macroRef?.uuid) {
         const combatant = foundryApi.getCombatForActor(actor)?.combatants.find((entry) => entry.actor === actor);

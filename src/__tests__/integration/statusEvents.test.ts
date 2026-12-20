@@ -20,6 +20,17 @@ const blinded = { name: "Geblendet", id: "uyXtwhA8wKPVHsHy" };
 const bleeding = { name: "Blutend", id: "JTXYbkUACGEKDGt1", times: 4 };
 const burning = { name: "Brennend", id: "3YkS4JJANi0QBMaS", times: 6 };
 
+function timedBonus(name: string, value: number) {
+    return {
+        name,
+        type: "modifier",
+        transfer: true,
+        flags: { splittermond: { durationMode: "timed" } },
+        duration: { units: "seconds", value },
+        system: { modifiers: [], costModifiers: [] },
+    };
+}
+
 export function statusEventTests(this: Mocha.Suite, { it }: QuenchBatchContext) {
     // One jump can require six flag writes, six chat documents and their notification cleanup.
     this.timeout(15000);
@@ -156,6 +167,64 @@ export function statusEventTests(this: Mocha.Suite, { it }: QuenchBatchContext) 
         )
     );
 
+    it(
+        "runs the status macro once even when creating its chat card fails",
+        withWorldTimeClock(
+            withActor(async (actor) => {
+                await using macro = await createCountingMacro();
+                const effect = await dropCondition(actor, bleeding);
+                await effect.item!.update({ "system.combatEvent.macroRef.uuid": macro.uuid });
+                const sandbox = sinon.createSandbox();
+                try {
+                    const error = new Error("Chat unavailable");
+                    const chat = sandbox.stub(foundryApi, "createChatMessage").rejects(error);
+                    const log = sandbox.stub(console, "error").callThrough().withArgs(sinon.match.string, error);
+                    log.returns();
+
+                    await foundryApi.time.advance(7.5);
+                    await passesEventually(() => expect(actor.getFlag("splittermond", "eventCount")).to.equal(1), 5000);
+                    sinon.assert.calledOnce(chat);
+                    sinon.assert.calledOnce(log);
+                } finally {
+                    sandbox.restore();
+                }
+            })
+        )
+    );
+
+    it(
+        "keeps the original status cadence when its first bonus is disabled, then restored after a rewind",
+        withWorldTimeClock(
+            withActor(async (actor) => {
+                await foundryApi.time.set(100);
+                await using macro = await createCountingMacro();
+                const [status] = await actor.createEmbeddedDocuments("Item", [
+                    {
+                        type: "statuseffect",
+                        name: "Custom condition",
+                        system: { combatEvent: { interval: 4, repeats: 3, macroRef: { uuid: macro.uuid } } },
+                        effects: [timedBonus("First", 8), { ...timedBonus("Later", 9), start: { time: 101 } }],
+                    },
+                ]);
+                const first = status.effects.find((effect) => effect.name === "First")!;
+                await foundryApi.time.advance(2);
+                await passesEventually(() => expect(actor.getFlag("splittermond", "eventCount")).to.equal(1), 5000);
+
+                await first.update({ disabled: true });
+                await foundryApi.time.advance(2);
+                await passesEventually(() => expect(actor.getFlag("splittermond", "eventCount")).to.equal(2), 5000);
+                const marker = actor.getVirtualStatusTokens(10).find((token) => token.statusId === status.id);
+                expect(marker, "next occurrence in four ticks").to.include({ completed: 2, startTick: 6 });
+                await foundryApi.time.set(100);
+                await first.update({ disabled: false });
+                await foundryApi.time.advance(6);
+                await expectMessages(actor, 3);
+                expect(messages(actor)[2].content).to.include("remove-status");
+                await passesEventually(() => expect(actor.getFlag("splittermond", "eventCount")).to.equal(3), 5000);
+            })
+        )
+    );
+
     for (const shortFirst of [true, false]) {
         it(
             shortFirst
@@ -163,22 +232,14 @@ export function statusEventTests(this: Mocha.Suite, { it }: QuenchBatchContext) 
                 : "keeps the first interval when a later-starting bonus lasts longer",
             withWorldTimeClock(
                 withActor(async (actor) => {
-                    const timed = (name: string, value: number) => ({
-                        name,
-                        type: "modifier",
-                        transfer: true,
-                        flags: { splittermond: { durationMode: "timed" } },
-                        duration: { units: "seconds", value },
-                        system: { modifiers: [], costModifiers: [] },
-                    });
-                    const short = timed("Short bonus", 1);
+                    const short = timedBonus("Short bonus", 1);
                     const long = shortFirst
-                        ? timed("Condition modifier", 4)
+                        ? timedBonus("Condition modifier", 4)
                         : {
-                              ...timed("Condition modifier", 3),
+                              ...timedBonus("Condition modifier", 3),
                               start: { time: foundryApi.time.worldTime + 1 },
                           };
-                    const disabled = { ...timed("Disabled", 20), disabled: true };
+                    const disabled = { ...timedBonus("Disabled", 20), disabled: true };
                     await actor.createEmbeddedDocuments("Item", [
                         {
                             type: "statuseffect",

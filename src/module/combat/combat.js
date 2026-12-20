@@ -77,15 +77,19 @@ export default class SplittermondCombat extends FoundryCombat {
             if (nTicks === 0) return;
         }
 
-        let combatant = this.combatant;
-
-        let newInitiative = Math.round(combatant.initiative) + nTicks;
-
-        return this.setInitiative(combatant.id, newInitiative);
+        return this.addTicks(this.combatant.id, nTicks);
     }
 
     async previousTurn() {
         return this.previousRound();
+    }
+
+    addTicks(id, ticks) {
+        return queueWorldTimeChange(() => {
+            const initiative = this.combatants.get(id)?.initiative;
+            if (initiative == null) return;
+            return this.applyInitiative(id, Math.round(initiative) + ticks);
+        });
     }
 
     async setInitiative(id, value, first = false) {
