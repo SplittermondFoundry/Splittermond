@@ -183,6 +183,15 @@ export function combatTest(context: QuenchBatchContext) {
     });
 
     describe("Combat tracker and tick bar", () => {
+        function trackChatMessages() {
+            const messages = sandbox.spy(foundryApi, "createChatMessage");
+            // The HUD posts asynchronously. Finish these writes before afterEach looks up the actors' messages.
+            return {
+                messages,
+                [Symbol.asyncDispose]: () => cleanupInOrder(...messages.returnValues.map((message) => () => message)),
+            };
+        }
+
         function toggleDefeated(id: string) {
             const button = document.querySelector<HTMLButtonElement>(
                 `#combat .combatant[data-combatant-id="${id}"] [data-action="toggleDefeated"]`
@@ -289,14 +298,14 @@ export function combatTest(context: QuenchBatchContext) {
             expect(actor.getVirtualStatusTokens()[0].startTick).to.equal(10);
             await second.setInitiative(b.id, 14);
             await passesEventually(() => expect(tickBar()).to.be.empty);
-            const messages = sandbox.spy(foundryApi, "createChatMessage");
+            await using chat = trackChatMessages();
 
             await second.startCombat();
             await passesEventually(() => expect(tickBar()).to.deep.equal([[b.id, 14]]));
-            sinon.assert.notCalled(messages);
+            sinon.assert.notCalled(chat.messages);
 
             await second.nextTurn(2);
-            await passesEventually(() => expect(messages.callCount, "tick 16").to.equal(1));
+            await passesEventually(() => expect(chat.messages.callCount, "tick 16").to.equal(1));
         });
 
         it("switches the tick bar with the encounter controls in both directions", async () => {
@@ -447,6 +456,46 @@ export function combatTest(context: QuenchBatchContext) {
             });
         }
 
+        for (const [pause, tick] of [
+            [CombatPauseType.wait, 8],
+            [CombatPauseType.keepReady, -5],
+        ] as const) {
+            it(`rejoins from ${CombatPauseType[pause]} at the restored tick ${tick} in the correct order`, async () => {
+                const combat = await createActiveCombat();
+                const { combatant: returning, token } = await createCombatant("Returning", combat);
+                const { combatant: paused } = await createCombatant("Paused", combat);
+                const { combatant: other } = await createCombatant("Other", combat);
+                await combat.setInitiative(returning.id, tick);
+                await combat.setInitiative(paused.id, pause);
+                await combat.setInitiative(other.id, 7);
+                await passesEventually(() => expect(trackerOrder()).to.include(returning.id));
+                toggleDefeated(returning.id);
+                await passesEventually(() => expect(token.actor.effects.size).to.equal(1));
+                await combat.nextTurn(5);
+                toggleDefeated(returning.id);
+                await passesEventually(() => {
+                    expectHighlighted(returning);
+                    expect(combat.round).to.equal(12);
+                });
+
+                const button = document.querySelector<HTMLButtonElement>(
+                    `#combat .combatant[data-combatant-id="${paused.id}"] [data-action="togglePause"]`
+                );
+                if (!button) throw new Error("Missing rejoin control");
+                button.click();
+
+                const order = pause === CombatPauseType.wait ? [returning, paused] : [paused, returning];
+                await passesEventually(() => {
+                    expect(tickBar()).to.deep.equal([
+                        [order[0].id, tick],
+                        [order[1].id, tick],
+                        [other.id, 12],
+                    ]);
+                    expectHighlighted(order[0]);
+                });
+            });
+        }
+
         it("posts each status description once when a restored combatant crosses the same ticks", async () => {
             const combat = await createActiveCombat();
             const { combatant: first, actor } = await createCombatant("Burning", combat, { actorLink: true });
@@ -460,20 +509,20 @@ export function combatTest(context: QuenchBatchContext) {
                     system: { level: 1, combatEvent: { interval: 2, repeats: 3, postDescription: true } },
                 },
             ]);
-            const messages = sandbox.spy(foundryApi, "createChatMessage");
+            await using chat = trackChatMessages();
             toggleDefeated(returning.id);
             await passesEventually(() => expect(tickBar()).to.deep.equal([[first.id, 7]]));
             await combat.nextTurn(5);
-            await passesEventually(() => expect(messages.callCount, "ticks 9 and 11").to.equal(2));
+            await passesEventually(() => expect(chat.messages.callCount, "ticks 9 and 11").to.equal(2));
 
             toggleDefeated(returning.id);
             await passesEventually(() => expectHighlighted(returning));
             await combat.nextTurn(5);
 
             await passesEventually(() => expectHighlighted(first));
-            expect(messages.callCount, "back at tick 12").to.equal(2);
+            expect(chat.messages.callCount, "back at tick 12").to.equal(2);
             await combat.nextTurn(5);
-            await passesEventually(() => expect(messages.callCount, "tick 13").to.equal(3));
+            await passesEventually(() => expect(chat.messages.callCount, "tick 13").to.equal(3));
         });
 
         it("displays the restored earlier tick without rolling back the stored round", async () => {

@@ -15,6 +15,8 @@
 - Wer einem laufenden Kampf mit vorgegebenem Tick beitritt, erscheint sofort auf der Tickleiste.
 - Springt die Tickleiste während einer laufenden Sitzung zurück, lösen bereits abgehandelte Zustände beim erneuten Erreichen desselben Ticks keine weiteren Chatmeldungen oder Makros aus.
 - Besiegte Figuren verschwinden auch aus „Abwarten“ und „Bereithalten“. Beim Aufheben von „Besiegt“ kehren sie in ihr bisheriges Feld zurück.
+- Wer „Abwarten“ oder „Bereithalten“ beendet, kehrt auch nach einem Rücksprung auf den aktuell angezeigten Tick zurück.
+- Die Tickleiste zeigt Zustandssymbole und zugehörige Namen nur für sichtbare Kampfteilnehmer an.
 
 ## 14.3.1
 

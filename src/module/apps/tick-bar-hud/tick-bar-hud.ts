@@ -196,9 +196,10 @@ export default class TickBarHud extends SplittermondApplication {
             // A returning combatant can move the clock back. Effects added afterwards have their own schedule.
             const processed = this.processedStatusTicks.get(combat) ?? new Map<string, number>();
             this.processedStatusTicks.set(combat, processed);
-            statusOnCombatants.forEach((combatant) => {
-                combatant.virtualTokens.forEach((element) => {
-                    const key = `${combatant.combatant.id}:${element.statusId}:${element.startTick}`;
+            statusOnCombatants.forEach(({ combatant, virtualTokens }) => {
+                const showTimers = combatant.visible && (!combatant.hidden || combatant.isOwner);
+                virtualTokens.forEach((element) => {
+                    const key = `${combatant.id}:${element.statusId}:${element.startTick}`;
                     const processedThrough = processed.get(key) ?? -Infinity;
                     processed.set(key, Math.max(processedThrough, this.minTick));
                     for (let index = 0; index < element.times; index++) {
@@ -217,13 +218,13 @@ export default class TickBarHud extends SplittermondApplication {
                                     virtualToken: element,
                                     maxActivation: element.times,
                                     activationNo: index + 1,
-                                    combatant: combatant.combatant,
+                                    combatant,
                                 });
                                 const macroUuid = element.macroRef?.uuid;
                                 if (macroUuid !== null && macroUuid !== undefined) {
                                     firedMacroPairs.push({
                                         virtualToken: element,
-                                        combatant: combatant.combatant,
+                                        combatant,
                                     });
                                 }
                             }
@@ -231,15 +232,16 @@ export default class TickBarHud extends SplittermondApplication {
                                 continue;
                             }
                         }
+                        if (!showTimers) continue;
                         data.ticks
                             .find((t) => t.tickNumber == onTick)
                             ?.statusEffects.push({
-                                id: combatant.combatant.id,
-                                owner: combatant.combatant.owner,
+                                id: combatant.id,
+                                owner: combatant.owner,
                                 active: false,
-                                img: element.img || combatant.combatant.img,
+                                img: element.img || combatant.img,
                                 description: element.description,
-                                name: `${combatant.combatant.name} - ${element.name} ${element.level} #${index}`,
+                                name: `${combatant.name} - ${element.name} ${element.level} #${index}`,
                             });
                     }
                 });

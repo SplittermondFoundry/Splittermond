@@ -57,6 +57,14 @@ export default class SplittermondCombatTracker extends foundry.applications.side
         return renderContext;
     }
 
+    // After a defeat change Foundry can retain a turn index and round from the previous order.
+    get #actingCombatant() {
+        const current = this.viewed?.started ? this.viewed.combatant : null;
+        if (!current?.visible || current.isDefeated || current.initiative == null || combatantIsPaused(current))
+            return null;
+        return current;
+    }
+
     /**
      *
      * @param {Event} ev
@@ -73,11 +81,12 @@ export default class SplittermondCombatTracker extends foundry.applications.side
         const c = combat.combatants.get(li.dataset.combatantId);
 
         if (combatantIsPaused(c)) {
+            const tick = this.#actingCombatant ? combat.currentTick : combat.round;
             switch (c.initiative) {
                 case CombatPauseType.wait:
-                    return combat.setInitiative(c.id, parseInt(combat.round));
+                    return combat.setInitiative(c.id, tick);
                 case CombatPauseType.keepReady:
-                    return combat.setInitiative(c.id, parseInt(combat.round), true);
+                    return combat.setInitiative(c.id, tick, true);
                 default:
                     break;
             }
@@ -108,11 +117,8 @@ export default class SplittermondCombatTracker extends foundry.applications.side
         super._onRender(context, options);
 
         const combat = this.viewed;
-        const current = combat?.combatant;
-        // After a defeat change Foundry can retain a turn index and round from the previous order.
-        const acting =
-            !!current?.visible && !current.isDefeated && current.initiative != null && !combatantIsPaused(current);
-        if (combat?.started && acting && combat.currentTick !== combat.round) {
+        const acting = this.#actingCombatant;
+        if (acting && combat.currentTick !== combat.round) {
             const title = this.element.querySelector(".encounter-title");
             if (title) title.textContent = foundryApi.format("COMBAT.Round", { round: String(combat.currentTick) });
         }
@@ -120,7 +126,7 @@ export default class SplittermondCombatTracker extends foundry.applications.side
         this.element.querySelectorAll(".combatant").forEach((/**@type HTMLElement*/ element) => {
             const cid = element.dataset.combatantId;
             const c = combat.combatants.get(cid);
-            if (combat.started) element.classList.toggle("active", acting && c === current);
+            if (combat.started) element.classList.toggle("active", c === acting);
             if (c && c.isOwner) {
                 const combatantControls = element.querySelector(".combatant-controls");
                 if (!combatantControls) {

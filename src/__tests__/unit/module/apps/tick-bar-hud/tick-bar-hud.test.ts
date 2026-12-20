@@ -74,6 +74,15 @@ describe("TickBarHud", () => {
             return hud;
         }
 
+        function stubStatusMacro() {
+            const execute = sandbox.stub().resolves();
+            const lookup = sandbox.stub(foundryApi.utils, "fromUUID").resolves({
+                canExecute: true,
+                execute,
+            } as unknown as Awaited<ReturnType<typeof foundryApi.utils.fromUUID>>);
+            return { execute, lookup };
+        }
+
         for (const tick of [0, -5]) {
             it(`shows tick ${tick} after switching encounters while scrolled ahead`, async () => {
                 const hud = hudAtTick(createCombat(sandbox, { started: true }), 7);
@@ -147,11 +156,7 @@ describe("TickBarHud", () => {
             sandbox.stub(foundryApi, "currentUser").get(() => gm);
             sandbox.stub(foundryApi, "users").get(() => [gm]);
             sandbox.stub(foundryApi, "getSpeaker").returns({ scene: "", actor: "", token: "", alias: "" });
-            const execute = sandbox.stub();
-            const lookup = sandbox.stub(foundryApi.utils, "fromUUID").resolves({
-                canExecute: true,
-                execute,
-            } as unknown as Awaited<ReturnType<typeof foundryApi.utils.fromUUID>>);
+            const { execute, lookup } = stubStatusMacro();
             const hud = new TickBarHud();
             const advanceTo = async (tick: number) => {
                 Object.assign(fighter, { initiative: tick });
@@ -420,6 +425,45 @@ describe("TickBarHud", () => {
             expect(tick10?.combatants[0].hidden).to.be.false;
         });
 
+        it("only shows status icons and tooltips for combatants visible to the viewer", async () => {
+            const combat = createCombat(sandbox, { isActive: true, started: true });
+            const unseen = addNewCombatant(sandbox, combat, { initiative: 7, visible: false });
+            const hidden = addNewCombatant(sandbox, combat, {
+                initiative: 8,
+                visible: true,
+                hidden: true,
+                isOwner: false,
+            });
+            const owned = addNewCombatant(sandbox, combat, {
+                initiative: 9,
+                visible: true,
+                hidden: true,
+                isOwner: true,
+            });
+            addToCombatTurns(combat, unseen, hidden, owned);
+            for (const fighter of [unseen, hidden, owned]) {
+                fighter.actor.getVirtualStatusTokens.returns([
+                    {
+                        statusId: "poison",
+                        name: "Poison",
+                        img: "",
+                        description: "",
+                        level: 1,
+                        interval: 2,
+                        times: 1,
+                        startTick: 12,
+                    },
+                ]);
+            }
+            sandbox.stub(foundryApi, "combats").get(() => [combat]);
+
+            const context = await new TickBarHud()._prepareContext({ parts: [] });
+
+            expect(context.ticks.flatMap((tick) => tick.statusEffects.map((effect) => effect.id))).to.deep.equal([
+                owned.id,
+            ]);
+        });
+
         it("should populate status effects on appropriate ticks", async () => {
             // Setup: Mock combatants with virtual status tokens
             const combat = createCombat(sandbox, { isActive: true, started: true });
@@ -480,10 +524,9 @@ describe("TickBarHud", () => {
             expect(createChatMessageStub.called).to.be.true;
         });
 
-        it("should not create chat messages when postDescription is false", async () => {
-            // Setup: postDescription: false should skip the chat message post (guard at line 249)
+        it("runs the GM macro for a hidden combatant without posting when postDescription is false", async () => {
             const combat = createCombat(sandbox, { isActive: true, started: true, turn: 0 });
-            const combatant = addNewCombatant(sandbox, combat, { initiative: 15, isOwner: true });
+            const combatant = addNewCombatant(sandbox, combat, { initiative: 15, isOwner: true, hidden: true });
             addToCombatTurns(combat, combatant);
             combatant.actor.getVirtualStatusTokens.returns([
                 {
@@ -508,10 +551,12 @@ describe("TickBarHud", () => {
             CONFIG.sounds = { notification: "" };
 
             const createChatMessageStub = sandbox.stub(foundryApi, "createChatMessage");
+            const { execute } = stubStatusMacro();
 
             await hudAtTick(combat, 5)._prepareContext({ parts: [] });
 
-            expect(createChatMessageStub.called).to.be.false;
+            sinon.assert.notCalled(createChatMessageStub);
+            sinon.assert.calledOnce(execute);
         });
 
         it("should create chat messages when postDescription is true", async () => {
@@ -572,19 +617,13 @@ describe("TickBarHud", () => {
             sandbox.stub(foundryApi, "renderer").get(() => () => Promise.resolve(""));
             CONFIG.sounds = { notification: "" };
             sandbox.stub(foundryApi, "createChatMessage");
-            const executeStub = sandbox.stub().resolves();
-            const macro = { canExecute: true, execute: executeStub };
-            const fromUuidStub = sandbox
-                .stub(foundryApi.utils, "fromUUID")
-                .resolves(macro as unknown as Awaited<ReturnType<typeof foundryApi.utils.fromUUID>>);
+            const { execute, lookup } = stubStatusMacro();
 
             await hudAtTick(combat, 5)._prepareContext({ parts: [] });
 
-            expect(fromUuidStub.calledOnce).to.be.true;
-            expect(fromUuidStub.firstCall.args[0]).to.equal("macro.uuid.1");
-            await new Promise((resolve) => setTimeout(resolve, 10));
-            expect(executeStub.calledOnce).to.be.true;
-            const scope = executeStub.firstCall.args[0] as { actor: unknown; speaker: unknown };
+            sinon.assert.calledOnceWithExactly(lookup, "macro.uuid.1");
+            sinon.assert.calledOnce(execute);
+            const scope = execute.firstCall.args[0] as { actor: unknown; speaker: unknown };
             expect(scope.actor).to.equal(combatant.actor);
         });
 
