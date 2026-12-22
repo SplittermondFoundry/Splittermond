@@ -4,16 +4,11 @@ import sinon, { SinonSandbox } from "sinon";
 import SplittermondActor from "module/actor/actor";
 import { modifyEvaluation } from "module/check/modifyEvaluation";
 import ModifierManager from "module/actor/modifiers/modifier-manager";
-import type { GenericRollEvaluation } from "module/check/types";
-import type { CheckType } from "module/check/CheckModifierHandler";
-import type { SplittermondSkill } from "module/config/skillGroups";
 import { CharacterDataModel } from "module/actor/dataModel/CharacterDataModel";
 import { NpcDataModel } from "module/actor/dataModel/NpcDataModel";
+import { of } from "module/modifiers/expressions/scalar";
 
-type ModifyEvaluationInput = GenericRollEvaluation & {
-    skill: SplittermondSkill;
-    type: CheckType;
-};
+type ModifyEvaluationInput = Parameters<typeof modifyEvaluation>[0];
 
 function baseCheckReport(overrides: Partial<ModifyEvaluationInput> = {}): ModifyEvaluationInput {
     return {
@@ -149,6 +144,134 @@ describe("modifyEvaluation", () => {
             await modifyEvaluation(checkReport, actor);
 
             expect(checkReport.degreeOfSuccess.fromRoll).to.equal(4);
+        });
+    });
+
+    describe("spell type filters", () => {
+        it("adds a matching bonus once for a spell with multiple types alongside unrestricted bonuses", async () => {
+            const actor = setUpActor(sandbox, "character", 5);
+            actor.modifier.add(
+                "check.result",
+                { name: "Check bonus", type: "innate", category: "success", spellType: "schaden" },
+                of(1),
+                false
+            );
+            actor.modifier.add(
+                "check.result",
+                { name: "Check bonus", type: "innate", category: "success" },
+                of(2),
+                false
+            );
+            const report = baseCheckReport({ type: "spell", spellTypeList: ["Feuer", " ScHaDeN ", "Schaden"] });
+
+            const result = await modifyEvaluation(report, actor);
+
+            expect(result.degreeOfSuccess.modification).to.equal(3);
+        });
+
+        for (const spellType of ["Heilung", "Schadensverstärkung"]) {
+            it(`excludes the Schaden bonus for ${spellType} while retaining unrestricted bonuses`, async () => {
+                const actor = setUpActor(sandbox, "character", 5);
+                actor.modifier.add(
+                    "check.result",
+                    { name: "Check bonus", type: "innate", category: "success", spellType: "schaden" },
+                    of(1),
+                    false
+                );
+                actor.modifier.add(
+                    "check.result",
+                    { name: "Check bonus", type: "innate", category: "success" },
+                    of(2),
+                    false
+                );
+                const report = baseCheckReport({ type: "spell", spellTypeList: [spellType] });
+
+                const result = await modifyEvaluation(report, actor);
+
+                expect(result.degreeOfSuccess.modification).to.equal(2);
+            });
+        }
+
+        it("excludes a success bonus when a spell of the matching type fails", async () => {
+            const actor = setUpActor(sandbox, "character", 5);
+            actor.modifier.add(
+                "check.result",
+                { name: "Check bonus", type: "innate", category: "success", spellType: "schaden" },
+                of(1),
+                false
+            );
+            const report = baseCheckReport({
+                type: "spell",
+                spellTypeList: ["Schaden"],
+                difficulty: 21,
+                succeeded: false,
+                degreeOfSuccess: { fromRoll: -1, modification: 0, limitedTo: 999 },
+            });
+
+            const result = await modifyEvaluation(report, actor);
+
+            expect(result.degreeOfSuccess.modification).to.equal(0);
+        });
+
+        for (const spellTypeList of [undefined, []]) {
+            it(`excludes filtered bonuses when a spell has ${spellTypeList ? "an empty type list" : "no type context"}`, async () => {
+                const actor = setUpActor(sandbox, "character", 5);
+                actor.modifier.add(
+                    "check.result",
+                    { name: "Check bonus", type: "innate", category: "success", spellType: "schaden" },
+                    of(1),
+                    false
+                );
+                const report = baseCheckReport({ type: "spell", spellTypeList });
+
+                const result = await modifyEvaluation(report, actor);
+
+                expect(result.degreeOfSuccess.modification).to.equal(0);
+            });
+        }
+
+        for (const type of ["skill", "attack", "defense"] as const) {
+            it(`excludes spell type bonuses from ${type} checks even if spell types are supplied`, async () => {
+                const actor = setUpActor(sandbox, "character", 5);
+                actor.modifier.add(
+                    "check.result",
+                    { name: "Check bonus", type: "innate", category: "success", spellType: "schaden" },
+                    of(1),
+                    false
+                );
+                const report = baseCheckReport({ type, spellTypeList: ["Schaden"] });
+
+                const result = await modifyEvaluation(report, actor);
+
+                expect(result.degreeOfSuccess.modification).to.equal(0);
+            });
+        }
+
+        it("still requires the configured category, skill and check type when the spell type matches", async () => {
+            const actor = setUpActor(sandbox, "character", 5);
+            actor.modifier.add(
+                "check.result",
+                { name: "Check bonus", type: "innate", category: "failure", spellType: "schaden" },
+                of(1),
+                false
+            );
+            actor.modifier.add(
+                "check.result",
+                { name: "Check bonus", type: "innate", category: "success", skill: "healmagic", spellType: "schaden" },
+                of(2),
+                false
+            );
+            actor.modifier.add(
+                "check.result",
+                { name: "Check bonus", type: "innate", category: "success", checkType: "attack", spellType: "schaden" },
+                of(4),
+                false
+            );
+            const report = baseCheckReport({ type: "spell", spellTypeList: ["Schaden"] });
+
+            const result = await modifyEvaluation(report, actor);
+
+            expect(result.degreeOfSuccess.modification).to.equal(0);
         });
     });
 });

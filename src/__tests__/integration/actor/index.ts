@@ -6,6 +6,8 @@ import { activeEffectMultiplierTest } from "./activeEffectMultiplier.test";
 import { actorTest } from "./actor.test";
 import { tickMalusTest } from "./tickMalus.test";
 import { fearConditionTest } from "./fearCondition.test";
+import { checkResultSpellTypeTest } from "./checkResultSpellType.test";
+import { checkResultSpellTypeFlowTest } from "./checkResultSpellTypeFlow.test";
 
 export function registerActorBatches(register: BatchRegistrar) {
     register("main", actorTest);
@@ -15,5 +17,7 @@ export function registerActorBatches(register: BatchRegistrar) {
     register("activeEffectMultiplier", activeEffectMultiplierTest);
     register("tickMalus", tickMalusTest);
     register("fearCondition", fearConditionTest);
+    register("checkResultSpellType", checkResultSpellTypeTest);
+    register("checkResultSpellTypeFlow", checkResultSpellTypeFlowTest);
     console.log("Splittermond | Initialized actor batches");
 }

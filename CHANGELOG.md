@@ -2,6 +2,8 @@
 
 ### Features
 
+- Erfolgsgrad-Modifikatoren (`check.result`) können mit `spellType` auf Zaubertypen beschränkt werden.
+  Der Modifikator-Helfer bietet den Filter mit passendem Hinweis an.
 - Ein Modifikator-Helfer bietet im Effektebereich von Items und in aktiven Effekten eine Auswahl mit kurzen Erklärungen und passenden Attributen.
   Für Ausrüstungsverbesserungen ergänzt er passende Zusatzmodifikatoren und weist auf Voraussetzungen und manuell zu berücksichtigende Wirkungen hin.
   Merkmalsvorschläge berücksichtigen Waffen, Rüstungen und Schilde; der Objektname und begrenzte Stufenauswahlen werden passend vorbelegt.

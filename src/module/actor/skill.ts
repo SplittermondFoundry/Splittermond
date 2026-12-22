@@ -269,6 +269,7 @@ export default class Skill extends Modifiable(SplittermondDataModel<SkillType>) 
         subtitle?: string;
         title?: string;
         type?: "attack" | "spell" | "defense" | "skill";
+        spellTypeList?: readonly string[];
         modifier?: number;
         checkMessageData?: Record<string, any>;
         rollType?: RollType;
@@ -328,6 +329,7 @@ export default class Skill extends Modifiable(SplittermondDataModel<SkillType>) 
                 ...immediateRollResult,
                 skill: this.id,
                 type: options.type ?? "skill",
+                spellTypeList: options.spellTypeList,
             },
             this.actor
         );

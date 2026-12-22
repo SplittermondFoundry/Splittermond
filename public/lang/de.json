@@ -328,6 +328,7 @@
                 "feature": "Bei Merkmalen mit [Stufe] die Stufe im Feld Wert angeben. Bei stufenlosen Merkmalen genügt die Auswahl.",
                 "features": "Gelten nur für diesen Zusatzschaden, nicht für die ursprünglichen Waffen- oder Zauberwürfel. Beispiel: Scharf 2 mit Wert 1W6. Mehrere Merkmale mit Komma trennen. Scharf wirkt höchstens bis zur halben Würfelseitenzahl (W6: 3, W10: 5). Für Merkmale des Objekts selbst die Variante Merkmal verbessern oder Merkmal hinzufügen wählen.",
                 "spellType": "Zaubertypus, z. B. Schaden. Nur mit einer Magieschule oder Arkane Kunde und ohne Objektfilter kombinierbar.",
+                "checkResultSpellType": "Beschränkt den Erfolgsgrad-Modifikator auf Zauber mit diesem Typus, z. B. Schaden. Bei mehreren Zaubertypen genügt ein passender Eintrag; Groß-/Kleinschreibung wird ignoriert. Ohne Angabe bleiben alle Probenarten möglich. Weitere Filter gelten zusätzlich.",
                 "checkType": "Gilt nur für die gewählte Probenart. Ohne Auswahl gilt keine Einschränkung auf Angriff, Zauber, aktive Abwehr oder Fertigkeitsprobe.",
                 "costType": "Gilt nur für Zauber dieses Typus, z. B. Schaden. Ohne Eingabe gilt keine Einschränkung nach Zaubertypus.",
                 "category": "Ergebniskategorie, für die die Erfolgsgrade geändert werden.",
