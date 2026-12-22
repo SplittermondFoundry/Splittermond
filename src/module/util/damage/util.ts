@@ -8,3 +8,7 @@ export function toDisplayFormula(rollFormula: string) {
         .replace(/(?<=[0-9])\s*?[+]\s*?(?=[0-9])/g, " + ")
         .replace(/(?<=[0-9])\s*?-\s*?(?=[0-9])/g, " - ");
 }
+
+export function sharpnessLimit(faces: number): number {
+    return faces / 2;
+}

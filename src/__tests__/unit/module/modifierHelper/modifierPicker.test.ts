@@ -1,5 +1,7 @@
 import { expect } from "chai";
 import { JSDOM } from "jsdom";
+import { DisposableJSDOM } from "__tests__/unit/DisposableJSDOM";
+import { activateFeatureSuggestions } from "module/modifierHelper/featureSuggestions";
 import { getAttributeConfig } from "module/modifiers/ModifierConfig";
 import { attributeChoices, modifierDescription } from "module/modifierHelper/catalogue";
 import { ModifierHelper } from "module/modifierHelper/ModifierHelper";
@@ -11,6 +13,32 @@ import { definitions, definition, sampleValue, setupModifierHelperTests } from "
 
 describe("Modifier helper", () => {
     const sandbox = setupModifierHelperTests();
+
+    it("stops dismissing damage feature suggestions on outside clicks after disposal", async () => {
+        const helper = new ModifierHelper({
+            definitions,
+            initial: "item.damage 1W6",
+            validate: () => [],
+            apply: () => true,
+        });
+        const context = await helper._prepareContext({});
+        using dom = new DisposableJSDOM(createHtml("templates/apps/modifier-helper.hbs", context));
+        const root = dom.window.document.body;
+        const picker = root.querySelector<HTMLElement>(".modifier-feature-combobox")!;
+        const input = picker.querySelector<HTMLInputElement>("[data-attribute=features]")!;
+        const dispose = activateFeatureSuggestions(picker, () => {});
+        const clickOutside = () => root.dispatchEvent(new dom.window.Event("pointerdown", { bubbles: true }));
+
+        input.click();
+        expect(input.getAttribute("aria-expanded")).to.equal("true");
+        clickOutside();
+        expect(input.getAttribute("aria-expanded")).to.equal("false");
+
+        input.click();
+        dispose();
+        clickOutside();
+        expect(input.getAttribute("aria-expanded")).to.equal("true");
+    });
 
     it("suggests the next comma-separated damage feature and preserves levels and surrounding entries", async () => {
         const helper = new ModifierHelper({

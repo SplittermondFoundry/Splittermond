@@ -343,7 +343,9 @@ export class ModifierHelper extends SplittermondApplication {
             )
             .forEach((input) => {
                 input.addEventListener("input", () => this.updatePreview());
-                input.addEventListener("change", () => this.updatePreview());
+                // A text field's change on blur would replace the draft button before its click.
+                if (input.matches("select, [type=checkbox]"))
+                    input.addEventListener("change", () => this.updatePreview());
             });
         this.updatePreview();
     }
@@ -487,9 +489,10 @@ export class ModifierHelper extends SplittermondApplication {
                           message: foundryApi.localize(key),
                       });
                   })
-                : null;
-            if (companion)
-                this.helperOptions.validate(companion).forEach((error) =>
+                : ({ kind: "invalid" } as const);
+            const companionText = companion.kind === "created" ? companion.text : null;
+            if (companionText !== null)
+                this.helperOptions.validate(companionText).forEach((error) =>
                     errors.push({
                         ...error,
                         scope: "attribute",
@@ -499,11 +502,11 @@ export class ModifierHelper extends SplittermondApplication {
             const element = this.element.querySelector<HTMLElement>(`[data-feature-adjustment="${id ?? "primary"}"]`);
             const preview = element?.querySelector<HTMLElement>("[data-adjustment-preview]");
             if (preview)
-                preview.textContent = companion || foundryApi.localize("splittermond.modifierHelper.incomplete");
+                preview.textContent = companionText ?? foundryApi.localize("splittermond.modifierHelper.incomplete");
             element
                 ?.querySelector<HTMLElement>("[data-adjustment-fields]")
                 ?.toggleAttribute("hidden", !adjustment.enabled);
-            return companion === "" ? [raw] : [raw, companion];
+            return companion.kind === "skipped" ? [raw] : [raw, companionText];
         });
     }
 

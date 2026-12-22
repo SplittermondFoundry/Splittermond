@@ -9,19 +9,32 @@ export interface ModifierInput {
     attributes: Record<string, string>;
 }
 
+type ReportError = (attribute: string, messageKey: string) => void;
+
+function invalid(onError: ReportError, attribute: string, reason: string): null {
+    onError(attribute, `splittermond.modifierHelper.errors.${reason}`);
+    return null;
+}
+
+function literalLevelError(path: string, value: string, numeric: number) {
+    // Defer rolls and references to the parser, but reject explicit non-finite literals and overflow.
+    const isLiteral = !Number.isNaN(numeric) || /^[+-]?(?:NaN|Infinity)$/i.test(value);
+    if (!isLiteral) return undefined;
+    if (/^item\.(addFeature|mergeFeature)$/i.test(path) && (!Number.isInteger(numeric) || numeric <= 0))
+        return "featureLevel";
+    if (path.toLowerCase() === "lowerfumbleresult" && !Number.isInteger(numeric)) return "fumbleLevels";
+    return undefined;
+}
+
 export function buildModifier(
     definition: ModifierDefinition,
     input: ModifierInput,
-    onError: (attribute: string, messageKey: string) => void = () => {}
+    onError: ReportError = () => {}
 ): string | null {
-    const invalid = (attribute: string, reason: string) => {
-        onError(attribute, `splittermond.modifierHelper.errors.${reason}`);
-        return null;
-    };
     if (definition.pathSelection) {
         const { attribute, variants } = definition.pathSelection;
         const variant = variants.find((entry) => entry.value === input.attributes[attribute]);
-        if (!variant) return invalid(attribute, "required");
+        if (!variant) return invalid(onError, attribute, "required");
         const attributes = { ...input.attributes };
         delete attributes[attribute];
         return buildModifier(variant.definition, { ...input, attributes }, onError);
@@ -34,7 +47,7 @@ export function buildModifier(
         const value = input.attributes[key]?.trim() ?? "";
         if (!value) {
             if (Object.prototype.hasOwnProperty.call(definition.requiredAttributes, key))
-                return invalid(key, "required");
+                return invalid(onError, key, "required");
             continue;
         }
         attributes[key] = value;
@@ -42,24 +55,14 @@ export function buildModifier(
     if (Object.prototype.hasOwnProperty.call(definition.requiredAttributes, "value")) {
         // Feature modifiers need a positive value internally, including features without a level.
         const value = isUnscaledFeature(definition, input.attributes.feature) ? "1" : input.value.trim();
-        if (!value) return invalid("value", "required");
+        if (!value) return invalid(onError, "value", "required");
         const numeric = Number(value);
-        if (
-            /^item\.(addFeature|mergeFeature)$/i.test(definition.path) &&
-            Number.isFinite(numeric) &&
-            (!Number.isInteger(numeric) || numeric <= 0)
-        )
-            return invalid("value", "featureLevel");
-        if (
-            definition.path.toLowerCase() === "lowerfumbleresult" &&
-            Number.isFinite(numeric) &&
-            !Number.isInteger(numeric)
-        )
-            return invalid("value", "fumbleLevels");
+        const error = literalLevelError(definition.path, value, numeric);
+        if (error) return invalid(onError, "value", error);
         const normalizedValue = Number.isFinite(numeric) ? numeric : value;
         const valueChoices = definition.requiredAttributes.value?.values;
         if (valueChoices?.length && !valueChoices.some((choice) => choice.value === String(normalizedValue)))
-            return invalid("value", "valueChoice");
+            return invalid(onError, "value", "valueChoice");
         attributes.value = normalizedValue;
     }
 
@@ -71,13 +74,13 @@ export function buildModifier(
     );
     if ("invalidAttribute" in result) {
         const key = result.invalidAttribute;
-        return invalid(key, key === "value" ? "valueSyntax" : "attributeSyntax");
+        return invalid(onError, key, key === "value" ? "valueSyntax" : "attributeSyntax");
     }
     if (definition.isCostModifier && typeof result.value === "string") {
         const value = normalizeValue(result.value);
         // The cost parser represents malformed cost strings as zero instead of reporting an error.
         if (typeof value === "string" && parseCostString(value).toString() === "0")
-            return invalid("value", "costSyntax");
+            return invalid(onError, "value", "costSyntax");
     }
     return result.text;
 }
