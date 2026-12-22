@@ -1,6 +1,7 @@
 import type { ScalarRegistry, CostRegistry, ModifierType } from "module/modifiers";
 import type { IAddModifier } from "module/actor/addModifierAdapter";
 import type { IModifierSource } from "module/modifiers/IModifierSource";
+import type { ModifierDiagnostic } from "module/modifiers/parsing/ParseErrors";
 import { ModifierHelper } from "./ModifierHelper";
 import { buildModifierCatalogue } from "./catalogue";
 import { foundryApi } from "module/api/foundryApi";
@@ -41,35 +42,36 @@ export function openModifierHelper(
             item && (item.type === "weapon" || item.type === "armor" || item.type === "shield")
                 ? { name: item.name, type: item.type }
                 : undefined,
-        validate: (raw) => {
-            const result = addModifier(
-                { name: source.name, actor: source.actor, uuid: source.uuid, isOwner: false },
-                raw,
-                type
-            );
-            if (result.diagnostics.length > 0) {
-                return result.diagnostics;
-            }
-            return result.modifiers.length + result.costModifiers.length > 0
-                ? []
-                : [
-                      {
-                          scope: "attribute",
-                          attribute: "value",
-                          message: foundryApi.localize("splittermond.modifierHelper.noEffect"),
-                      },
-                  ];
-        },
-        apply: (raw) => {
-            const current = getInput();
-            if (!current?.isConnected || current.disabled || current.readOnly) return false;
-            current.value = append && current.value.trim() ? `${current.value.trim().replace(/,$/, "")}, ${raw}` : raw;
-            current.dispatchEvent(new Event("input", { bubbles: true }));
-            if (submitOnChange) current.dispatchEvent(new Event("change", { bubbles: true }));
-            current.focus();
-            return true;
-        },
+        validate,
+        apply,
     });
     helper.render(true);
     return helper;
+
+    function validate(raw: string): readonly ModifierDiagnostic[] {
+        const result = addModifier(
+            { name: source.name, actor: source.actor, uuid: source.uuid, isOwner: false },
+            raw,
+            type
+        );
+        if (result.diagnostics.length) return result.diagnostics;
+        if (result.modifiers.length || result.costModifiers.length) return [];
+        return [
+            {
+                scope: "attribute",
+                attribute: "value",
+                message: foundryApi.localize("splittermond.modifierHelper.noEffect"),
+            },
+        ];
+    }
+
+    function apply(raw: string): boolean {
+        const current = getInput();
+        if (!current?.isConnected || current.disabled || current.readOnly) return false;
+        current.value = append && current.value.trim() ? `${current.value.trim().replace(/,$/, "")}, ${raw}` : raw;
+        current.dispatchEvent(new Event("input", { bubbles: true }));
+        if (submitOnChange) current.dispatchEvent(new Event("change", { bubbles: true }));
+        current.focus();
+        return true;
+    }
 }

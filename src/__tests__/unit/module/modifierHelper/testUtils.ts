@@ -1,5 +1,5 @@
 import sinon from "sinon";
-import { readFileSync } from "node:fs";
+import { initLocalizer } from "../util/item-importer/poorMansLocalizer";
 import { initializeModifiers } from "module/modifiers";
 import { registerActorModifiers } from "module/actor/modifiers/actorModifierRegistration";
 import { ItemModifierHandler } from "module/item/ItemModifierHandler";
@@ -12,27 +12,31 @@ import { clearMappers } from "module/modifiers/parsing/normalizer";
 import { stubRollApi } from "../../RollMock";
 
 export const source = { name: "Helper test", uuid: "Item.helper", actor: null, isOwner: false };
-export const module = initializeModifiers();
-registerActorModifiers(module.modifierRegistry);
-module.modifierRegistry.addHandler("item", ItemModifierHandler);
-module.modifierRegistry.addHandler("check", CheckModifierHandler);
-module.modifierRegistry.addHandler("check.require", CheckRequireModifierHandler);
-module.costModifierRegistry.addHandler("focus", CostModifierHandler);
+export const modifierModule = initializeModifiers();
+registerActorModifiers(modifierModule.modifierRegistry);
+modifierModule.modifierRegistry.addHandler("item", ItemModifierHandler);
+modifierModule.modifierRegistry.addHandler("check", CheckModifierHandler);
+modifierModule.modifierRegistry.addHandler("check.require", CheckRequireModifierHandler);
+modifierModule.costModifierRegistry.addHandler("focus", CostModifierHandler);
 
 export const catalogue = () =>
     buildModifierCatalogue(
-        module.modifierRegistry.getConfigurations({ global: () => {}, forAttribute: () => {} }, source, "innate"),
-        module.costModifierRegistry.getConfigurations({ global: () => {}, forAttribute: () => {} }, source, "innate")
+        modifierModule.modifierRegistry.getConfigurations(
+            { global: () => {}, forAttribute: () => {} },
+            source,
+            "innate"
+        ),
+        modifierModule.costModifierRegistry.getConfigurations(
+            { global: () => {}, forAttribute: () => {} },
+            source,
+            "innate"
+        )
     );
 export const definitions = catalogue();
-const translations: unknown = JSON.parse(readFileSync("public/lang/de.json", "utf8"));
+const translate = initLocalizer();
 
 export function localize(key: string): string {
-    let value = translations;
-    for (const segment of key.split(".")) {
-        if (typeof value !== "object" || value === null || !(segment in value)) return key;
-        value = Reflect.get(value, segment);
-    }
+    const value: unknown = translate(key);
     return typeof value === "string" ? value : key;
 }
 

@@ -13,7 +13,8 @@
 
 ### Fixes
 
-- Der Modifikator-Helfer lässt sich auch über HTTP-Verbindungen ohne `crypto.randomUUID()` öffnen.
+- Bei neuen Gegenständen bleibt der eingegebene Modifikator beim Öffnen des Helfers und beim Hinzufügen erhalten.
+- Nach einer Werteingabe lassen sich Entwürfe im Modifikator-Helfer mit dem ersten Klick bearbeiten oder entfernen.
 - Leere Bereiche der Token-Aktionsleiste lassen Mausaktionen auf der darunterliegenden Spielfläche zu.
 - Der Tickzuschlag wird jetzt auch beim Auslösen von Zaubern und Fernkampfangriffen berücksichtigt.
   Zauber ohne verkürzbare Auslösezeit bieten ebenfalls die Tick-Abrechnung an; die Verkürzung bleibt auf zwei Ticks begrenzt.

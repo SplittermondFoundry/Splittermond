@@ -17,7 +17,7 @@ import { createHtml } from "../../../handlebarHarness";
 import { BarebonesModifierHandler } from "module/actor/modifiers/BarebonesModifierHandler";
 import { SkillFilterHandler } from "module/actor/modifiers/ActorModifierHandlers";
 import { damageTypes } from "module/config/damageTypes";
-import { source, module, definitions, definition, sampleValue, setupModifierHelperTests } from "./testUtils";
+import { source, modifierModule, definitions, definition, sampleValue, setupModifierHelperTests } from "./testUtils";
 
 describe("Modifier helper", () => {
     const sandbox = setupModifierHelperTests();
@@ -33,7 +33,7 @@ describe("Modifier helper", () => {
             );
             const raw = buildModifier(entry, { value: sampleValue(entry), attributes });
             expect(raw, entry.path).not.to.be.null;
-            const result = module.addModifier(source, raw!, "innate");
+            const result = modifierModule.addModifier(source, raw!, "innate");
             expect(result.diagnostics, raw!).to.be.empty;
             expect(result.modifiers.length + result.costModifiers.length, raw!).to.be.greaterThan(0);
             expect(result.costModifiers.length > 0).to.equal(entry.isCostModifier);
@@ -67,7 +67,7 @@ describe("Modifier helper", () => {
                     attributes[key] = choice.value;
                     const raw = buildModifier(entry, { value: sampleValue(entry), attributes });
                     expect(raw, `${entry.path} ${key}=${choice.value}`).not.to.be.null;
-                    const result = module.addModifier(source, raw!, "innate");
+                    const result = modifierModule.addModifier(source, raw!, "innate");
                     expect(result.diagnostics, raw!).to.be.empty;
                 }
             });
@@ -115,7 +115,7 @@ describe("Modifier helper", () => {
         const duration = definition("item.castDuration");
         expect(attributeChoices(duration, "skill").map((choice) => choice.value)).not.to.include("athletics");
 
-        const result = module.addModifier(source, 'item.castDuration unit="T" skill="athletics" +1', "innate");
+        const result = modifierModule.addModifier(source, 'item.castDuration unit="T" skill="athletics" +1', "innate");
 
         expect(result.diagnostics).to.deep.equal([]);
         expect(result.modifiers[0].modifier.attributes.skill).to.equal("athletics");
@@ -150,7 +150,7 @@ describe("Modifier helper", () => {
         const reduction = definition("focus.reduction");
         expect(attributeChoices(reduction, "skill").map((choice) => choice.value)).not.to.include("athletics");
 
-        const result = module.addModifier(source, 'focus.reduction skill="athletics" 1', "innate");
+        const result = modifierModule.addModifier(source, 'focus.reduction skill="athletics" 1', "innate");
 
         expect(result.diagnostics).not.to.be.empty;
         expect(result.diagnostics).to.have.length(1);
@@ -288,13 +288,13 @@ describe("Modifier helper", () => {
             expect(selected.preview).to.equal("");
             for (const path of ["woundmalus", "actor.woundmalus"]) {
                 expect(definitions.some((entry) => entry.path === path)).to.equal(false);
-                expect(module.addModifier(source, `${path} +1`, "innate").diagnostics).to.be.empty;
+                expect(modifierModule.addModifier(source, `${path} +1`, "innate").diagnostics).to.be.empty;
             }
         });
 
         for (const path of ["initiativewoundmalus", "actor.initiativewoundmalus"]) {
             it(`omits the ineffective ${path} choice but still accepts existing input`, () => {
-                const result = module.addModifier(source, `${path} +1`, "innate");
+                const result = modifierModule.addModifier(source, `${path} +1`, "innate");
 
                 expect(definitions.map((entry) => entry.path)).not.to.include(path);
                 expect(result.diagnostics).to.be.empty;
@@ -309,7 +309,7 @@ describe("Modifier helper", () => {
                 const canonical = canonicalDefinition(entry, definitions);
                 expect(canonical.path.toLowerCase()).to.equal(entry.helperAlias!.toLowerCase());
                 const process = (path: string) =>
-                    module
+                    modifierModule
                         .addModifier(source, `${path} +2`, "innate")
                         .modifiers.map(({ modifier, implementation }) => ({
                             implementation,
@@ -409,7 +409,7 @@ describe("Modifier helper", () => {
                 const entry = definition(family);
                 const raw = buildModifier(entry, { value: "2", attributes: { damageType } });
                 expect(raw).to.equal(`${family}.${damageType} +2`);
-                expect(module.addModifier(source, raw!, "innate").diagnostics).to.be.empty;
+                expect(modifierModule.addModifier(source, raw!, "innate").diagnostics).to.be.empty;
                 const restored = readModifierInput(raw!, definitions)!;
                 expect(restored.definition.path).to.equal(family);
                 expect(restored.input.attributes).to.deep.equal({ damageType });

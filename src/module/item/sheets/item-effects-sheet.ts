@@ -93,6 +93,8 @@ export default class SplittermondItemEffectsSheet extends SplittermondItemSheet 
 
         const modifierInput = this.element.querySelector<HTMLInputElement>(".effect-modifier-input");
         if (modifierInput) {
+            // This draft must survive focus changes without submitting the item sheet.
+            modifierInput.addEventListener("change", (event) => event.stopPropagation());
             modifierInput.addEventListener("keydown", (event: KeyboardEvent) => {
                 if (event.key === "Enter") {
                     event.preventDefault();
