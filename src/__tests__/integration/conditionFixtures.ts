@@ -9,13 +9,14 @@ declare const game: { messages: Collection<FoundryChatMessage> };
 
 declare const Macro: { create(data: object): Promise<{ uuid: string; delete(): Promise<unknown> }> };
 
-export async function createCountingMacro() {
-    const macro = await Macro.create({
-        name: "Count status events",
-        type: "script",
-        command:
-            'await actor.setFlag("splittermond", "eventCount", (actor.getFlag("splittermond", "eventCount") ?? 0) + 1)',
-    });
+export function createCountingMacro() {
+    return createStatusMacro(
+        'await actor.setFlag("splittermond", "eventCount", (actor.getFlag("splittermond", "eventCount") ?? 0) + 1)'
+    );
+}
+
+export async function createStatusMacro(command: string) {
+    const macro = await Macro.create({ name: "Test status event", type: "script", command });
     return {
         uuid: macro.uuid,
         async [Symbol.asyncDispose]() {

@@ -94,7 +94,7 @@ function schedules(actor: Actor, effects: Iterable<FoundryActiveEffect>, previou
             if (effect && schedule?.endsAtExpiry) covered.add(effect);
         } else if (effect && duration && effectStart !== undefined) {
             covered.add(effect);
-            add(expiryTimer(effect, effectStart, duration, item));
+            add(expiryTimer(effect, effectStart, item));
         }
     }
 
@@ -102,15 +102,20 @@ function schedules(actor: Actor, effects: Iterable<FoundryActiveEffect>, previou
         if (!(effect instanceof SplittermondActiveEffect) || covered.has(effect) || !canTrigger(effect)) continue;
         const start = effect.worldTimeStart;
         const seconds = effect.duration.seconds;
-        if (start !== undefined && seconds && seconds > 0) add(expiryTimer(effect, start, seconds));
+        if (start !== undefined && seconds && seconds > 0) add(expiryTimer(effect, start));
     }
     return result;
 }
 
-function expiryTimer(effect: SplittermondActiveEffect, start: number, duration: number, status?: Item): Timer {
+function expirySeconds(effect: SplittermondActiveEffect) {
     // A pure expiry is due on the first inactive tick. Configured combat events still fire on their target tick.
-    const roundEnd = effect.duration.units === "rounds" && effect.duration.expiry === "roundEnd";
-    const seconds = duration + (roundEnd ? secondsPerTick() : 0);
+    const { seconds, units, expiry } = effect.duration;
+    if (!seconds) return 0;
+    return units === "rounds" && expiry === "roundEnd" ? seconds + secondsPerTick() : seconds;
+}
+
+function expiryTimer(effect: SplittermondActiveEffect, start: number, status?: Item): Timer {
+    const seconds = expirySeconds(effect);
     return {
         source: effect,
         status,
@@ -146,7 +151,8 @@ function lastActivation(timer: Timer): number {
         timer.status?.getFlag("splittermond", "lastStatusEvent") ??
         timer.source.getFlag("splittermond", "lastStatusEvent");
     if (!saved || typeof saved !== "object" || !("start" in saved) || saved.start !== timer.start) return 0;
-    if (timer.expiryOnly && "end" in saved && saved.end !== timer.start + timer.seconds) return 0;
+    const savedEnd = "end" in saved ? saved.end : undefined;
+    if (savedEnd !== (timer.expiryOnly ? timer.start + timer.seconds : undefined)) return 0;
     return "number" in saved && typeof saved.number === "number" ? saved.number : 0;
 }
 
@@ -218,6 +224,7 @@ async function sendEvent({ timer, number, token, time }: PendingEvent) {
         const owner = source.item ?? actor;
         if (owner.effects.get(source.id) !== source || !canTrigger(source)) return;
         if (source.item && actor.items.get(source.item.id) !== source.item) return;
+        if (timer.expiryOnly && expirySeconds(source) !== timer.seconds) return;
     }
     if (status && !timer.expiryOnly) {
         const { combatEvent } = status.system as StatusEffectDataModel;

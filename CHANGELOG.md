@@ -25,7 +25,7 @@
   Hinterlegte Makros werden auch bei einem Fehler der Chatmeldung ausgelöst.
   Der Kampftracker aktualisiert die Effektsymbole auch bei manuellen Zeitänderungen. Nach dem Zurückstellen zeigt die Tickleiste das Ende erneut an.
 - Die Tickleiste und der Chat zeigen den Ablauf zeitlich begrenzter aktiver Effekte an. Das gilt sowohl für direkte als auch für von Items übertragene Effekte.
-  Nach einer Verlängerung erscheint die Meldung auch zum neuen Ablaufzeitpunkt.
+  Verlängert ein Makro die Dauer, entfällt eine noch ausstehende Meldung zum alten Termin. Auch nach dem Entfernen eines laufenden Intervalls wird der Ablauf gemeldet.
   Verborgene Figuren verraten sich nicht mehr durch Effektmarker oder öffentliche Chatkarten. Bei gebrochenen Tickintervallen zeigt die Leiste jeden Termin auf dem passenden ganzen Tick an. Auch die letzte Auslösung am Ende der Dauer zählt.
   Unverbundene Tokens derselben Vorlage verwenden jeweils ihren eigenen Kampf für Effektstart und Makros.
   Geerbte Effekte melden ihren Ablauf einmal über das sichtbare Token. Bei verknüpften Tokens in mehreren Kämpfen hat der aktive laufende Kampf Vorrang.

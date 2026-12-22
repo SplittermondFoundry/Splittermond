@@ -9,7 +9,12 @@ import sinon from "sinon";
 import type { QuenchBatchContext, QuenchRegisterBatchFunction } from "@ethaks/fvtt-quench";
 
 declare const ui: { combat: { viewed: foundry.documents.Combat | null } };
-declare const game: { messages: Collection<FoundryChatMessage>; time: Pick<WorldTime, "set"> };
+declare const game: {
+    messages: Collection<FoundryChatMessage>;
+    time: Pick<WorldTime, "set">;
+    user: User;
+    users: Collection<User>;
+};
 declare const canvas: { ready: boolean };
 declare const foundry: { Game: { connect(): Promise<Socket & { disconnect(): void }> } };
 declare const Scene: FoundryScene;
@@ -18,7 +23,9 @@ declare const User: User & FoundryDocument;
 export type BatchRegistrar = (name: string, batch: QuenchRegisterBatchFunction) => void;
 
 function requireSingleGM() {
-    if (!foundryApi.currentUser.isGM || foundryApi.users.filter((user) => user.active && user.isGM).length !== 1)
+    // Delivery tests can replace foundryApi.users while the real clock is still shared.
+    const activeGMs = game.users.filter((user) => user.active && user.isGM);
+    if (activeGMs.length !== 1 || activeGMs[0] !== game.user)
         throw new Error("World-time tests require the runner to be the only active GM.");
 }
 

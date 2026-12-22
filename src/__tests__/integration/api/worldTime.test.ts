@@ -7,7 +7,14 @@ import { FoundryActiveEffect } from "module/api/ActiveEffect";
 import { FoundryCombat } from "module/api/Combat";
 import { pauseWorldTime } from "module/worldTime/settings";
 import { cleanupInOrder } from "../cleanup";
-import { deleteTestCombats, withActor, withScene, withUnlinkedToken, withWorldTimeClock } from "../fixtures";
+import {
+    deleteTestCombats,
+    withActor,
+    withPlayer,
+    withScene,
+    withUnlinkedToken,
+    withWorldTimeClock,
+} from "../fixtures";
 import { renderCombatTracker, withClockCombat, withWorldTime } from "../worldTime.fixtures";
 
 declare const game: {
@@ -101,20 +108,23 @@ export function worldTimeApiTests(this: Mocha.Suite, { it }: QuenchBatchContext)
     );
 
     it(
-        "blocks clock writes if a second GM joins during an isolated batch",
-        withWorldTimeClock(async () => {
-            const start = foundryApi.time.worldTime;
-            const users = Array.from(foundryApi.users);
-            const sandbox = sinon.createSandbox();
-            try {
-                sandbox.stub(foundryApi, "users").get(() => [...users, { id: "other", active: true, isGM: true }]);
-                const error = await foundryApi.time.advance(1).catch((cause: unknown) => cause);
-                expect(foundryApi.time.worldTime).to.equal(start);
-                expect(error).to.be.an("error").with.property("message").that.includes("only active GM");
-            } finally {
-                sandbox.restore();
-            }
-        })
+        "blocks clock writes when another GM joins even if a test masks the user list",
+        withWorldTimeClock(
+            withPlayer(async (other) => {
+                const start = foundryApi.time.worldTime;
+                const sandbox = sinon.createSandbox();
+                try {
+                    sandbox.stub(foundryApi, "users").get(() => [foundryApi.currentUser]);
+                    sandbox.stub(other, "isGM").get(() => true);
+                    sandbox.stub(other, "active").value(true);
+                    const error = await foundryApi.time.advance(1).catch((cause: unknown) => cause);
+                    expect(foundryApi.time.worldTime).to.equal(start);
+                    expect(error).to.be.an("error").with.property("message").that.includes("only active GM");
+                } finally {
+                    sandbox.restore();
+                }
+            })
+        )
     );
 
     it(

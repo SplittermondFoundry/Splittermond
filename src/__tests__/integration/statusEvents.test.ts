@@ -6,6 +6,7 @@ import { collectStatusEvents, type PendingEvent } from "module/combat/worldTimeE
 import sinon from "sinon";
 import {
     createCountingMacro,
+    createStatusMacro,
     dropCondition,
     expectStatusMessages as expectMessages,
     statusMessages as messages,
@@ -491,6 +492,59 @@ export function statusEventTests(this: Mocha.Suite, { it }: QuenchBatchContext) 
                 await foundryApi.time.advance(3600);
                 await synchronizeWorldTime();
                 expect(messages(actor)).to.have.length(1);
+            })
+        )
+    );
+
+    it(
+        "announces expiry after removing the interval of a condition that has already fired",
+        withWorldTimeClock(
+            withActor(async (actor) => {
+                const effect = await dropCondition(actor, bleeding);
+                await foundryApi.time.advance(7.5);
+                await expectMessages(actor, 1);
+
+                await effect.item!.update({ "system.combatEvent.interval": null });
+                expect(actor.getVirtualStatusTokens(10)[0]).to.include({ startTick: 56, expiryOnly: true });
+                await foundryApi.time.advance(23);
+                await expectMessages(actor, 2);
+                expect(messages(actor)[1].content).to.include("remove-status");
+            })
+        )
+    );
+
+    it(
+        "skips a queued expiry when an earlier macro extends the effect in the same time jump",
+        withWorldTimeClock(
+            withActor(async (actor) => {
+                await using macro = await createStatusMacro(
+                    'await actor.effects.getName("Ward").update({"duration.value": 4})'
+                );
+                await actor.createEmbeddedDocuments("ActiveEffect", [timedBonus("Ward", 2), timedBonus("Beacon", 3)]);
+                await actor.createEmbeddedDocuments("Item", [
+                    {
+                        type: "statuseffect",
+                        name: "Extend ward",
+                        system: {
+                            combatEvent: {
+                                interval: 2,
+                                repeats: 1,
+                                postDescription: false,
+                                macroRef: { uuid: macro.uuid },
+                            },
+                        },
+                    },
+                ]);
+
+                await foundryApi.time.advance(3);
+                await passesEventually(
+                    () => expect(messages(actor).some((m) => m.content.includes("Beacon"))).to.be.true,
+                    5000
+                );
+                expect(messages(actor)).to.have.length(1);
+                await foundryApi.time.advance(1);
+                await expectMessages(actor, 2);
+                expect(messages(actor)[1].content).to.include("Ward");
             })
         )
     );
