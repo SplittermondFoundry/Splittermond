@@ -2,7 +2,7 @@ import { foundryApi } from "module/api/foundryApi";
 import { SplittermondActiveEffect } from "./SplittermondActiveEffect";
 import { isFirstActiveGM } from "module/util/foundryUserUtils";
 import { effectTime } from "./effectTime";
-import { collectStatusEvents, dispatchStatusEvents, type PendingEvent } from "module/combat/worldTimeEvents";
+import { dispatchStatusEvents } from "module/combat/worldTimeEvents";
 
 export function registerTimedEffects(): void {
     foundryApi.hooks.on(
@@ -44,19 +44,15 @@ export function registerTimedEffects(): void {
 }
 
 function refreshTimedEffects(previous: number, now: number) {
-    const deliver = now > previous && isFirstActiveGM(foundryApi.currentUser, foundryApi.users);
-    const events: PendingEvent[] = [];
+    const actors = foundryApi.getAllActors().filter((actor) => actor.items.size || actor.effects.size);
     const changedActors = new Set<Actor>();
-    for (const actor of foundryApi.getAllActors()) {
-        if (!actor.items.size && !actor.effects.size) continue;
-        const timed: SplittermondActiveEffect[] = [];
+    for (const actor of actors) {
         let reset = false;
         let refresh = false;
         for (const effect of actor.allApplicableEffects()) {
             if (!(effect instanceof SplittermondActiveEffect) || effect.durationMode !== "timed") continue;
             const start = effect.worldTimeStart;
             if (start === undefined) continue;
-            if (deliver) timed.push(effect);
             const duration = effect.updateDuration();
             const before = effectTime(duration, start, previous);
             if (!before) continue;
@@ -64,7 +60,6 @@ function refreshTimedEffects(previous: number, now: number) {
             if (crossed && !effect.disabled && !effect.isSuppressedByItem) reset = true;
             if (crossed || before.secondsRemaining !== duration.secondsRemaining) refresh = true;
         }
-        if (deliver) collectStatusEvents(events, actor, timed, previous, now);
         if (reset) {
             actor.reset();
             changedActors.add(actor);
@@ -72,5 +67,7 @@ function refreshTimedEffects(previous: number, now: number) {
         if (refresh && actor.sheet?.rendered) void actor.sheet.render();
     }
     if (changedActors.size) foundryApi.refreshCombatTracker(changedActors);
-    dispatchStatusEvents(events, now);
+    if (now > previous && isFirstActiveGM(foundryApi.currentUser, foundryApi.users)) {
+        dispatchStatusEvents(actors, previous, now);
+    }
 }

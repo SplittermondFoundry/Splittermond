@@ -18,14 +18,15 @@
 
 - Beim gleichzeitigen Hinzufügen von Ticks zu derselben Figur zählen alle Aktionen für Initiative und Weltzeit.
 - Zeitlich begrenzte Effekte starten auch beim Übernehmen eines Items auf den Charakterbogen. Beim Vor- und Zurückstellen der Weltzeit oder der Kampfticks werden Modifikatoren und erzwungene Wurfarten wieder passend zur Restzeit berechnet.
+  Der Effektbogen behält die Einheit Sekunden bei und erlaubt Eingaben in halben Sekunden.
 - Im Zustandskompendium dauert „Angsterfüllt“ eine Stunde. Für den Zauber „Furcht“ gibt es den eigenen Eintrag „Angsterfüllt (Furcht)“ mit 60 Ticks.
   Die Tickleiste zeigt auch bei hohen Initiativen das Ende der Stunde am genauen Zieltick an, sobald er im Anzeigebereich liegt. Beim Ablauf erscheint einmalig eine Chatkarte zum Beenden des Zustands.
 - Kampf-Ereignisse aller Zustände laufen auch außerhalb des Kampfes mit der Weltzeit weiter. Das gilt auch für selbst erstellte Zustände ohne aktiven Effekt. Meldungen und hinterlegte Makros werden bei einem Kampfwechsel oder einer Zeitkorrektur nicht doppelt ausgelöst.
   Bei mehreren übertragenen Effekten beendet ein kürzerer Bonus die Ereignisfolge des Zustands nicht vorzeitig. Der Rhythmus bleibt beim Hinzufügen und Deaktivieren einzelner Boni erhalten.
-  Hinterlegte Makros werden auch bei einem Fehler der Chatmeldung ausgelöst. Ändert ein Makro die Zahl der Wiederholungen, gilt das bereits für die weiteren Termine desselben Zeitsprungs.
+  Hinterlegte Makros werden auch bei einem Fehler der Chatmeldung ausgelöst. Ändert ein Makro die Zahl der Wiederholungen, gilt das für die weiteren Termine desselben Zeitsprungs und für Zeitschritte, die während des Makros eintreffen.
   Der Kampftracker aktualisiert die Effektsymbole auch bei manuellen Zeitänderungen. Nach dem Zurückstellen zeigt die Tickleiste das Ende erneut an.
 - Die Tickleiste und der Chat zeigen den Ablauf zeitlich begrenzter aktiver Effekte an. Das gilt sowohl für direkte als auch für von Items übertragene Effekte.
-  Verlängert ein Makro die Dauer, erscheint die Meldung zum neuen Termin, auch wenn derselbe Zeitsprung diesen bereits erreicht. Auch nach dem Entfernen eines laufenden Intervalls wird der Ablauf gemeldet.
+  Verkürzt oder verlängert ein Makro die Dauer, erscheint die Meldung zum neuen Termin, auch bei anderen Figuren im selben Zeitsprung. Auch nach dem Entfernen eines laufenden Intervalls wird der Ablauf gemeldet.
   Verborgene Figuren verraten sich nicht mehr durch Effektmarker oder öffentliche Chatkarten. Bei gebrochenen Tickintervallen zeigt die Leiste jeden Termin auf dem passenden ganzen Tick an. Auch die letzte Auslösung am Ende der Dauer zählt.
   Unverbundene Tokens derselben Vorlage verwenden jeweils ihren eigenen Kampf für Effektstart und Makros.
   Geerbte Effekte melden ihren Ablauf einmal über das sichtbare Token. Bei verknüpften Tokens in mehreren Kämpfen hat der aktive laufende Kampf Vorrang.

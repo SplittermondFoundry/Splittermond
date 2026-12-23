@@ -136,7 +136,8 @@ Werden derselben Figur kurz hintereinander Ticks hinzugefügt, zählen beide Akt
 aktuellen Initiative.
 
 Zeitlich begrenzte Systemeffekte beginnen beim Anwenden auf einen Akteur. Das gilt auch für Effekte,
-die ein Item überträgt. Ein ausdrücklich gesetzter Start bleibt erhalten. Da Foundry Start und Dauer in
+die ein Item überträgt. Ein ausdrücklich gesetzter Start bleibt erhalten. Im Effektbogen lässt sich die
+Dauer in Schritten von einer halben Sekunde eingeben. Da Foundry Start und Dauer in
 Sekunden auf ganze Zahlen rundet, speichert der Effekt nötige Sekundenbruchteile in seinen Systemflags.
 Tickdauern laufen auch außerhalb des Kampfes nach der Weltzeit. Bei `roundEnd` wirkt der Effekt noch auf
 dem Zieltick und endet mit dem nächsten erfassten Tick. Zeitdauern in Sekunden oder längeren Zeiteinheiten
@@ -176,7 +177,9 @@ einmal nach 60 Ticks (30 Sekunden). Auf diesem Tick wirken sie noch. **Blutend**
 **Brennend** sechsmal im Abstand von jeweils 15 Ticks (7,5 Sekunden).
 Die Meldungen erscheinen auch außerhalb eines Kampfes, sobald die Weltzeit den jeweiligen Zeitpunkt erreicht.
 Ein Kampfwechsel setzt die Restzeit nicht zurück. Große Zeitschritte lösen alle fälligen Ereignisse in
-zeitlicher Reihenfolge aus. Schaden wird weiterhin über die Gruppe abgewickelt.
+zeitlicher Reihenfolge aus. Ändert ein Makro die Wiederholungen oder die Dauer eines Effekts, gilt das
+für die folgenden Termine, auch bei anderen Figuren. Der nächste Zeitschritt wartet mit der Planung,
+bis das Makro fertig ist. Schaden wird weiterhin über die Gruppe abgewickelt.
 
 Die erste aktive Spielleitung übernimmt die Chatmeldungen und gegebenenfalls hinterlegte Makros.
 Die Tickleiste zeigt Termine nur für sichtbare Kampfteilnehmer. Bei Bruchteilen eines Ticks erscheint

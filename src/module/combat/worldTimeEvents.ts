@@ -59,7 +59,7 @@ function canTrigger(effect: SplittermondActiveEffect): boolean {
     );
 }
 
-function schedules(actor: Actor, effects: Iterable<FoundryActiveEffect>, previous: number, now: number) {
+function schedules(actor: Actor, previous: number, now: number) {
     const result: { timer: Timer; schedule: NonNullable<ReturnType<typeof statusEventSchedule>> }[] = [];
     function add(timer: Timer) {
         const schedule = statusEventSchedule(timer, previous, now);
@@ -98,7 +98,7 @@ function schedules(actor: Actor, effects: Iterable<FoundryActiveEffect>, previou
         }
     }
 
-    for (const effect of effects) {
+    for (const effect of actor.allApplicableEffects()) {
         if (!(effect instanceof SplittermondActiveEffect) || covered.has(effect) || !canTrigger(effect)) continue;
         const start = effect.worldTimeStart;
         const seconds = effect.duration.seconds;
@@ -148,7 +148,7 @@ function eventToken(timer: Timer, startTick: number, times: number): VirtualToke
 
 function lastActivation(timer: Timer): number {
     const saved =
-        timer.status?.getFlag("splittermond", "lastStatusEvent") ??
+        (timer.status !== timer.source ? timer.status?.getFlag("splittermond", "lastStatusEvent") : undefined) ??
         timer.source.getFlag("splittermond", "lastStatusEvent");
     if (!saved || typeof saved !== "object" || !("start" in saved) || saved.start !== timer.start) return 0;
     const savedEnd = "end" in saved ? saved.end : undefined;
@@ -159,7 +159,7 @@ function lastActivation(timer: Timer): number {
 export function tokensForBar(actor: Actor, currentTick: number): VirtualToken[] {
     const now = foundryApi.time.worldTime;
     const tokens: VirtualToken[] = [];
-    for (const { timer, schedule } of schedules(actor, actor.allApplicableEffects(), now, now)) {
+    for (const { timer, schedule } of schedules(actor, now, now)) {
         const { times, last, endsAtExpiry } = schedule;
         // A rewind restores an expiry marker even when it coincided with the last occurrence.
         const delivered = timer.status ? lastActivation(timer) : 0;
@@ -172,6 +172,7 @@ export function tokensForBar(actor: Actor, currentTick: number): VirtualToken[] 
 }
 
 export interface PendingEvent {
+    actor: Actor;
     timer: Timer;
     time: number;
     number: number;
@@ -179,14 +180,8 @@ export interface PendingEvent {
     publicTokenExpiry: boolean;
 }
 
-export function collectStatusEvents(
-    events: PendingEvent[],
-    actor: Actor,
-    effects: Iterable<FoundryActiveEffect>,
-    previous: number,
-    now: number
-) {
-    for (const { timer, schedule } of schedules(actor, effects, previous, now)) {
+export function collectStatusEvents(events: PendingEvent[], actor: Actor, previous: number, now: number) {
+    for (const { timer, schedule } of schedules(actor, previous, now)) {
         if (schedule.first > schedule.last) continue;
         const { interval, period, times, first, last } = schedule;
         const next = timer.status ? Math.max(first, lastActivation(timer) + 1) : first;
@@ -195,7 +190,7 @@ export function collectStatusEvents(
         const publicTokenExpiry =
             !timer.status && actor.isToken && isPublic(actor, foundryApi.getCombatantForActor(actor));
         for (let number = next; number <= last; number++) {
-            events.push({ timer, time: timer.start + period * number, number, token, publicTokenExpiry });
+            events.push({ actor, timer, time: timer.start + period * number, number, token, publicTokenExpiry });
         }
     }
 }
@@ -205,31 +200,36 @@ function byTime(a: PendingEvent, b: PendingEvent) {
     return a.time - b.time || Number(b.publicTokenExpiry) - Number(a.publicTokenExpiry);
 }
 
-// Serialize overlapping clock updates. A rewind can restore a modifier, but cannot undo a chat card or macro.
+// An earlier macro can still be editing the documents when the next clock update arrives.
 let pending = Promise.resolve();
-export function dispatchStatusEvents(events: PendingEvent[], now: number) {
-    if (!events.length) return;
-    pending = pending.then(async () => {
-        events.sort(byTime);
-        for (let i = 0; i < events.length; i++) {
-            const event = events[i];
-            try {
-                const ranMacro = await sendEvent(event);
-                if (!ranMacro || event.time >= now) continue;
+export function dispatchStatusEvents(actors: Actor[], previous: number, now: number) {
+    pending = pending
+        .then(() => deliverEvents(actors, previous, now))
+        .catch((error: unknown) => {
+            console.error("Splittermond | Failed to plan status events", error);
+        });
+}
 
-                // A macro can change repeats or move a deadline across another pending event.
-                // Keep simultaneous events in order and rebuild only the rest of this time jump.
-                const actors = new Set(events.slice(i).map((e) => e.timer.source.actor));
-                const remaining: PendingEvent[] = [];
-                for (const actor of actors) {
-                    if (actor) collectStatusEvents(remaining, actor, actor.allApplicableEffects(), event.time, now);
-                }
-                events = events.filter((e) => e.time <= event.time).concat(remaining.sort(byTime));
-            } catch (error) {
-                console.error("Splittermond | Failed to deliver status event", error);
+async function deliverEvents(actors: Actor[], previous: number, now: number) {
+    let events: PendingEvent[] = [];
+    for (const actor of actors) collectStatusEvents(events, actor, previous, now);
+    events.sort(byTime);
+    for (let i = 0; i < events.length; i++) {
+        const event = events[i];
+        try {
+            const changed = await sendEvent(event);
+            if (!changed?.size || event.time >= now) continue;
+
+            // Preserve simultaneous events. A different actor's first deadline may now fall within this jump.
+            events = events.filter((e) => e.time <= event.time || !changed.has(e.actor));
+            for (const actor of changed) {
+                if (actors.includes(actor)) collectStatusEvents(events, actor, event.time, now);
             }
+            events.sort(byTime);
+        } catch (error) {
+            console.error("Splittermond | Failed to deliver status event", error);
         }
-    });
+    }
 }
 
 async function sendEvent({ timer, number, token, time }: PendingEvent) {
@@ -275,8 +275,34 @@ async function sendEvent({ timer, number, token, time }: PendingEvent) {
         }
     }
     if (!token.macroRef?.uuid) return;
-    await executeStatusMacro(token, actor, combatant?.token);
-    return true;
+    return trackMacroChanges(() => executeStatusMacro(token, actor, combatant?.token));
+}
+
+const eventHooks = [
+    "createItem",
+    "updateItem",
+    "deleteItem",
+    "createActiveEffect",
+    "updateActiveEffect",
+    "deleteActiveEffect",
+];
+
+async function trackMacroChanges(run: () => Promise<void>) {
+    const changed = new Set<Actor>();
+    const track = (document: Item | FoundryActiveEffect) => {
+        if (document.actor) changed.add(document.actor);
+    };
+    const updateItem = (item: Item, changes: Record<string, unknown>) => {
+        // A counter stored in an item flag does not affect the schedule or the chat card.
+        if ("system" in changes || "effects" in changes || "name" in changes || "img" in changes) track(item);
+    };
+    const ids = eventHooks.map((name) => foundryApi.hooks.on(name, name === "updateItem" ? updateItem : track));
+    try {
+        await run();
+        return changed;
+    } finally {
+        eventHooks.forEach((name, i) => foundryApi.hooks.off(name, ids[i]));
+    }
 }
 
 function isPublic(actor: Actor, combatant: FoundryCombatant | null): boolean {

@@ -1081,6 +1081,45 @@ export function activeEffectTest(context: QuenchBatchContext) {
             return tokenDocument.actor;
         }
 
+        async function editSeconds(actor: Actor) {
+            const [effect] = await actor.createEmbeddedDocuments("ActiveEffect", [
+                {
+                    name: "Brief protection",
+                    type: "modifier",
+                    flags: { splittermond: { durationMode: "timed" } },
+                    duration: { value: 1.5, units: "seconds" },
+                    system: { modifiers: [], costModifiers: [] },
+                },
+            ]);
+            const sheet = effect.sheet as SplittermondActiveEffectConfig;
+            try {
+                await sheet.render(true);
+                const units = sheet.element.querySelector<HTMLSelectElement>('[name="duration.units"]')!;
+                const input = sheet.element.querySelector<HTMLInputElement>('[name="duration.value"]')!;
+                expect(units.value).to.equal("seconds");
+                expect(input.value).to.equal("1.5");
+                expect(input.checkValidity()).to.be.true;
+
+                input.value = "0.5";
+                expect(input.checkValidity()).to.be.true;
+                input.dispatchEvent(new Event("change", { bubbles: true }));
+
+                await passesEventually(() => {
+                    const saved = actor.effects.get(effect.id) as SplittermondActiveEffect;
+                    expect(saved.duration.units).to.equal("seconds");
+                    expect(saved.duration.seconds).to.equal(0.5);
+                }, 2000);
+            } finally {
+                await sheet.close();
+            }
+        }
+
+        it("preserves fractional seconds when editing a timed effect outside combat", withActor(editSeconds));
+        it(
+            "preserves fractional seconds when editing a timed effect in combat",
+            withActor(async (actor) => editSeconds(await addActorToCombat(actor, true)))
+        );
+
         it(
             "defaults timed units to hours when the actor is not in combat",
             withActor(async (actor) => {

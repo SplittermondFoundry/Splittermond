@@ -33,6 +33,33 @@ function timedBonus(name: string, value: number) {
     };
 }
 
+async function addPulseAndBeacon(actor: Actor, uuid: string) {
+    await actor.createEmbeddedDocuments("Item", [
+        {
+            type: "statuseffect",
+            name: "Pulse",
+            system: { combatEvent: { interval: 4, repeats: 3, macroRef: { uuid } } },
+        },
+    ]);
+    await actor.createEmbeddedDocuments("ActiveEffect", [timedBonus("Beacon", 7)]);
+}
+
+async function expectSinglePulse(actor: Actor) {
+    // The beacon is due after all three original occurrences.
+    await passesEventually(() => expect(messages(actor).some((m) => m.content.includes("Beacon"))).to.be.true, 5000);
+    expect(actor.getFlag("splittermond", "eventCount")).to.equal(1);
+    expect(messages(actor)).to.have.length(2);
+    expect(messages(actor)[0].content).to.include("Pulse");
+}
+
+async function addSilentTrigger(actor: Actor, name: string, uuid: string, repeats = 1) {
+    const combatEvent = { interval: 2, repeats, postDescription: false, macroRef: { uuid } };
+    const [item] = await actor.createEmbeddedDocuments("Item", [
+        { type: "statuseffect", name, system: { combatEvent } },
+    ]);
+    return item;
+}
+
 function withWardExtension(test: (actor: SplittermondActor) => Promise<void>) {
     return withWorldTimeClock(
         withActor(async (actor) => {
@@ -40,20 +67,7 @@ function withWardExtension(test: (actor: SplittermondActor) => Promise<void>) {
                 'await actor.effects.getName("Ward").update({"duration.value": 4})'
             );
             await actor.createEmbeddedDocuments("ActiveEffect", [timedBonus("Ward", 2), timedBonus("Beacon", 3)]);
-            await actor.createEmbeddedDocuments("Item", [
-                {
-                    type: "statuseffect",
-                    name: "Extend ward",
-                    system: {
-                        combatEvent: {
-                            interval: 2,
-                            repeats: 1,
-                            postDescription: false,
-                            macroRef: { uuid: macro.uuid },
-                        },
-                    },
-                },
-            ]);
+            await addSilentTrigger(actor, "Extend ward", macro.uuid);
             await test(actor);
         })
     );
@@ -211,7 +225,7 @@ export function statusEventTests(this: Mocha.Suite, { it }: QuenchBatchContext) 
             expect(messages(actor)[2].content).to.include("Custom timer").and.include("remove-status");
             await foundryApi.time.set(100.5);
             const pending: PendingEvent[] = [];
-            collectStatusEvents(pending, actor, [], 100.5, 160.5);
+            collectStatusEvents(pending, actor, 100.5, 160.5);
             expect(pending, "already delivered occurrences stay out of the queue").to.be.empty;
             await foundryApi.time.advance(60);
             await synchronizeWorldTime();
@@ -547,25 +561,75 @@ export function statusEventTests(this: Mocha.Suite, { it }: QuenchBatchContext) 
                     await actor.items.getName("Pulse").update({"system.combatEvent.repeats": 1});
                     await actor.setFlag("splittermond", "eventCount", (actor.getFlag("splittermond", "eventCount") ?? 0) + 1);
                 `);
-                await actor.createEmbeddedDocuments("Item", [
-                    {
-                        type: "statuseffect",
-                        name: "Pulse",
-                        system: { combatEvent: { interval: 4, repeats: 3, macroRef: { uuid: macro.uuid } } },
-                    },
-                ]);
-                await actor.createEmbeddedDocuments("ActiveEffect", [timedBonus("Beacon", 7)]);
+                await addPulseAndBeacon(actor, macro.uuid);
 
                 await foundryApi.time.advance(7);
 
-                // Wait for the card after all three original occurrences before counting them.
-                await passesEventually(
-                    () => expect(messages(actor).some((m) => m.content.includes("Beacon"))).to.be.true,
-                    5000
-                );
-                expect(actor.getFlag("splittermond", "eventCount")).to.equal(1);
-                expect(messages(actor)).to.have.length(2);
-                expect(messages(actor)[0].content).to.include("Pulse");
+                await expectSinglePulse(actor);
+            })
+        )
+    );
+
+    it(
+        "waits for the first macro to finish before planning an overlapping clock advance",
+        withWorldTimeClock(
+            withActor(async (actor) => {
+                await using macro = await createStatusMacro(`
+                    const pulse = actor.items.getName("Pulse");
+                    if (pulse.system.combatEvent.repeats > 1) {
+                        await game.time.set(game.settings.get("core", "time") + 5);
+                        await pulse.update({"system.combatEvent.repeats": 1});
+                    }
+                    await actor.setFlag("splittermond", "eventCount", (actor.getFlag("splittermond", "eventCount") ?? 0) + 1);
+                `);
+                await addPulseAndBeacon(actor, macro.uuid);
+
+                await foundryApi.time.advance(2);
+
+                await expectSinglePulse(actor);
+            })
+        )
+    );
+
+    it(
+        "announces a shortened effect on another actor even when it originally fell outside the jump",
+        withWorldTimeClock(
+            withActor(
+                withActor(async (actor, target: SplittermondActor) => {
+                    await target.createEmbeddedDocuments("ActiveEffect", [timedBonus("Ward", 10)]);
+                    await using macro = await createStatusMacro(
+                        `await game.actors.get("${target.id}").effects.getName("Ward").update({"duration.value": 4})`
+                    );
+                    await addSilentTrigger(actor, "Shorten ward", macro.uuid);
+
+                    await foundryApi.time.advance(5);
+
+                    await expectMessages(target, 1);
+                    expect(messages(target)[0].content).to.include("Ward");
+                    expect(messages(actor)).to.be.empty;
+                })
+            )
+        )
+    );
+
+    it(
+        "keeps the original schedule when a macro only counts occurrences on the status",
+        withWorldTimeClock(
+            withActor(async (actor) => {
+                await using macro = await createStatusMacro(`
+                    const pulse = actor.items.getName("Pulse");
+                    await pulse.setFlag("splittermond", "eventCount", (pulse.getFlag("splittermond", "eventCount") ?? 0) + 1);
+                `);
+                const pulse = await addSilentTrigger(actor, "Pulse", macro.uuid, 4);
+                const read = sinon.spy(pulse, "getFlag");
+                try {
+                    await foundryApi.time.advance(5);
+                    await passesEventually(() => expect(pulse.getFlag("splittermond", "eventCount")).to.equal(4), 5000);
+                    // One initial plan and one delivery check per occurrence.
+                    expect(read.withArgs("splittermond", "lastStatusEvent").callCount).to.equal(5);
+                } finally {
+                    read.restore();
+                }
             })
         )
     );

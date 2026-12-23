@@ -410,6 +410,7 @@
                 "timeTypeNone": "—",
                 "timeTypeCombat": "Combat time",
                 "timeTypeWorld": "World time",
+                "unitSeconds": "Seconds",
                 "unitTicks": "Ticks",
                 "oneTick": "1 tick",
                 "remainingSeconds": "{seconds} s",

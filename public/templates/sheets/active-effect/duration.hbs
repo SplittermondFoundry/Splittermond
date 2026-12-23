@@ -10,7 +10,7 @@
         {{#if (eq durationMode "timed")}}
             <div class="form-group duration-value">
                 <label>{{localize "splittermond.activeEffect.duration.value"}}</label>
-                <input type="number" name="duration.value" value="{{durationValue}}" step="1" min="1" {{#unless editable}}disabled{{/unless}} />
+                <input type="number" name="duration.value" value="{{durationValue}}" step="{{durationStep}}" min="{{durationStep}}" {{#unless editable}}disabled{{/unless}} />
             </div>
             <div class="form-group duration-unit">
                 <label>{{localize "splittermond.activeEffect.duration.unit"}}</label>

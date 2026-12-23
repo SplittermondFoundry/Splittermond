@@ -16,6 +16,7 @@ import type { SplittermondActiveEffect } from "module/activeEffect/SplittermondA
 import type { DurationMode } from "module/activeEffect/SplittermondActiveEffect";
 import { type DurationUnit } from "module/config/activeEffect";
 import { splittermond } from "module/config";
+import { secondsPerTick } from "module/worldTime/time";
 import { openModifierHelper } from "module/modifierHelper";
 type ActiveEffectDocument = SplittermondActiveEffect;
 
@@ -56,12 +57,15 @@ export function prepareDurationContext(
     const durationMode = document.durationMode;
     const duration = document.duration ?? {};
     const fallback = defaultDurationUnit(isActorInCombat(document));
-    const durationUnits = readDurationUnits(duration.units, fallback);
+    // Foundry also uses seconds for an indefinite duration. Only keep an actual timed value.
+    const durationUnits =
+        duration.value && Number.isFinite(duration.value) ? readDurationUnits(duration.units, fallback) : fallback;
 
     context.durationMode = durationMode;
     context.durationModeChoices = DURATION_MODE_CHOICES;
     context.durationUnitChoices = DURATION_UNIT_CHOICES;
     context.durationUnits = durationUnits;
+    context.durationStep = durationUnits === "seconds" ? secondsPerTick() : 1;
     context.durationValue = readTimedDurationValue(duration.value);
     context.durationExpiry = durationUnits === "rounds" ? TICK_EXPIRY : "";
 
