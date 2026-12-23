@@ -182,7 +182,7 @@ export interface PendingEvent {
 export function collectStatusEvents(
     events: PendingEvent[],
     actor: Actor,
-    effects: SplittermondActiveEffect[],
+    effects: Iterable<FoundryActiveEffect>,
     previous: number,
     now: number
 ) {
@@ -200,18 +200,36 @@ export function collectStatusEvents(
     }
 }
 
+function byTime(a: PendingEvent, b: PendingEvent) {
+    // A visible token must claim a shared expiry before its unrepresented base actor does.
+    return a.time - b.time || Number(b.publicTokenExpiry) - Number(a.publicTokenExpiry);
+}
+
 // Serialize overlapping clock updates. A rewind can restore a modifier, but cannot undo a chat card or macro.
 let pending = Promise.resolve();
-export function dispatchStatusEvents(events: PendingEvent[]) {
-    // A visible token must claim a shared expiry before its unrepresented base actor does.
-    events.sort((a, b) => a.time - b.time || Number(b.publicTokenExpiry) - Number(a.publicTokenExpiry));
-    for (const event of events) {
-        pending = pending
-            .then(() => sendEvent(event))
-            .catch((error: unknown) => {
+export function dispatchStatusEvents(events: PendingEvent[], now: number) {
+    if (!events.length) return;
+    pending = pending.then(async () => {
+        events.sort(byTime);
+        for (let i = 0; i < events.length; i++) {
+            const event = events[i];
+            try {
+                const ranMacro = await sendEvent(event);
+                if (!ranMacro || event.time >= now) continue;
+
+                // A macro can change repeats or move a deadline across another pending event.
+                // Keep simultaneous events in order and rebuild only the rest of this time jump.
+                const actors = new Set(events.slice(i).map((e) => e.timer.source.actor));
+                const remaining: PendingEvent[] = [];
+                for (const actor of actors) {
+                    if (actor) collectStatusEvents(remaining, actor, actor.allApplicableEffects(), event.time, now);
+                }
+                events = events.filter((e) => e.time <= event.time).concat(remaining.sort(byTime));
+            } catch (error) {
                 console.error("Splittermond | Failed to deliver status event", error);
-            });
-    }
+            }
+        }
+    });
 }
 
 async function sendEvent({ timer, number, token, time }: PendingEvent) {
@@ -256,7 +274,9 @@ async function sendEvent({ timer, number, token, time }: PendingEvent) {
             console.error("Splittermond | Failed to post status message", error);
         }
     }
-    if (token.macroRef?.uuid) await executeStatusMacro(token, actor, combatant?.token);
+    if (!token.macroRef?.uuid) return;
+    await executeStatusMacro(token, actor, combatant?.token);
+    return true;
 }
 
 function isPublic(actor: Actor, combatant: FoundryCombatant | null): boolean {

@@ -22,10 +22,10 @@
   Die Tickleiste zeigt auch bei hohen Initiativen das Ende der Stunde am genauen Zieltick an, sobald er im Anzeigebereich liegt. Beim Ablauf erscheint einmalig eine Chatkarte zum Beenden des Zustands.
 - Kampf-Ereignisse aller Zustände laufen auch außerhalb des Kampfes mit der Weltzeit weiter. Das gilt auch für selbst erstellte Zustände ohne aktiven Effekt. Meldungen und hinterlegte Makros werden bei einem Kampfwechsel oder einer Zeitkorrektur nicht doppelt ausgelöst.
   Bei mehreren übertragenen Effekten beendet ein kürzerer Bonus die Ereignisfolge des Zustands nicht vorzeitig. Der Rhythmus bleibt beim Hinzufügen und Deaktivieren einzelner Boni erhalten.
-  Hinterlegte Makros werden auch bei einem Fehler der Chatmeldung ausgelöst.
+  Hinterlegte Makros werden auch bei einem Fehler der Chatmeldung ausgelöst. Ändert ein Makro die Zahl der Wiederholungen, gilt das bereits für die weiteren Termine desselben Zeitsprungs.
   Der Kampftracker aktualisiert die Effektsymbole auch bei manuellen Zeitänderungen. Nach dem Zurückstellen zeigt die Tickleiste das Ende erneut an.
 - Die Tickleiste und der Chat zeigen den Ablauf zeitlich begrenzter aktiver Effekte an. Das gilt sowohl für direkte als auch für von Items übertragene Effekte.
-  Verlängert ein Makro die Dauer, entfällt eine noch ausstehende Meldung zum alten Termin. Auch nach dem Entfernen eines laufenden Intervalls wird der Ablauf gemeldet.
+  Verlängert ein Makro die Dauer, erscheint die Meldung zum neuen Termin, auch wenn derselbe Zeitsprung diesen bereits erreicht. Auch nach dem Entfernen eines laufenden Intervalls wird der Ablauf gemeldet.
   Verborgene Figuren verraten sich nicht mehr durch Effektmarker oder öffentliche Chatkarten. Bei gebrochenen Tickintervallen zeigt die Leiste jeden Termin auf dem passenden ganzen Tick an. Auch die letzte Auslösung am Ende der Dauer zählt.
   Unverbundene Tokens derselben Vorlage verwenden jeweils ihren eigenen Kampf für Effektstart und Makros.
   Geerbte Effekte melden ihren Ablauf einmal über das sichtbare Token. Bei verknüpften Tokens in mehreren Kämpfen hat der aktive laufende Kampf Vorrang.

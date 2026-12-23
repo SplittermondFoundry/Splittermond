@@ -33,6 +33,32 @@ function timedBonus(name: string, value: number) {
     };
 }
 
+function withWardExtension(test: (actor: SplittermondActor) => Promise<void>) {
+    return withWorldTimeClock(
+        withActor(async (actor) => {
+            await using macro = await createStatusMacro(
+                'await actor.effects.getName("Ward").update({"duration.value": 4})'
+            );
+            await actor.createEmbeddedDocuments("ActiveEffect", [timedBonus("Ward", 2), timedBonus("Beacon", 3)]);
+            await actor.createEmbeddedDocuments("Item", [
+                {
+                    type: "statuseffect",
+                    name: "Extend ward",
+                    system: {
+                        combatEvent: {
+                            interval: 2,
+                            repeats: 1,
+                            postDescription: false,
+                            macroRef: { uuid: macro.uuid },
+                        },
+                    },
+                },
+            ]);
+            await test(actor);
+        })
+    );
+}
+
 export function statusEventTests(this: Mocha.Suite, { it }: QuenchBatchContext) {
     // One jump can require six flag writes, six chat documents and their notification cleanup.
     this.timeout(15000);
@@ -514,39 +540,61 @@ export function statusEventTests(this: Mocha.Suite, { it }: QuenchBatchContext) 
     );
 
     it(
-        "skips a queued expiry when an earlier macro extends the effect in the same time jump",
+        "stops queued chat cards and macros when the first occurrence reduces the repeat count",
         withWorldTimeClock(
             withActor(async (actor) => {
-                await using macro = await createStatusMacro(
-                    'await actor.effects.getName("Ward").update({"duration.value": 4})'
-                );
-                await actor.createEmbeddedDocuments("ActiveEffect", [timedBonus("Ward", 2), timedBonus("Beacon", 3)]);
+                await using macro = await createStatusMacro(`
+                    await actor.items.getName("Pulse").update({"system.combatEvent.repeats": 1});
+                    await actor.setFlag("splittermond", "eventCount", (actor.getFlag("splittermond", "eventCount") ?? 0) + 1);
+                `);
                 await actor.createEmbeddedDocuments("Item", [
                     {
                         type: "statuseffect",
-                        name: "Extend ward",
-                        system: {
-                            combatEvent: {
-                                interval: 2,
-                                repeats: 1,
-                                postDescription: false,
-                                macroRef: { uuid: macro.uuid },
-                            },
-                        },
+                        name: "Pulse",
+                        system: { combatEvent: { interval: 4, repeats: 3, macroRef: { uuid: macro.uuid } } },
                     },
                 ]);
+                await actor.createEmbeddedDocuments("ActiveEffect", [timedBonus("Beacon", 7)]);
 
-                await foundryApi.time.advance(3);
+                await foundryApi.time.advance(7);
+
+                // Wait for the card after all three original occurrences before counting them.
                 await passesEventually(
                     () => expect(messages(actor).some((m) => m.content.includes("Beacon"))).to.be.true,
                     5000
                 );
-                expect(messages(actor)).to.have.length(1);
-                await foundryApi.time.advance(1);
-                await expectMessages(actor, 2);
-                expect(messages(actor)[1].content).to.include("Ward");
+                expect(actor.getFlag("splittermond", "eventCount")).to.equal(1);
+                expect(messages(actor)).to.have.length(2);
+                expect(messages(actor)[0].content).to.include("Pulse");
             })
         )
+    );
+
+    it(
+        "defers an extended expiry until a later jump reaches the new deadline",
+        withWardExtension(async (actor) => {
+            await foundryApi.time.advance(3);
+            await passesEventually(
+                () => expect(messages(actor).some((m) => m.content.includes("Beacon"))).to.be.true,
+                5000
+            );
+            expect(messages(actor)).to.have.length(1);
+
+            await foundryApi.time.advance(1);
+            await expectMessages(actor, 2);
+            expect(messages(actor)[1].content).to.include("Ward");
+        })
+    );
+
+    it(
+        "delivers an extended expiry in chronological order within the same time jump",
+        withWardExtension(async (actor) => {
+            await foundryApi.time.advance(5);
+
+            await expectMessages(actor, 2);
+            expect(messages(actor)[0].content).to.include("Beacon");
+            expect(messages(actor)[1].content).to.include("Ward");
+        })
     );
 
     it(

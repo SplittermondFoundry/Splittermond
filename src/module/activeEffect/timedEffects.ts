@@ -72,5 +72,5 @@ function refreshTimedEffects(previous: number, now: number) {
         if (refresh && actor.sheet?.rendered) void actor.sheet.render();
     }
     if (changedActors.size) foundryApi.refreshCombatTracker(changedActors);
-    dispatchStatusEvents(events);
+    dispatchStatusEvents(events, now);
 }
