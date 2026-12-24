@@ -1121,6 +1121,33 @@ export function activeEffectTest(context: QuenchBatchContext) {
         );
 
         it(
+            "keeps fractional seconds when renaming a world item effect and transferring the item",
+            withActor(async (actor) => {
+                await using source = await createItemFixture({ type: "strength", name: "Protection" });
+                const [effect] = await source.item.createEmbeddedDocuments("ActiveEffect", [
+                    {
+                        name: "Guard",
+                        type: "modifier",
+                        transfer: true,
+                        flags: { splittermond: { durationMode: "timed" } },
+                        duration: { value: 1.5, units: "seconds" },
+                    },
+                ]);
+
+                const sheet = effect.sheet as SplittermondActiveEffectConfig;
+                await using _close = closeSheetsAfterTest(sheet);
+                await enterInSheet(sheet, "name", "Brief guard");
+                await passesEventually(() => expect(effect.name).to.equal("Brief guard"));
+                await actor.createEmbeddedDocuments("Item", [source.item.toObject()]);
+
+                const [applied] = actor.allApplicableEffects();
+                expect(applied.name).to.equal("Brief guard");
+                expect(applied.duration.seconds).to.equal(1.5);
+                expect(effect.duration.label).to.equal(applied.duration.label);
+            })
+        );
+
+        it(
             "defaults timed units to hours when the actor is not in combat",
             withActor(async (actor) => {
                 const [effect] = await actor.createEmbeddedDocuments("ActiveEffect", [

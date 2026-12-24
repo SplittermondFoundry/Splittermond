@@ -171,8 +171,17 @@ export class SplittermondActiveEffect extends SplittermondBaseActiveEffect {
 
     protected override _prepareDuration(duration?: EffectDurationData, context?: object): ActiveEffectDurationData {
         const prepared = super._prepareDuration(duration, context);
-        if (this.durationMode !== "timed" || !this.actor) return prepared;
-        const start = this.worldTimeStart;
+        if (this.durationMode !== "timed") return prepared;
+        const start = this.actor ? this.worldTimeStart : undefined;
+        // A world item's sheet resubmits the duration even when only the name changes.
+        const precise = this.getFlag("splittermond", "preciseSeconds");
+        if (prepared.units === "seconds" && typeof precise === "number" && Math.round(precise) === prepared.value) {
+            prepared.value = prepared.seconds = precise;
+            if (start === undefined) {
+                prepared.remaining = prepared.secondsRemaining = precise;
+                prepared.label = secondsLabel(precise);
+            }
+        }
         if (start === undefined) return prepared;
         // Outside combat Foundry presents rounds as seconds, losing the configured end-of-tick boundary.
         const source: EffectDurationData = this.toObject().duration;
@@ -180,10 +189,6 @@ export class SplittermondActiveEffect extends SplittermondBaseActiveEffect {
             prepared.units = source.units;
             prepared.value = source.value;
             prepared.expiry = source.expiry;
-        }
-        const precise = this.getFlag("splittermond", "preciseSeconds");
-        if (prepared.units === "seconds" && typeof precise === "number" && Math.round(precise) === prepared.value) {
-            prepared.value = prepared.seconds = precise;
         }
         const timing = effectTime(prepared, start, foundryApi.time.worldTime);
         if (!timing) return prepared;
@@ -237,9 +242,11 @@ function remainingLabel(prepared: ActiveEffectDurationData, timing: NonNullable<
     if (prepared.secondsRemaining === timing.secondsRemaining && Number.isInteger(timing.secondsRemaining)) {
         return prepared.label;
     }
-    return foundryApi.format("splittermond.activeEffect.duration.remainingSeconds", {
-        seconds: String(timing.secondsRemaining),
-    });
+    return secondsLabel(timing.secondsRemaining);
+}
+
+function secondsLabel(seconds: number) {
+    return foundryApi.format("splittermond.activeEffect.duration.remainingSeconds", { seconds: String(seconds) });
 }
 
 type EffectFilter = (effect: SplittermondActiveEffect) => boolean;

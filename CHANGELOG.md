@@ -18,7 +18,7 @@
 
 - Beim gleichzeitigen Hinzufügen von Ticks zu derselben Figur zählen alle Aktionen für Initiative und Weltzeit.
 - Zeitlich begrenzte Effekte starten auch beim Übernehmen eines Items auf den Charakterbogen. Beim Vor- und Zurückstellen der Weltzeit oder der Kampfticks werden Modifikatoren und erzwungene Wurfarten wieder passend zur Restzeit berechnet.
-  Der Effektbogen behält die Einheit Sekunden bei und erlaubt Eingaben in halben Sekunden.
+  Der Effektbogen behält die Einheit Sekunden bei und erlaubt Eingaben in halben Sekunden. Diese bleiben auch beim Umbenennen eines Effekts auf einer Item-Vorlage erhalten.
 - Im Zustandskompendium dauert „Angsterfüllt“ eine Stunde. Für den Zauber „Furcht“ gibt es den eigenen Eintrag „Angsterfüllt (Furcht)“ mit 60 Ticks.
   Die Tickleiste zeigt auch bei hohen Initiativen das Ende der Stunde am genauen Zieltick an, sobald er im Anzeigebereich liegt. Beim Ablauf erscheint einmalig eine Chatkarte zum Beenden des Zustands.
 - Kampf-Ereignisse aller Zustände laufen auch außerhalb des Kampfes mit der Weltzeit weiter. Das gilt auch für selbst erstellte Zustände ohne aktiven Effekt. Meldungen und hinterlegte Makros werden bei einem Kampfwechsel oder einer Zeitkorrektur nicht doppelt ausgelöst.
