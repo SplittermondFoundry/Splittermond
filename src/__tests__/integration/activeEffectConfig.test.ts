@@ -1098,6 +1098,8 @@ export function activeEffectTest(context: QuenchBatchContext) {
                 const input = sheet.element.querySelector<HTMLInputElement>('[name="duration.value"]')!;
                 expect(units.value).to.equal("seconds");
                 expect(input.value).to.equal("1.5");
+                expect(input.min).to.equal("0.5");
+                expect(input.step).to.equal("0.5");
                 expect(input.checkValidity()).to.be.true;
 
                 input.value = "0.5";

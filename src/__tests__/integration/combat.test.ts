@@ -11,6 +11,7 @@ import { expect } from "chai";
 import { passesEventually } from "../util";
 import { expectStatusMessages } from "./conditionFixtures";
 import { cleanupInOrder, closeSheets } from "./cleanup";
+import { withWorldTime } from "./worldTime.fixtures";
 import Combatant = foundry.documents.Combatant;
 
 declare const ui: { combat: { viewed: unknown } };
@@ -171,33 +172,30 @@ export function combatTest(context: QuenchBatchContext) {
     });
 
     describe("Timed ActiveEffect combat lifecycle", () => {
-        it("expires a duration-2 effect once all combatants have advanced past its duration", async () => {
-            const combat = await createActiveCombat();
-            const { combatant, actor } = await createCombatant("ExpiryTester", combat);
-            await combat.setInitiative(combatant.id, 10);
-            const startTick = combat.currentTick ?? 0;
+        it(
+            "expires a duration-2 effect once all combatants have advanced past its duration",
+            withWorldTime(async () => {
+                const combat = await createActiveCombat();
+                const { combatant, actor } = await createCombatant("ExpiryTester", combat);
+                await combat.setInitiative(combatant.id, 10);
+                const startTick = combat.currentTick ?? 0;
 
-            const effect = await createTimedEffect(actor, 2);
+                const effect = await createTimedEffect(actor, 2);
 
-            // Pins the intended start-tick assignment: a timed effect created mid-combat
-            // should record the combat's current tick as its start.round.
-            expect(effect.start!.round, "start tick set to combat current tick on creation").to.equal(startTick);
+                expect(effect.start!.round, "start tick set to combat current tick on creation").to.equal(startTick);
 
-            // SplittermondCombat.setInitiative calls nextRound() internally when started,
-            // which fires the combatRound hook the future expiry hook is expected to listen on.
-            // No separate nextRound() call needed.
-            await combat.setInitiative(combatant.id, startTick + 3);
-            await expectStatusMessages(actor, 1);
+                await combat.setInitiative(combatant.id, startTick + 3);
+                await expectStatusMessages(actor, 1);
 
-            //setting start happens in a fire and forget hook spawned by "update"
-            await passesEventually(
-                () =>
-                    expect(
-                        actor.effects.get(effect.id)?.duration.expired,
-                        "effect expired after advancing past its duration"
-                    ).to.be.true
-            );
-        }).timeout(5000);
+                await passesEventually(
+                    () =>
+                        expect(
+                            actor.effects.get(effect.id)?.duration.expired,
+                            "effect expired after advancing past its duration"
+                        ).to.be.true
+                );
+            })
+        ).timeout(5000);
 
         it("sets start tick from the combat's current tick when created mid-combat", async () => {
             const combat = await createActiveCombat();
