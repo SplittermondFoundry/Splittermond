@@ -3,6 +3,7 @@ import { expect } from "chai";
 import { afterEach, beforeEach, describe, it } from "mocha";
 import sinon from "sinon";
 import { JSDOM } from "jsdom";
+import { createHtml } from "../../../../handlebarHarness";
 import SplittermondActorSheet from "module/actor/sheets/actor-sheet.js";
 import SplittermondCharacterSheet from "module/actor/sheets/character-sheet.js";
 import SplittermondNPCSheet from "module/actor/sheets/npc-sheet.js";
@@ -438,6 +439,27 @@ describe("SplittermondActorSheet", () => {
                     });
                 });
         });
+    });
+});
+
+describe("SplittermondActorSheet — health popup", () => {
+    it("shows stun damage before normal damage and keeps bonus points last", () => {
+        const health = { exhausted: { value: 2 }, consumed: { value: 5 }, bonusPool: { remaining: 3 } };
+
+        const html = createHtml("templates/sheets/actor/parts/focus-health.hbs", { system: { health } });
+        const sheet = JSDOM.fragment(html);
+        const labels = sheet.querySelectorAll("#health .health-focus-data-part label");
+        const inputs = sheet.querySelectorAll<HTMLInputElement>("#health .health-focus-data-part input");
+
+        expect(Array.from(labels, (label) => label.textContent)).to.deep.equal([
+            "splittermond.stunDamage",
+            "splittermond.normalDamage",
+            "splittermond.bonusPoints",
+        ]);
+        expect(Array.from(inputs, (input) => [input.name, input.value])).to.deep.equal([
+            ["system.health.exhausted.value", "2"],
+            ["system.health.consumed.value", "5"],
+        ]);
     });
 });
 
