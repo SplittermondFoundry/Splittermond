@@ -5,7 +5,8 @@ import TickBarHud from "module/apps/tick-bar-hud/tick-bar-hud";
 import { FoundryCombat } from "module/api/Combat";
 import { elapsedCombatSeconds } from "module/worldTime/time";
 import { recordsCombatTime } from "module/worldTime/settings";
-import { queueWorldTimeChange } from "module/worldTime/service";
+import { isFirstActiveGM } from "module/util/foundryUserUtils";
+import { advanceWorldTime, queueWorldTimeChange } from "module/worldTime/service";
 
 /**
  * @param {SplittermondCombat} instance
@@ -32,6 +33,24 @@ foundryApi.hooks.on("combatRound", combatRoundHook);
 
 export default class SplittermondCombat extends FoundryCombat {
     worldTimeDelta = 0;
+
+    // Foundry stores tick 0 and negative ticks as round 1. Keep the actual tick while fighters are defeated.
+    #clockTick = null;
+
+    // A returning combatant can move the shared tick back without going through applyInitiative.
+    restoreEarlierTick() {
+        const tick = this.currentTick;
+        if (!this.started || !this.isActive || tick == null || this.combatant?.initiative == null) return;
+        const previous = this.#clockTick;
+        if (previous == null || tick >= previous || this.combatant.isDefeated) return;
+        this.#clockTick = tick;
+        const delta = elapsedCombatSeconds(previous, tick, CombatPauseType.wait);
+        if (delta && recordsCombatTime() && isFirstActiveGM(foundryApi.currentUser, foundryApi.users)) {
+            void advanceWorldTime(delta).catch((error) =>
+                console.error("Splittermond | Failed to restore combat time", error)
+            );
+        }
+    }
 
     getTimeDelta() {
         // Foundry rounds clamp negative ticks to 1. Only an actual tick move supplies elapsed time.
@@ -199,5 +218,12 @@ export default class SplittermondCombat extends FoundryCombat {
     _onUpdateDescendantDocuments(parent, collection, documents, changes, options, userId) {
         this.setupTurns(); //otherwise the next player is not marked correctly
         super._onUpdateDescendantDocuments(parent, collection, documents, changes, options, userId);
+        if (collection !== "combatants") return;
+        if (changes.some((change) => "initiative" in change)) {
+            this.#clockTick =
+                this.started && recordsCombatTime() && this.turns.some((c) => c.isDefeated) ? this.currentTick : null;
+        } else if (changes.some((change) => change.defeated === false && change._id === this.combatant?.id)) {
+            this.restoreEarlierTick();
+        }
     }
 }

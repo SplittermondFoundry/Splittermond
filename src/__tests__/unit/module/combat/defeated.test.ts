@@ -3,6 +3,7 @@ import sinon from "sinon";
 import SplittermondActor from "module/actor/actor";
 import type { FoundryActiveEffect } from "module/api/ActiveEffect";
 import { foundryApi } from "module/api/foundryApi";
+import TickBarHud from "module/apps/tick-bar-hud/tick-bar-hud";
 import { initializeCombat } from "module/combat";
 import SplittermondCombat from "module/combat/combat";
 
@@ -28,8 +29,10 @@ describe("Combat order after a defeat effect changes", () => {
         const combat = { combatants, setupTurns: sandbox.spy() };
         const view = { viewed: combat, render: sandbox.spy() };
         const otherView = { viewed: null, render: sandbox.spy() };
-        sandbox.stub(foundryApi, "combats").get(() => Object.assign([combat], { apps: [view, otherView] }));
-        return { actor, combat, view, otherView };
+        const hud = sandbox.createStubInstance(TickBarHud);
+        sandbox.define(hud, "viewed", combat);
+        sandbox.stub(foundryApi, "combats").get(() => Object.assign([combat], { apps: [view, otherView, hud] }));
+        return { actor, combat, view, otherView, hud };
     }
 
     it("refreshes linked tokens defeated by the effect alone", () => {
@@ -54,7 +57,7 @@ describe("Combat order after a defeat effect changes", () => {
     });
 
     it("refreshes only views of the affected combat, once for multiple linked tokens", () => {
-        const { actor, combat, view, otherView } = encounter();
+        const { actor, combat, view, otherView, hud } = encounter();
         combat.combatants.push({ actor, defeated: false, isDefeated: false });
 
         onDelete({ parent: actor, statuses: defeated });
@@ -63,6 +66,7 @@ describe("Combat order after a defeat effect changes", () => {
         sinon.assert.calledOnce(view.render);
         sinon.assert.callOrder(combat.setupTurns, view.render);
         sinon.assert.notCalled(otherView.render);
+        sinon.assert.notCalled(hud.render);
     });
 
     it("prepares turns without rendering when the operation suppresses rendering", () => {

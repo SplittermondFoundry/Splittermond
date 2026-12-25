@@ -1,5 +1,6 @@
 import { registerStatusEventTiming } from "module/combat/initialTickCalculator";
 import SplittermondCombat from "module/combat/combat";
+import TickBarHud from "module/apps/tick-bar-hud/tick-bar-hud";
 import type { FoundryCombatant } from "module/api/foundryTypes";
 import type { FoundryActiveEffect } from "module/api/ActiveEffect";
 import { foundryApi } from "module/api/foundryApi";
@@ -39,9 +40,12 @@ function updateCombatOrder(effect: FoundryActiveEffect, defeated: boolean, rende
             continue;
 
         combat.setupTurns();
+        if (!defeated && combat instanceof SplittermondCombat && combat.combatant?.actor === effect.parent)
+            combat.restoreEarlierTick();
         if (!render) continue;
         for (const app of combats.apps) {
-            if ("viewed" in app && app.viewed === combat) void app.render();
+            // The tick bar already listens for effect changes.
+            if (!(app instanceof TickBarHud) && "viewed" in app && app.viewed === combat) void app.render();
         }
     }
 }

@@ -549,9 +549,12 @@ export function initTickBarHud(splittermond: Record<string, unknown>) {
     foundryApi.hooks.on("updateItem", renderForEffectChange);
     foundryApi.hooks.on("deleteItem", renderForEffectChange);
     foundryApi.hooks.on("createItem", renderForEffectChange);
-    foundryApi.hooks.on("createActiveEffect", renderForEffectChange);
+    function renderForEffect(effect: FoundryActiveEffect, options?: { render?: boolean }) {
+        if (options?.render !== false) renderForEffectChange(effect);
+    }
+    foundryApi.hooks.on("createActiveEffect", renderForEffect);
     foundryApi.hooks.on("updateActiveEffect", renderForEffectChange);
-    foundryApi.hooks.on("deleteActiveEffect", renderForEffectChange);
+    foundryApi.hooks.on("deleteActiveEffect", renderForEffect);
     foundryApi.hooks.on("updateWorldTime", () => {
         if (tickBarHud.viewed?.started) void tickBarHud.render(true);
     });
