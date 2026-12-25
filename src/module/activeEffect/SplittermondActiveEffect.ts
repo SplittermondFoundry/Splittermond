@@ -182,15 +182,16 @@ export class SplittermondActiveEffect extends SplittermondBaseActiveEffect {
                 prepared.label = secondsLabel(precise);
             }
         }
-        if (start === undefined) return prepared;
         // Outside combat Foundry presents rounds as seconds, losing the configured end-of-tick boundary.
         const source: EffectDurationData = this.toObject().duration;
         if (source.units === "rounds") {
             prepared.units = source.units;
             prepared.value = source.value;
             prepared.expiry = source.expiry;
-        }
-        const timing = effectTime(prepared, start, foundryApi.time.worldTime);
+        } else if (start === undefined) return prepared;
+        // A template shows its full tick duration until it is applied to an actor.
+        const now = foundryApi.time.worldTime;
+        const timing = effectTime(prepared, start ?? now, now);
         if (!timing) return prepared;
         const label = remainingLabel(prepared, timing);
         return { ...prepared, ...timing, label };
