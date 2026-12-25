@@ -544,6 +544,9 @@ export function initTickBarHud(splittermond: Record<string, unknown>) {
             void tickBarHud.render();
         }
     });
+    foundryApi.hooks.on("splittermond.combatantsAdded", (combat: FoundryCombat) => {
+        if (combat === tickBarHud.viewed) void tickBarHud.render();
+    });
     foundryApi.hooks.on("updateCombatant", renderForActiveCombatant);
     foundryApi.hooks.on("deleteCombatant", renderForActiveCombatant);
     foundryApi.hooks.on("updateItem", renderForEffectChange);
@@ -553,7 +556,11 @@ export function initTickBarHud(splittermond: Record<string, unknown>) {
         if (options?.render !== false) renderForEffectChange(effect);
     }
     foundryApi.hooks.on("createActiveEffect", renderForEffect);
-    foundryApi.hooks.on("updateActiveEffect", renderForEffectChange);
+    foundryApi.hooks.on(
+        "updateActiveEffect",
+        (effect: FoundryActiveEffect, _changes: object, options: { render?: boolean }) =>
+            renderForEffect(effect, options)
+    );
     foundryApi.hooks.on("deleteActiveEffect", renderForEffect);
     foundryApi.hooks.on("updateWorldTime", () => {
         if (tickBarHud.viewed?.started) void tickBarHud.render(true);

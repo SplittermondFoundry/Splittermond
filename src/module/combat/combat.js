@@ -1,7 +1,7 @@
 import { CombatPauseType } from "module/combat/index.js";
 import { askUserForTickAddition } from "module/combat/TickAdditionDialog.js";
 import { foundryApi } from "../api/foundryApi";
-import TickBarHud from "module/apps/tick-bar-hud/tick-bar-hud";
+import { recordedTickRange, defeatTimeDelta } from "module/combat/recordedTicks";
 import { FoundryCombat } from "module/api/Combat";
 import { elapsedCombatSeconds } from "module/worldTime/time";
 import { recordsCombatTime } from "module/worldTime/settings";
@@ -25,29 +25,50 @@ foundryApi.hooks.on("combatStart", combatStartHook);
 function combatRoundHook(instance, updateData, updateOptions) {
     updateData.round = instance.calculateCurrentRound();
     updateData.turn = 0;
-    updateOptions.worldTime.delta = recordsCombatTime() ? instance.worldTimeDelta : 0;
+    updateOptions.worldTime.delta = instance.recordCombatTime(updateData);
     // Negative ticks and tick 0 share round 1; retain the update carrying their elapsed time.
     if (updateOptions.worldTime.delta !== 0) updateOptions.diff = false;
 }
 foundryApi.hooks.on("combatRound", combatRoundHook);
 
 export default class SplittermondCombat extends FoundryCombat {
-    worldTimeDelta = 0;
+    #previousTick = null;
 
-    // Foundry stores tick 0 and negative ticks as round 1. Keep the actual tick while fighters are defeated.
-    #clockTick = null;
+    setupTurns() {
+        const turns = super.setupTurns();
+        // An effect update can remove the defeated status ID itself. Compare to the last prepared order.
+        this.defeatedTurns = new Set(turns.filter((c) => c.isDefeated));
+        return turns;
+    }
 
-    // A returning combatant can move the shared tick back without going through applyInitiative.
-    restoreEarlierTick() {
-        const tick = this.currentTick;
-        if (!this.started || !this.isActive || tick == null || this.combatant?.initiative == null) return;
-        const previous = this.#clockTick;
-        if (previous == null || tick >= previous || this.combatant.isDefeated) return;
-        this.#clockTick = tick;
-        const delta = elapsedCombatSeconds(previous, tick, CombatPauseType.wait);
-        if (delta && recordsCombatTime() && isFirstActiveGM(foundryApi.currentUser, foundryApi.users)) {
+    get recordedTicks() {
+        const range = this.getFlag("splittermond", "recordedTicks");
+        return Array.isArray(range) && range.length === 2 && range.every(Number.isSafeInteger) && range[0] < range[1]
+            ? range
+            : null;
+    }
+
+    setRecordedTicks(updateData, range) {
+        updateData["flags.splittermond.recordedTicks"] = range;
+    }
+
+    // Store only the interval actually charged while combatants were defeated, in the existing round update.
+    recordCombatTime(updateData) {
+        const from = this.#previousTick;
+        const to = this.currentTick;
+        const delta = recordsCombatTime() ? elapsedCombatSeconds(from, to, CombatPauseType.wait) : 0;
+        const previous = this.recordedTicks;
+        const range = recordedTickRange(previous, from, to, delta, this.defeatedTurns.size > 0);
+        if (range !== previous) this.setRecordedTicks(updateData, range);
+        return delta;
+    }
+
+    reconcileDefeat(previousTick) {
+        if (!this.started || !this.isActive || !recordsCombatTime() || this.combatant?.initiative == null) return;
+        const delta = defeatTimeDelta(this.recordedTicks, previousTick, this.currentTick, CombatPauseType.wait);
+        if (delta && isFirstActiveGM(foundryApi.currentUser, foundryApi.users)) {
             void advanceWorldTime(delta).catch((error) =>
-                console.error("Splittermond | Failed to restore combat time", error)
+                console.error("Splittermond | Failed to reconcile combat time", error)
             );
         }
     }
@@ -88,7 +109,9 @@ export default class SplittermondCombat extends FoundryCombat {
 
     async resetAll() {
         await super.resetAll();
-        return this.update({ round: 0 }, { turnEvents: false });
+        const update = { round: 0 };
+        if (this.recordedTicks) this.setRecordedTicks(update, null);
+        return this.update(update, { turnEvents: false });
     }
 
     async nextTurn(nTicks = 0) {
@@ -139,13 +162,11 @@ export default class SplittermondCombat extends FoundryCombat {
             initiative: value,
         });
         if (this.started) {
-            this.worldTimeDelta = recordTime
-                ? elapsedCombatSeconds(previousTick, this.currentTick, CombatPauseType.wait)
-                : 0;
+            this.#previousTick = recordTime ? previousTick : null;
             try {
                 await this.nextRound();
             } finally {
-                this.worldTimeDelta = 0;
+                this.#previousTick = null;
             }
         }
     }
@@ -211,19 +232,15 @@ export default class SplittermondCombat extends FoundryCombat {
         // Individual createCombatant hooks run before the new turns are ready.
         if (collection !== "combatants" || options.render === false || !this.started || !this.isActive) return;
         if (!documents.some((c) => c.initiative != null)) return;
-        const hud = foundryApi.combats.apps.find((app) => app instanceof TickBarHud && app.viewed === this);
-        void hud?.render();
+        foundryApi.hooks.callAll("splittermond.combatantsAdded", this);
     }
 
     _onUpdateDescendantDocuments(parent, collection, documents, changes, options, userId) {
+        const previousTick = this.currentTick;
         this.setupTurns(); //otherwise the next player is not marked correctly
         super._onUpdateDescendantDocuments(parent, collection, documents, changes, options, userId);
-        if (collection !== "combatants") return;
-        if (changes.some((change) => "initiative" in change)) {
-            this.#clockTick =
-                this.started && recordsCombatTime() && this.turns.some((c) => c.isDefeated) ? this.currentTick : null;
-        } else if (changes.some((change) => change.defeated === false && change._id === this.combatant?.id)) {
-            this.restoreEarlierTick();
+        if (collection === "combatants" && changes.some((change) => "defeated" in change)) {
+            this.reconcileDefeat(previousTick);
         }
     }
 }
