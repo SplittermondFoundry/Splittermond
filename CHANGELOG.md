@@ -2,9 +2,12 @@
 
 ### Features
 
-- Die Weltzeit wird bei der Spielerliste angezeigt und kann von der Spielleitung vor- und zurückgestellt werden. Schnellbuttons stellen die Zeit um 1 Minute, 5 Minuten, 30 Minuten oder 6 Stunden vor. Das Menü zeigt die geplante Änderung in Sekunden (s) an. „Zeit festlegen“ übernimmt sie. Kampfticks zählen auf Wunsch mit (120 Ticks = 1 Minute); Anzeige und Zeiterfassung lassen sich unabhängig abschalten. Bei pausierter Zeiterfassung werden die Schnellbuttons ausgeblendet.
-  Auch Korrekturen im Initiativfeld des Kampftrackers stellen die Weltzeit entsprechend dem gemeinsamen Kampftick vor oder zurück.
-  Halbe Sekunden bleiben auch nach Serverabgleich und Neuladen beim Lesen und Ändern der Weltzeit über die System-API erhalten.
+- Die Weltzeit wird bei der Spielerliste angezeigt. Die Spielleitung kann sie vor- und zurückstellen. Schnellbuttons stellen die Uhr um 1, 5 oder 30 Minuten oder um 6 Stunden vor.
+  Anzeige und Zeiterfassung lassen sich unabhängig abschalten. Auf Wunsch folgt die Uhr dem gemeinsamen Kampftick, auch bei Initiativekorrekturen. 120 Ticks entsprechen einer Minute.
+- Kampf-Ereignisse von Zuständen laufen auch außerhalb des Kampfes mit der Weltzeit weiter. Wiederkehrende Meldungen und Makros werden bei einem Kampfwechsel oder einer Zeitkorrektur nicht doppelt ausgelöst.
+- Tickleiste und Chat zeigen den Ablauf zeitlich begrenzter Effekte an. Das gilt für direkte und von Items übertragene Effekte. Zustände lassen sich über die Chatkarte zum Ablauf beenden. Marker und Chatkarten verraten keine verborgenen Figuren.
+- Im Effektbogen lässt sich die Dauer in halben Sekunden eingeben. Geöffnete Item- und Effektbögen zeigen die aktuelle Restdauer an.
+- Für den Zauber „Furcht“ gibt es im Zustandskompendium den eigenen Eintrag „Angsterfüllt (Furcht)“ mit 60 Ticks.
 - Ein Modifikator-Helfer bietet im Effektebereich von Items und in aktiven Effekten eine Auswahl mit kurzen Erklärungen und passenden Attributen.
   Für Ausrüstungsverbesserungen ergänzt er passende Zusatzmodifikatoren und weist auf Voraussetzungen und manuell zu berücksichtigende Wirkungen hin.
   Merkmalsvorschläge berücksichtigen Waffen, Rüstungen und Schilde; der Objektname und begrenzte Stufenauswahlen werden passend vorbelegt.
@@ -16,22 +19,10 @@
 
 ### Fixes
 
-- Werden einer Figur auf demselben Client kurz hintereinander Ticks hinzugefügt, zählen alle Aktionen für Initiative und Weltzeit.
-- Zeitlich begrenzte Effekte starten auch beim Übernehmen eines Items auf den Charakterbogen. Beim Vor- und Zurückstellen der Weltzeit oder der Kampfticks werden Modifikatoren und erzwungene Wurfarten wieder passend zur Restzeit berechnet.
-  Geöffnete Item- und Effektbögen zeigen die aktuelle Restdauer und den Ablauf an, ohne laufende Eingaben zu überschreiben.
-  Der Effektbogen behält die Einheit Sekunden bei und erlaubt Eingaben in halben Sekunden. Beim Umbenennen eines Effekts auf einer Item-Vorlage bleiben halbe Sekunden ebenso erhalten wie eingestellte Ticks und der Ablauf am Tickende.
-- Im Zustandskompendium dauert „Angsterfüllt“ eine Stunde. Für den Zauber „Furcht“ gibt es den eigenen Eintrag „Angsterfüllt (Furcht)“ mit 60 Ticks.
-  Die Tickleiste zeigt auch bei hohen Initiativen das Ende der Stunde am genauen Zieltick an, sobald er im Anzeigebereich liegt. Beim Ablauf erscheint einmalig eine Chatkarte zum Beenden des Zustands.
-- Kampf-Ereignisse aller Zustände laufen auch außerhalb des Kampfes mit der Weltzeit weiter. Das gilt auch für selbst erstellte Zustände ohne aktiven Effekt. Meldungen und hinterlegte Makros werden bei einem Kampfwechsel oder einer Zeitkorrektur nicht doppelt ausgelöst.
-  Die Tickleiste zählt wiederkehrende Ereignisse wie der Chat ab 1 und lässt die Nummer bei Einzelterminen weg. Endet ein Zustand vor dem ersten oder nach dem letzten Kampf-Ereignis, erscheint „Status Effekt beenden“ auf der Ablaufkarte. Nach dem Entfernen ist der Button deaktiviert.
-  Bei mehreren übertragenen Effekten beendet ein kürzerer Bonus die Ereignisfolge des Zustands nicht vorzeitig. Der Rhythmus bleibt beim Hinzufügen und Deaktivieren einzelner Boni erhalten.
-  Hinterlegte Makros werden auch bei einem Fehler der Chatmeldung ausgelöst. Ändert ein Makro die Zahl der Wiederholungen, gilt das für die weiteren Termine desselben Zeitsprungs und für Zeitschritte, die während des Makros eintreffen.
-  Der Kampftracker aktualisiert die Effektsymbole auch bei manuellen Zeitänderungen. Nach dem Zurückstellen zeigt die Tickleiste das Ende erneut an.
-- Die Tickleiste und der Chat zeigen den Ablauf zeitlich begrenzter aktiver Effekte an. Das gilt sowohl für direkte als auch für von Items übertragene Effekte.
-  Verkürzt oder verlängert ein Makro die Dauer, erscheint die Meldung zum neuen Termin, auch bei anderen Figuren im selben Zeitsprung. Auch nach dem Entfernen eines laufenden Intervalls wird der Ablauf gemeldet.
-  Verborgene Figuren verraten sich nicht mehr durch Effektmarker oder öffentliche Chatkarten. Bei gebrochenen Tickintervallen zeigt die Leiste jeden Termin auf dem passenden ganzen Tick an. Auch die letzte Auslösung am Ende der Dauer zählt.
-  Unverbundene Tokens derselben Vorlage verwenden jeweils ihren eigenen Kampf für Effektstart und Makros.
-  Geerbte Effekte melden ihren Ablauf einmal über das sichtbare Token. Bei verknüpften Tokens in mehreren Kämpfen hat der aktive laufende Kampf Vorrang.
+- Werden einer Figur auf demselben Client kurz hintereinander Ticks hinzugefügt, erhöht sich die Initiative um die volle Summe.
+- Zeitlich begrenzte Effekte starten auch beim Übernehmen eines Items auf den Charakterbogen. Beim Zurückstellen der Initiative werden Modifikatoren und erzwungene Wurfarten für die verbleibende Dauer wieder wirksam.
+- Beim Umbenennen eines Effekts auf einer Item-Vorlage bleiben Dauer, Zeiteinheit und Ablauf am Tickende erhalten.
+- Die Dauer von „Angsterfüllt“ im Zustandskompendium entspricht jetzt der Beschreibung und beträgt eine Stunde.
 - Bei neuen Gegenständen bleibt der eingegebene Modifikator beim Öffnen des Helfers und beim Hinzufügen erhalten.
 - Leere Bereiche der Token-Aktionsleiste lassen Mausaktionen auf der darunterliegenden Spielfläche zu.
 - Der Tickzuschlag wird jetzt auch beim Auslösen von Zaubern und Fernkampfangriffen berücksichtigt.
