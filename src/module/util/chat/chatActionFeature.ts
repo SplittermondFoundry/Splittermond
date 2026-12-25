@@ -24,12 +24,19 @@ export function chatActionFeature(config: ChatMessageConfig) {
     console.log("Splittermond | Initializing Chat action feature");
     foundryApi.hooks.on("renderChatLog", (_app: unknown, html: HTMLElement, _data: unknown) => chatListeners(html));
     foundryApi.hooks.on("renderChatPopout", (_app: unknown, html: HTMLElement, _data: unknown) => chatListeners(html));
-    foundryApi.hooks.on("renderChatMessageHTML", (_app: unknown, html: HTMLElement, _data: unknown) =>
-        chatListeners(html)
-    );
-    foundryApi.hooks.on("renderChatMessageHTML", (app: FoundryChatMessage, html: HTMLElement, data: unknown) =>
-        prohibitActionOnChatCard(app, html, data)
-    );
+    foundryApi.hooks.on("renderChatMessageHTML", (message: FoundryChatMessage, html: HTMLElement, data: unknown) => {
+        chatListeners(html);
+        prohibitActionOnChatCard(html, data);
+        bindStatusRemoval(message, html);
+    });
+    foundryApi.hooks.on("deleteItem", (item: Item) => {
+        if (item.type !== "statuseffect") return;
+        document
+            .querySelectorAll<HTMLButtonElement>(`.remove-status[data-status-uuid="${item.uuid}"]`)
+            .forEach((button) => {
+                button.disabled = true;
+            });
+    });
 
     foundryApi.socket.on(socketEvent, (data) => {
         if (!(
@@ -66,6 +73,22 @@ export function chatActionFeature(config: ChatMessageConfig) {
     config.dataModels.spellRollMessage = SpellRollMessage;
     config.dataModels.attackRollMessage = AttackRollMessage;
     config.dataModels.damageMessage = DamageMessage;
+}
+
+function bindStatusRemoval(message: FoundryChatMessage, html: HTMLElement) {
+    const button = html.querySelector<HTMLButtonElement>(".remove-status");
+    if (!button?.dataset.statusId) return;
+    const actor = foundryApi.getSpeakerActor(message.speaker);
+    const status = actor?.items.get(button.dataset.statusId);
+    if (!actor || status?.type !== "statuseffect") {
+        button.disabled = true;
+        return;
+    }
+
+    button.dataset.statusUuid = status.uuid;
+    button.addEventListener("click", async () => {
+        if (actor.items.get(status.id) === status) await actor.deleteEmbeddedDocuments("Item", [status.id]);
+    });
 }
 
 function chatListeners(html: HTMLElement) {
@@ -124,7 +147,7 @@ async function onLocalChatCardAction(event: Event) {
  *  We have to rely on JQuery to edit user access rights, because actual message evaluation is only done by the GM
  *  who always has edit rights.
  */
-function prohibitActionOnChatCard(__: unknown, html: HTMLElement, data: unknown) {
+function prohibitActionOnChatCard(html: HTMLElement, data: unknown) {
     if (!dataHasRequiredAttributes(data)) {
         throw new Error("data parameter is expected to be an object with keys 'message' and 'author', but it was not.");
     }

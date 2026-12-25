@@ -1,20 +1,76 @@
 import type SplittermondActor from "module/actor/actor";
 import type { FoundryActiveEffect } from "module/api/ActiveEffect";
-import type { FoundryScene, Socket, User } from "module/api/foundryTypes";
+import type { FoundryScene, Socket, User, WorldTime } from "module/api/foundryTypes";
 import { foundryApi } from "module/api/foundryApi";
 import { ChatMessage, type FoundryChatMessage } from "module/api/ChatMessage";
 import { retryFor } from "../util";
 import type SplittermondItem from "module/item/item";
+import sinon from "sinon";
 import type { QuenchBatchContext, QuenchRegisterBatchFunction } from "@ethaks/fvtt-quench";
 
 declare const ui: { combat: { viewed: foundry.documents.Combat | null } };
-declare const game: { messages: Collection<FoundryChatMessage> };
+declare const game: {
+    messages: Collection<FoundryChatMessage>;
+    time: Pick<WorldTime, "set">;
+    user: User;
+    users: Collection<User>;
+};
 declare const canvas: { ready: boolean };
 declare const foundry: { Game: { connect(): Promise<Socket & { disconnect(): void }> } };
 declare const Scene: FoundryScene;
 declare const User: User & FoundryDocument;
 
 export type BatchRegistrar = (name: string, batch: QuenchRegisterBatchFunction) => void;
+
+function requireSingleGM() {
+    // Delivery tests can replace foundryApi.users while the real clock is still shared.
+    const activeGMs = game.users.filter((user) => user.active && user.isGM);
+    if (activeGMs.length !== 1 || activeGMs[0] !== game.user)
+        throw new Error("World-time tests require the runner to be the only active GM.");
+}
+
+// Clock changes during a batch must not trigger macros or record events on existing actors.
+export function withIsolatedWorldTime(batch: QuenchRegisterBatchFunction): QuenchRegisterBatchFunction {
+    return function (context) {
+        const sandbox = sinon.createSandbox();
+        let originalTime: number | undefined;
+        context.before(() => {
+            requireSingleGM();
+            originalTime = foundryApi.time.worldTime;
+            // Only this client filters actors. Another GM can connect between setup and a native clock write.
+            const setTime = game.time.set.bind(game.time);
+            sandbox.replace(game.time, "set", async (...args) => {
+                requireSingleGM();
+                return setTime(...args);
+            });
+            const existing = new Set(Array.from(foundryApi.collections.actors, (actor) => actor.id));
+            const getAllActors = foundryApi.getAllActors.bind(foundryApi);
+            sandbox.replace(foundryApi, "getAllActors", () =>
+                getAllActors().filter((actor) => !existing.has(actor.id))
+            );
+        });
+        context.after(async () => {
+            try {
+                if (originalTime !== undefined && foundryApi.time.worldTime !== originalTime)
+                    await foundryApi.time.set(originalTime);
+            } finally {
+                sandbox.restore();
+            }
+        });
+        return batch.call(this, context);
+    };
+}
+
+export function withWorldTimeClock(test: () => Promise<void>) {
+    return async () => {
+        const originalTime = foundryApi.time.worldTime;
+        try {
+            await test();
+        } finally {
+            await foundryApi.time.set(originalTime);
+        }
+    };
+}
 
 export async function createActor() {
     const actor = await Actor.create({ type: "character", name: `Test Actor${nextId()}` });

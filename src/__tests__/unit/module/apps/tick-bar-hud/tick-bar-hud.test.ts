@@ -306,7 +306,56 @@ describe("TickBarHud", () => {
             expect(tick10?.combatants[0].hidden).to.be.false;
         });
 
-        it("should populate status effects on appropriate ticks", async () => {
+        it("only projects markers and extends the bar for fighters visible to this viewer", async () => {
+            const combat = createCombat(sandbox, { isActive: true, started: true });
+            for (const props of [
+                { visible: false },
+                { isDefeated: true },
+                { hidden: true, isOwner: false },
+                { hidden: true, isOwner: true },
+            ]) {
+                const fighter = addNewCombatant(sandbox, combat, { initiative: 10, ...props });
+                addToCombatTurns(combat, fighter);
+                fighter.actor.getVirtualStatusTokens.returns([
+                    {
+                        name: "Timer",
+                        img: "",
+                        description: "",
+                        interval: 1,
+                        times: 1,
+                        startTick: props.isOwner ? 20 : 400,
+                    },
+                ]);
+            }
+            sandbox.stub(foundryApi, "combats").get(() => [combat]);
+
+            const bar = new TickBarHud();
+            const { ticks } = await bar._prepareContext({ parts: [] });
+
+            expect(ticks.filter((tick) => tick.statusEffects.length).map((tick) => tick.tickNumber)).to.deep.equal([
+                20,
+            ]);
+            expect(bar.maxTick).to.equal(50);
+        });
+
+        it("rounds each occurrence to the first whole tick on or after its own deadline", async () => {
+            const combat = createCombat(sandbox, { isActive: true, started: true });
+            const fighter = addNewCombatant(sandbox, combat, { initiative: 10 });
+            addToCombatTurns(combat, fighter);
+            fighter.actor.getVirtualStatusTokens.returns([
+                { name: "Pulse", img: "", description: "", interval: 1.5, times: 3, startTick: 11.5 },
+                { name: "Last", img: "", description: "", interval: 4.4, times: 15, startTick: 14.4, completed: 14 },
+            ]);
+            sandbox.stub(foundryApi, "combats").get(() => [combat]);
+
+            const { ticks } = await new TickBarHud()._prepareContext({ parts: [] });
+
+            expect(ticks.filter((tick) => tick.statusEffects.length).map((tick) => tick.tickNumber)).to.deep.equal([
+                12, 13, 15, 76,
+            ]);
+        });
+
+        it("numbers recurring status markers like the chat cards on their scheduled ticks", async () => {
             // Setup: Mock combatants with virtual status tokens
             const combat = createCombat(sandbox, { isActive: true, started: true });
             const combatant = addNewCombatant(sandbox, combat, { initiative: 10, visible: true, name: "Fighter" });
@@ -332,236 +381,113 @@ describe("TickBarHud", () => {
             expect(tick12?.statusEffects).to.have.length(1);
             expect(tick17?.statusEffects).to.have.length(1);
             expect(tick12?.statusEffects[0].description).to.equal("Poisoned");
+            expect(tick12?.statusEffects[0].name).to.equal("Fighter - Poison 1 #1");
+            expect(tick17?.statusEffects[0].name).to.equal("Fighter - Poison 1 #2");
         });
 
-        it("should create chat messages for activated status effects", async () => {
-            // Setup: Mock status effects that should be activated between ticks
+        it("shows a distant expiry only at its actual tick once it fits the bar", async () => {
             const combat = createCombat(sandbox, { isActive: true, started: true, turn: 0 });
-            const combatant = addNewCombatant(sandbox, combat, { initiative: 15, isOwner: true });
-            addToCombatTurns(combat, combatant);
-            combatant.actor.getVirtualStatusTokens.returns([
+            const fighter = addNewCombatant(sandbox, combat, { initiative: 100, visible: true, name: "Fighter" });
+            addToCombatTurns(combat, fighter);
+            sandbox.stub(foundryApi, "combats").get(() => [combat]);
+            const expiry = {
+                name: "Dread",
+                statusId: "dread",
+                img: "icon.svg",
+                description: "",
+                level: 1,
+                interval: 7200,
+                times: 1,
+                startTick: 7300,
+                expiryOnly: true,
+            };
+            fighter.actor.getVirtualStatusTokens.returns([expiry]);
+            const bar = new TickBarHud();
+
+            const distant = await bar._prepareContext({ parts: [] });
+            expect(distant.ticks.map((tick) => tick.tickNumber)).to.include(100);
+            expect(distant.ticks.length).to.be.lessThan(100);
+            expect(distant.ticks.flatMap((tick) => tick.statusEffects)).to.be.empty;
+
+            fighter.actor.getVirtualStatusTokens.returns([{ ...expiry, startTick: 1100 }]);
+            const near = await bar._prepareContext({ parts: [] });
+            const marked = near.ticks.filter((tick) => tick.statusEffects.length);
+            expect(marked.map((tick) => tick.tickNumber)).to.deep.equal([1100]);
+            expect(marked[0].statusEffects[0].name).to.equal("Fighter - Dread 1");
+            expect(bar.maxTick).to.equal(1100);
+        });
+
+        it("keeps the in-range occurrences when a later world-time event is outside the bar", async () => {
+            const combat = createCombat(sandbox, { isActive: true, started: true, turn: 0 });
+            const fighter = addNewCombatant(sandbox, combat, { initiative: 950, visible: true, name: "Fighter" });
+            addToCombatTurns(combat, fighter);
+            sandbox.stub(foundryApi, "combats").get(() => [combat]);
+            fighter.actor.getVirtualStatusTokens.returns([
                 {
-                    statusId: "x64isg3",
-                    img: "status-icon.png",
-                    name: "Poison",
+                    name: "Bleeding",
+                    statusId: "bleed",
+                    img: "icon.svg",
+                    description: "",
                     level: 1,
-                    description: "Poisoned",
-                    interval: 1,
-                    times: 1,
-                    startTick: 10,
+                    interval: 15,
+                    times: 4,
+                    startTick: 1920,
+                },
+            ]);
+
+            const context = await new TickBarHud()._prepareContext({ parts: [] });
+
+            expect(
+                context.ticks.filter((tick) => tick.statusEffects.length).map((tick) => tick.tickNumber)
+            ).to.deep.equal([1920, 1935, 1950]);
+            expect(context.ticks.length).to.be.at.most(1001);
+        });
+
+        it("keeps a late combat visible and projects only markers inside its next 1000 ticks", async () => {
+            const combat = createCombat(sandbox, { isActive: true, started: true });
+            const fighter = addNewCombatant(sandbox, combat, { initiative: 7200, visible: true });
+            addToCombatTurns(combat, fighter);
+            sandbox.stub(foundryApi, "combats").get(() => [combat]);
+            fighter.actor.getVirtualStatusTokens.returns([
+                { name: "Timer", img: "", description: "", interval: 1, times: 2, startTick: 8200 },
+            ]);
+
+            const context = await new TickBarHud()._prepareContext({ parts: [] });
+
+            expect(context.ticks[0]?.tickNumber).to.equal(7200);
+            expect(context.ticks[0].combatants).to.have.length(1);
+            expect(context.ticks).to.have.length(1001);
+            expect(context.ticks[1000].statusEffects).to.have.length(1);
+        });
+
+        it("only displays events, even when re-rendered on the exact activation tick", async () => {
+            const combat = createCombat(sandbox, { isActive: true, started: true, turn: 0 });
+            const fighter = addNewCombatant(sandbox, combat, { initiative: 15 });
+            addToCombatTurns(combat, fighter);
+            sandbox.stub(foundryApi, "combats").get(() => [combat]);
+            sandbox.stub(foundryApi, "currentUser").get(() => ({ id: "gm", isGM: true, active: true }));
+            sandbox.stub(foundryApi, "users").get(() => [{ id: "gm", isGM: true, active: true }]);
+            fighter.actor.getVirtualStatusTokens.returns([
+                {
+                    name: "Poison",
+                    img: "",
+                    description: "",
+                    startTick: 15,
+                    interval: 5,
+                    times: 2,
                     postDescription: true,
+                    macroRef: { name: "Poison", uuid: "Macro.test" },
                 },
             ]);
-            sandbox.stub(foundryApi, "combats").get(() => [combat]);
-            sandbox.stub(foundryApi, "currentUser").get(() => ({ id: "userId", isGM: true, active: true }));
-            sandbox.stub(foundryApi, "users").get(() => [{ id: "userId", isGM: true, active: true }]);
-            sandbox.stub(foundryApi, "chatMessageStyles").get(() => ({ OTHER: 0 }));
-            sandbox.stub(foundryApi, "getSpeaker").returns({ scene: "", actor: "", token: "", alias: "" });
-            sandbox.stub(foundryApi, "renderer").get(() => () => Promise.resolve(""));
-            CONFIG.sounds = { notification: "" };
+            const chat = sandbox.stub(foundryApi, "createChatMessage");
+            const macro = sandbox.stub(foundryApi.utils, "fromUUID");
+            const bar = new TickBarHud();
+            await bar._prepareContext({ parts: [], isFirstRender: true });
+            const data = await bar._prepareContext({ parts: [] });
 
-            const createChatMessageStub = sandbox.stub(foundryApi, "createChatMessage");
-            const tickBarHud = new TickBarHud();
-            tickBarHud.lastStatusTick = 5; // Previous tick was 5
-            tickBarHud.currentTick = 15;
-
-            await tickBarHud._prepareContext({ parts: [] });
-
-            expect(createChatMessageStub.called).to.be.true;
-        });
-
-        it("should not create chat messages when postDescription is false", async () => {
-            // Setup: postDescription: false should skip the chat message post (guard at line 249)
-            const combat = createCombat(sandbox, { isActive: true, started: true, turn: 0 });
-            const combatant = addNewCombatant(sandbox, combat, { initiative: 15, isOwner: true });
-            addToCombatTurns(combat, combatant);
-            combatant.actor.getVirtualStatusTokens.returns([
-                {
-                    statusId: "x64isg3",
-                    img: "status-icon.png",
-                    name: "Poison",
-                    level: 1,
-                    description: "Poisoned",
-                    interval: 1,
-                    times: 1,
-                    startTick: 10,
-                    postDescription: false,
-                    macroRef: { name: "Apply Poison", uuid: "macro.uuid.1" },
-                },
-            ]);
-            sandbox.stub(foundryApi, "combats").get(() => [combat]);
-            sandbox.stub(foundryApi, "currentUser").get(() => ({ id: "userId", isGM: true, active: true }));
-            sandbox.stub(foundryApi, "users").get(() => [{ id: "userId", isGM: true, active: true }]);
-            sandbox.stub(foundryApi, "chatMessageStyles").get(() => ({ OTHER: 0 }));
-            sandbox.stub(foundryApi, "getSpeaker").returns({ scene: "", actor: "", token: "", alias: "" });
-            sandbox.stub(foundryApi, "renderer").get(() => () => Promise.resolve(""));
-            CONFIG.sounds = { notification: "" };
-
-            const createChatMessageStub = sandbox.stub(foundryApi, "createChatMessage");
-
-            const tickBarHud = new TickBarHud();
-            tickBarHud.lastStatusTick = 5;
-            tickBarHud.currentTick = 15;
-
-            await tickBarHud._prepareContext({ parts: [] });
-
-            expect(createChatMessageStub.called).to.be.false;
-        });
-
-        it("should create chat messages when postDescription is true", async () => {
-            // Setup: postDescription: true should trigger the chat message post
-            const combat = createCombat(sandbox, { isActive: true, started: true, turn: 0 });
-            const combatant = addNewCombatant(sandbox, combat, { initiative: 15, isOwner: true });
-            addToCombatTurns(combat, combatant);
-            combatant.actor.getVirtualStatusTokens.returns([
-                {
-                    statusId: "x64isg3",
-                    img: "status-icon.png",
-                    name: "Poison",
-                    level: 1,
-                    description: "Poisoned",
-                    interval: 1,
-                    times: 1,
-                    startTick: 10,
-                    postDescription: true,
-                },
-            ]);
-            sandbox.stub(foundryApi, "combats").get(() => [combat]);
-            sandbox.stub(foundryApi, "currentUser").get(() => ({ id: "userId", isGM: true, active: true }));
-            sandbox.stub(foundryApi, "users").get(() => [{ id: "userId", isGM: true, active: true }]);
-            sandbox.stub(foundryApi, "chatMessageStyles").get(() => ({ OTHER: 0 }));
-            sandbox.stub(foundryApi, "getSpeaker").returns({ scene: "", actor: "", token: "", alias: "" });
-            sandbox.stub(foundryApi, "renderer").get(() => () => Promise.resolve(""));
-            CONFIG.sounds = { notification: "" };
-
-            const createChatMessageStub = sandbox.stub(foundryApi, "createChatMessage");
-
-            const tickBarHud = new TickBarHud();
-            tickBarHud.lastStatusTick = 5;
-            tickBarHud.currentTick = 15;
-
-            await tickBarHud._prepareContext({ parts: [] });
-
-            expect(createChatMessageStub.called).to.be.true;
-        });
-
-        it("should fire macros for activated status effects with a macroRef.uuid on the active GM", async () => {
-            const combat = createCombat(sandbox, { isActive: true, started: true, turn: 0 });
-            const combatant = addNewCombatant(sandbox, combat, { initiative: 15, isOwner: true });
-            addToCombatTurns(combat, combatant);
-            combatant.actor.getVirtualStatusTokens.returns([
-                {
-                    statusId: "x64isg3",
-                    img: "status-icon.png",
-                    name: "Poison",
-                    level: 1,
-                    description: "Poisoned",
-                    interval: 1,
-                    times: 1,
-                    startTick: 10,
-                    macroRef: { name: "Apply Poison", uuid: "macro.uuid.1" },
-                },
-            ]);
-            sandbox.stub(foundryApi, "combats").get(() => [combat]);
-            sandbox.stub(foundryApi, "currentUser").get(() => ({ id: "userId", isGM: true, active: true }));
-            sandbox.stub(foundryApi, "users").get(() => [{ id: "userId", isGM: true, active: true }]);
-            sandbox.stub(foundryApi, "chatMessageStyles").get(() => ({ OTHER: 0 }));
-            sandbox.stub(foundryApi, "getSpeaker").returns({ scene: "", actor: "", token: "", alias: "" });
-            sandbox.stub(foundryApi, "renderer").get(() => () => Promise.resolve(""));
-            CONFIG.sounds = { notification: "" };
-            sandbox.stub(foundryApi, "createChatMessage");
-            const executeStub = sandbox.stub().resolves();
-            const macro = { canExecute: true, execute: executeStub };
-            const fromUuidStub = sandbox
-                .stub(foundryApi.utils, "fromUUID")
-                .resolves(macro as unknown as Awaited<ReturnType<typeof foundryApi.utils.fromUUID>>);
-
-            const tickBarHud = new TickBarHud();
-            tickBarHud.lastStatusTick = 5;
-            tickBarHud.currentTick = 15;
-
-            await tickBarHud._prepareContext({ parts: [] });
-
-            expect(fromUuidStub.calledOnce).to.be.true;
-            expect(fromUuidStub.firstCall.args[0]).to.equal("macro.uuid.1");
-            await new Promise((resolve) => setTimeout(resolve, 10));
-            expect(executeStub.calledOnce).to.be.true;
-            const scope = executeStub.firstCall.args[0] as { actor: unknown; speaker: unknown };
-            expect(scope.actor).to.equal(combatant.actor);
-        });
-
-        it("should not fire macros on a non-GM client", async () => {
-            const combat = createCombat(sandbox, { isActive: true, started: true, turn: 0 });
-            const combatant = addNewCombatant(sandbox, combat, { initiative: 15, isOwner: true });
-            addToCombatTurns(combat, combatant);
-            combatant.actor.getVirtualStatusTokens.returns([
-                {
-                    statusId: "x64isg3",
-                    img: "status-icon.png",
-                    name: "Poison",
-                    level: 1,
-                    description: "Poisoned",
-                    interval: 1,
-                    times: 1,
-                    startTick: 10,
-                    macroRef: { name: "Apply Poison", uuid: "macro.uuid.1" },
-                },
-            ]);
-            sandbox.stub(foundryApi, "combats").get(() => [combat]);
-            sandbox.stub(foundryApi, "currentUser").get(() => ({ id: "userId", isGM: false, active: true }));
-            sandbox.stub(foundryApi, "users").get(() => [
-                { id: "gmId", isGM: true, active: true },
-                { id: "userId", isGM: false, active: true },
-            ]);
-            sandbox.stub(foundryApi, "chatMessageStyles").get(() => ({ OTHER: 0 }));
-            sandbox.stub(foundryApi, "renderer").get(() => () => Promise.resolve(""));
-            CONFIG.sounds = { notification: "" };
-            sandbox.stub(foundryApi, "createChatMessage");
-            const fromUuidStub = sandbox.stub(foundryApi.utils, "fromUUID");
-
-            const tickBarHud = new TickBarHud();
-            tickBarHud.lastStatusTick = 5;
-            tickBarHud.currentTick = 15;
-
-            await tickBarHud._prepareContext({ parts: [] });
-
-            expect(fromUuidStub.called).to.be.false;
-        });
-
-        it("should not fire macros for status effects without a macroRef.uuid", async () => {
-            const combat = createCombat(sandbox, { isActive: true, started: true, turn: 0 });
-            const combatant = addNewCombatant(sandbox, combat, { initiative: 15, isOwner: true });
-            addToCombatTurns(combat, combatant);
-            combatant.actor.getVirtualStatusTokens.returns([
-                {
-                    statusId: "x64isg3",
-                    img: "status-icon.png",
-                    name: "Poison",
-                    level: 1,
-                    description: "Poisoned",
-                    interval: 1,
-                    times: 1,
-                    startTick: 10,
-                    macroRef: { name: "No Macro", uuid: null },
-                },
-            ]);
-            sandbox.stub(foundryApi, "combats").get(() => [combat]);
-            sandbox.stub(foundryApi, "currentUser").get(() => ({ id: "userId", isGM: true, active: true }));
-            sandbox.stub(foundryApi, "users").get(() => [{ id: "userId", isGM: true, active: true }]);
-            sandbox.stub(foundryApi, "chatMessageStyles").get(() => ({ OTHER: 0 }));
-            sandbox.stub(foundryApi, "getSpeaker").returns({ scene: "", actor: "", token: "", alias: "" });
-            sandbox.stub(foundryApi, "renderer").get(() => () => Promise.resolve(""));
-            CONFIG.sounds = { notification: "" };
-            sandbox.stub(foundryApi, "createChatMessage");
-            const fromUuidStub = sandbox.stub(foundryApi.utils, "fromUUID");
-
-            const tickBarHud = new TickBarHud();
-            tickBarHud.lastStatusTick = 5;
-            tickBarHud.currentTick = 15;
-
-            await tickBarHud._prepareContext({ parts: [] });
-
-            expect(fromUuidStub.called).to.be.false;
+            expect(data.ticks[0].statusEffects).to.have.length(1);
+            expect(chat.called).to.be.false;
+            expect(macro.called).to.be.false;
         });
     });
 

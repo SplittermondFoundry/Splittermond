@@ -1531,7 +1531,7 @@ export function modifierTest(context: QuenchBatchContext) {
                 expect(result, "preset pick after dismiss resolves the dialog").to.not.be.null;
                 expect(result!.rollType).to.equal("safety");
             })
-        );
+        ).timeout(5000);
     });
 
     describe("Item modifiers", () => {

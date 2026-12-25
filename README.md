@@ -90,6 +90,112 @@ Der in Foundry eingebaute "Combat Tracker" lässt sich nun als Tickleiste verwen
 
 ![Screenshot](screenshots/combat-tracker.gif)
 
+### Weltzeit
+
+Bei der Spielerliste wird die gemeinsame Weltzeit als `Tag 2, 03:15 Uhr` angezeigt. Nach 365 Tagen erscheint
+zusätzlich das Jahr, beispielsweise `Jahr 1, Tag 4, 14:50 Uhr`. Tage beginnen bei 0. Eine vorhandene Weltzeit
+wird beim Systemstart nicht zurückgesetzt; reale Zeit zwischen Spielsitzungen wird nicht hinzugezählt.
+
+Die Spielleitung kann direkt um 1 Minute, 5 Minuten, 30 Minuten oder 6 Stunden vorstellen. Das Kalendermenü
+bietet dieselben und weitere Zeitschritte bis 30 Tage, jeweils vorwärts und rückwärts, sowie die Eingabe eines
+Zeitpunktes. Die Menübuttons ändern zunächst nur diese Eingabe. Erst **Zeit festlegen** übernimmt den Zeitpunkt
+in die Weltzeit und schließt das Menü. Schließen ohne Bestätigung verwirft die Datumseingabe.
+Die zusätzlichen Zeitschritte sind zunächst eingeklappt. Jahr, Tag, Stunde, Minute und Sekunde stehen in einer
+Zeile und lassen sich über die Pfeilbuttons, das Mausrad über der Zahl oder die Hoch-/Runter-Pfeiltasten im
+Eingabefeld anpassen. Überträge zur nächsten beziehungsweise vorherigen Einheit erfolgen automatisch;
+Sekunden werden in halben Schritten geändert.
+Die Schnellbuttons bei der Spielerliste ändern die Weltzeit sofort und aktualisieren dabei auch ein geöffnetes
+Menü. Automatische Tick-Updates erhalten eine gerade bearbeitete Datumseingabe. Zeitänderungen beeinflussen
+laufende Wirkzeiten; zurückgestellte Zeit stellt gelöschte Effekte nicht wieder her.
+
+- **Weltzeit ausblenden** versteckt die Anzeige für alle. Der Menübutton bleibt für die Spielleitung erreichbar.
+- **Zeitfortschritt nicht erfassen** blendet die Schnellbuttons aus und setzt die Tick-Übernahme aus. Uhrzeit und
+  Menübutton bleiben sichtbar; beim Fortsetzen erscheinen die Schnellbuttons wieder. Der Zeitpunkt kann
+  im Menü weiterhin bearbeitet, mit Zeitschritten angepasst und festgelegt werden. Beim Fortsetzen werden keine
+  ausgelassenen Ticks nachgeholt.
+- **Zeitablauf durch Ticks** übernimmt den tatsächlichen Kampffortschritt mit 120 Ticks pro Minute.
+  Rückwärtskorrekturen stellen auch die Weltzeit zurück. Ausblenden allein hält die Zeit nicht an.
+
+Die Uhr nutzt Foundrys Weltzeit. Andere Module können sie auch bei ausgesetzter Splittermond-Zeiterfassung verändern.
+Parallele Kämpfe werden nicht zeitlich koordiniert.
+Manuelle Änderungen der Weltzeit verschieben keine Kampfteilnehmer auf der Tickleiste.
+
+Der Zeitvertrag für zeitabhängige Funktionen ist `foundryApi.time.worldTime` in Sekunden, einschließlich halber
+Sekunden: Ein Tick entspricht 0,5 Sekunden. Die API liest Foundrys gespeicherten Wert `core.time` und verwendet
+ihn auch als Ausgangspunkt relativer Änderungen. Dadurch bleiben halbe Sekunden nach Serverabgleich und Neuladen
+erhalten, obwohl Foundrys synchronisierter Laufzeitwert `game.time.worldTime` sie abschneiden kann.
+Verbraucher beobachten den nativen `updateWorldTime`-Hook und vergleichen absolute Zeitpunkte aus unserer API.
+Der native Hook-Parameter `delta` darf nicht als genaue verstrichene Zeit aufsummiert werden: Nach einem
+Serverabgleich kann er vom tatsächlich gespeicherten Unterschied abweichen. Auch Rückwärtskorrekturen sind
+zu berücksichtigen. Anzeige, Zeitschritte und Kampffortschritt verwenden dieselbe Uhr; es gibt keinen zusätzlichen
+gespeicherten Resttick und keine zweite, nur für Effekte laufende Zeit. Ein Zeitpunkt lässt sich auch vor den
+Nullpunkt zurückstellen. Direkte Zeitaufrufe anderer Module werden durch diesen Adapter nicht korrigiert.
+Manuelle Zeitänderungen und Kampfaktionen werden auf demselben Client gemeinsam nacheinander verarbeitet,
+damit überlappende Speichervorgänge keinen Zeitfortschritt überschreiben.
+Werden derselben Figur kurz hintereinander Ticks hinzugefügt, zählen beide Aktionen ab der jeweils
+aktuellen Initiative.
+
+Zeitlich begrenzte Systemeffekte beginnen beim Anwenden auf einen Akteur. Das gilt auch für Effekte,
+die ein Item überträgt. Ein ausdrücklich gesetzter Start bleibt erhalten. Im Effektbogen lässt sich die
+Dauer in Schritten von einer halben Sekunde eingeben. Da Foundry Start und Dauer in
+Sekunden auf ganze Zahlen rundet, speichert der Effekt nötige Sekundenbruchteile in seinen Systemflags.
+Tickdauern laufen auch außerhalb des Kampfes nach der Weltzeit. Bei `roundEnd` wirkt der Effekt noch auf
+dem Zieltick und endet mit dem nächsten erfassten Tick. Zeitdauern in Sekunden oder längeren Zeiteinheiten
+enden beim Erreichen des Ablaufzeitpunkts.
+
+Beim Zurückstellen der Uhr oder der gemeinsamen Initiative können noch vorhandene Effekte wieder wirksam
+werden. Deaktivierungen und andere Gründe für eine Unterdrückung bleiben bestehen. Die Zeitkorrektur
+macht keine vergangenen Spielaktionen rückgängig. Bei älteren Effekten ohne gespeicherten Start lässt
+sich der ursprüngliche Beginn nicht ermitteln. Diese Effekte müssen neu angewendet oder mit einem
+Startzeitpunkt versehen werden.
+
+Die Tickleiste zeigt den Ablauf zeitlich begrenzter aktiver Effekte an, sobald der genaue Tick in ihren
+Anzeigebereich fällt. Das gilt auch für selbst erstellte Effekte und für Effekte, die ein Item überträgt.
+Beim Ablauf erscheint eine Meldung im Chat. Der Effekt und sein Item bleiben auf dem Bogen.
+Beim Zurückstellen der Zeit kann der Marker wieder erscheinen. Solange die Ablaufmeldung im Chat
+vorhanden ist, erzeugt derselbe Ablauf keine zweite Meldung. Wird ein abgelaufener Effekt verlängert,
+erscheint zum neuen Ablaufzeitpunkt wieder eine Meldung.
+
+Jeder **Zustand** kann unter **Kampf-Ereignis** eine Auslösezeit in Ticks, eine Anzahl der Auslösungen
+und ein Makro erhalten. Das funktioniert auch ohne aktiven Effekt. Beispielsweise löst ein Intervall
+von 4 Ticks mit 3 Auslösungen nach 2, 4 und 6 Sekunden Weltzeit aus. Ohne **Beschreibung nach Auslösung
+anzeigen** läuft nur das hinterlegte Makro. Außerhalb eines Kampfes steht dem Makro der Akteur zur
+Verfügung, ein Kampf-Token kann fehlen. Ein ausdrücklich gesetzter erster Tick zählt außerhalb des
+Kampfes ab der Anwendung. Ein älterer Zustand ohne gespeicherten Zeitbezug beginnt beim ersten Laden
+mit aktiver Spielleitung, sofern kein Kampftermin oder Effektstart vorliegt.
+
+Bei mehreren zeitlich begrenzten Effekten eines Zustands endet jeder Bonus für sich. Ohne eigenen
+Starttermin zählt beim Anwenden der früheste Beginn der anwendbaren übertragenen Effekte. Der Rhythmus
+bleibt erhalten, wenn ein Bonus hinzukommt, deaktiviert oder wieder aktiviert wird. Das späteste Ende der
+anwendbaren Effekte begrenzt die Ereignisfolge. Intervall und Anzahl der Wiederholungen legt der Zustand fest.
+Fallen das letzte Ereignis und das Ende der Dauer zusammen, genügt die Zustandskarte.
+Wirkt der Zustand danach noch weiter, erscheint „Status Effekt beenden“ erst auf der späteren Ablaufkarte.
+Bei **Angsterfüllt** erscheint nach
+einer Stunde eine Chatkarte zum Beenden des Zustands, auch außerhalb eines Kampfes.
+
+Die Kompendiumseinträge **Angsterfüllt (Furcht)**, **Benommen**, **Geblendet** und **Rasend** melden sich
+einmal nach 60 Ticks (30 Sekunden). Auf diesem Tick wirken sie noch. **Blutend** meldet sich viermal,
+**Brennend** sechsmal im Abstand von jeweils 15 Ticks (7,5 Sekunden).
+Die Meldungen erscheinen auch außerhalb eines Kampfes, sobald die Weltzeit den jeweiligen Zeitpunkt erreicht.
+Ein Kampfwechsel setzt die Restzeit nicht zurück. Große Zeitschritte lösen alle fälligen Ereignisse in
+zeitlicher Reihenfolge aus. Ändert ein Makro die Wiederholungen oder die Dauer eines Effekts, gilt das
+für die folgenden Termine, auch bei anderen Figuren. Der nächste Zeitschritt wartet mit der Planung,
+bis das Makro fertig ist. Schaden wird weiterhin über die Gruppe abgewickelt.
+
+Die erste aktive Spielleitung übernimmt die Chatmeldungen und gegebenenfalls hinterlegte Makros.
+Die Tickleiste zeigt Termine nur für sichtbare Kampfteilnehmer. Bei Bruchteilen eines Ticks erscheint
+jeder Termin auf dem nächsten ganzen Tick. Der Zeitpunkt der Auslösung bleibt unverändert.
+Öffentliche Chatkarten gibt es für sichtbare Kampfteilnehmer in der aktiven Szene oder einem szenenübergreifenden
+Kampf und außerhalb des Kampfes für sichtbare Tokens der aktiven Szene. In allen anderen Fällen erhalten
+nur die Spielleitung und Personen mit Besitzerrechten am Akteur die Karte.
+Erbt ein unverbundenes Token einen Effekt vom Basisakteur, erscheint die gemeinsame Ablaufmeldung bevorzugt
+über ein sichtbares Token. Bei verknüpften Tokens in mehreren Kämpfen hat der aktive laufende Kampf Vorrang.
+Auch wenn die Chatmeldung fehlschlägt, wird das zugehörige Makro einmal ausgeführt.
+Der Zustand oder sein Effekt merkt sich die Nummer der letzten Auslösung. Beim Zurückstellen der Zeit bleibt sie erhalten,
+damit derselbe Termin beim erneuten Vorstellen nicht noch einmal ausgelöst wird. Die letzte Chatkarte
+erlaubt das Entfernen des Zustands. Abgelaufene Effekte bleiben bis zum Entfernen auf dem Bogen.
+Bereits auf Akteure kopierte ältere Einträge behalten ihre bisherige Konfiguration.
+
 ### NSC Bogen
 
 Der NSC-Bogen bietet für Nicht-Spieler-Charaktere die Möglichkeit _abgeleitete Werte_ sowie eine Auswahl an Fertigkeiten einzutragen.

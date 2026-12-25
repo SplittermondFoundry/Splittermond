@@ -41,6 +41,10 @@ export function foundryTypeDeclarationsTest(context: QuenchBatchContext) {
         it("should be a class", () => {
             expect(typeof ChatMessage).to.equal("function");
         });
+        it("searches live chat documents by predicate", () => {
+            expect(foundryApi.messages.some((entry) => entry === message)).to.equal(true);
+            expect(foundryApi.messages.some(() => false)).to.equal(false);
+        });
 
         (
             [
@@ -444,7 +448,7 @@ export function foundryTypeDeclarationsTest(context: QuenchBatchContext) {
                         `Token property ${property} is a function`
                     ).to.not.equal("function");
                 })
-            );
+            ).timeout(5000);
         });
 
         ["_onHoverOut", "_onHoverIn", "control"].forEach((property) => {

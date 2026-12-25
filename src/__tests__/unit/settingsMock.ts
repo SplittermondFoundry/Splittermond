@@ -4,7 +4,7 @@ type SettingMock<M extends SettingMethod> = M & { callOriginal: M; returnsSettin
 type WhateverThatIsItMakesTSHappy<METHOD extends SettingMethod> = () => Promise<
     Awaited<{
         get: () => SettingType<METHOD>;
-        set: () => void;
+        set: () => Promise<void>;
     }>
 >;
 function SettingsMock<METHOD extends SettingMethod>(
@@ -29,7 +29,7 @@ function SettingsMock<METHOD extends SettingMethod>(
 function accessors<T>(returnValueRef: { value: T }) {
     return {
         get: () => returnValueRef.value,
-        set: () => {},
+        set: async () => {},
     };
 }
 

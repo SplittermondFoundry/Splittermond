@@ -1,4 +1,4 @@
-import { setPreCreateItemHook } from "module/combat/initialTickCalculator";
+import { registerStatusEventTiming } from "module/combat/initialTickCalculator";
 import SplittermondCombat from "module/combat/combat";
 import type { FoundryCombatant } from "module/api/foundryTypes";
 
@@ -15,7 +15,7 @@ export function initializeCombat(config: (typeof CONFIG)["Combat"]) {
     console.log("Splittermond | Initializing combat module");
     config.documentClass = SplittermondCombat;
 
-    setPreCreateItemHook();
+    registerStatusEventTiming();
     setTurnMarker(config);
 }
 

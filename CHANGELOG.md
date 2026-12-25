@@ -2,6 +2,12 @@
 
 ### Features
 
+- Die Weltzeit wird bei der Spielerliste angezeigt. Die Spielleitung kann sie vor- und zurückstellen. Schnellbuttons stellen die Uhr um 1, 5 oder 30 Minuten oder um 6 Stunden vor.
+  Anzeige und Zeiterfassung lassen sich unabhängig abschalten. Auf Wunsch folgt die Uhr dem gemeinsamen Kampftick, auch bei Initiativekorrekturen. 120 Ticks entsprechen einer Minute.
+- Kampf-Ereignisse von Zuständen laufen auch außerhalb des Kampfes mit der Weltzeit weiter. Wiederkehrende Meldungen und Makros werden bei einem Kampfwechsel oder einer Zeitkorrektur nicht doppelt ausgelöst.
+- Tickleiste und Chat zeigen den Ablauf zeitlich begrenzter Effekte an. Das gilt für direkte und von Items übertragene Effekte. Zustände lassen sich über die Chatkarte zum Ablauf beenden. Marker und Chatkarten verraten keine verborgenen Figuren.
+- Im Effektbogen lässt sich die Dauer in halben Sekunden eingeben. Geöffnete Item- und Effektbögen zeigen die aktuelle Restdauer an.
+- Für den Zauber „Furcht“ gibt es im Zustandskompendium den eigenen Eintrag „Angsterfüllt (Furcht)“ mit 60 Ticks.
 - Ein Modifikator-Helfer bietet im Effektebereich von Items und in aktiven Effekten eine Auswahl mit kurzen Erklärungen und passenden Attributen.
   Für Ausrüstungsverbesserungen ergänzt er passende Zusatzmodifikatoren und weist auf Voraussetzungen und manuell zu berücksichtigende Wirkungen hin.
   Merkmalsvorschläge berücksichtigen Waffen, Rüstungen und Schilde; der Objektname und begrenzte Stufenauswahlen werden passend vorbelegt.
@@ -13,6 +19,10 @@
 
 ### Fixes
 
+- Werden einer Figur auf demselben Client kurz hintereinander Ticks hinzugefügt, erhöht sich die Initiative um die volle Summe.
+- Zeitlich begrenzte Effekte starten auch beim Übernehmen eines Items auf den Charakterbogen. Beim Zurückstellen der Initiative werden Modifikatoren und erzwungene Wurfarten für die verbleibende Dauer wieder wirksam.
+- Beim Umbenennen eines Effekts auf einer Item-Vorlage bleiben Dauer, Zeiteinheit und Ablauf am Tickende erhalten.
+- Die Dauer von „Angsterfüllt“ im Zustandskompendium entspricht jetzt der Beschreibung und beträgt eine Stunde.
 - Bei neuen Gegenständen bleibt der eingegebene Modifikator beim Öffnen des Helfers und beim Hinzufügen erhalten.
 - Leere Bereiche der Token-Aktionsleiste lassen Mausaktionen auf der darunterliegenden Spielfläche zu.
 - Der Tickzuschlag wird jetzt auch beim Auslösen von Zaubern und Fernkampfangriffen berücksichtigt.

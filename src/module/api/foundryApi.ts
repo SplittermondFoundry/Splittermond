@@ -13,10 +13,17 @@ import {
     type Socket,
     type Speaker,
     type User,
+    type WorldTime,
 } from "./foundryTypes";
 import type { FoundryRoll, NumericTerm, OperatorTerm } from "./Roll";
 import { ChatMessage as ChatMessageApi, type FoundryChatMessage } from "./ChatMessage";
 import { FoundryApplication } from "./Application";
+
+declare const game: { time: Pick<WorldTime, "set"> };
+declare const ui: {
+    players: Pick<InstanceType<typeof FoundryApplication>, "element">;
+    combat: Pick<InstanceType<typeof FoundryApplication>, "rendered" | "render"> & { viewed: FoundryCombat | null };
+};
 
 interface SheetRegistrationOptions {
     types?: string[];
@@ -30,6 +37,32 @@ function notificationsAreLoaded() {
 }
 
 export const foundryApi = new (class FoundryApi {
+    get time(): WorldTime {
+        const nativeTime = game.time;
+        return {
+            get worldTime() {
+                // Foundry's server sync truncates the runtime clock, but core.time retains half seconds.
+                return foundryApi.settings.get<number>("core", "time");
+            },
+            advance(seconds) {
+                return nativeTime.set(this.worldTime + seconds);
+            },
+            set(seconds) {
+                return nativeTime.set(seconds);
+            },
+        };
+    }
+
+    configureCombatTime(secondsPerTick: number): void {
+        CONFIG.time.roundTime = secondsPerTick;
+        CONFIG.time.turnTime = 0;
+    }
+
+    placeWorldTimeHud(element: HTMLElement): void {
+        const players = ui.players;
+        const activePlayers = players.element.querySelector("#players-active");
+        (activePlayers ?? players.element).prepend(element);
+    }
     /**
      * @param messageKey the key to an entry in the localization file
      * @param templateArgs the arguments to be inserted into the localized string
@@ -60,7 +93,7 @@ export const foundryApi = new (class FoundryApi {
         void (notificationsAreLoaded() ? ui.notifications.info(message) : console.log(message));
     }
 
-    get messages(): { get: (id: string) => FoundryChatMessage } {
+    get messages(): { get: (id: string) => FoundryChatMessage } & Pick<Collection<FoundryChatMessage>, "some"> {
         //@ts-ignore
         return game.messages;
     }
@@ -154,13 +187,37 @@ export const foundryApi = new (class FoundryApi {
         return game.combat;
     }
 
+    refreshCombatTracker(actors: ReadonlySet<Actor>): void {
+        const tracker = ui.combat;
+        if (tracker.rendered && tracker.viewed?.combatants.some((entry) => actors.has(entry.actor))) {
+            void tracker.render({ parts: ["tracker"] });
+        }
+    }
+
+    getCombatantForActor(actor: Actor): FoundryCombatant | null {
+        // Unlinked tokens share the base actor's ID, but have independent effects and clocks.
+        let match: FoundryCombatant | null = null;
+        for (const combat of this.combats) {
+            const combatant = combat.combatants.find((entry) => entry.actor === actor);
+            if (!combatant) continue;
+            if (combat.started && combat.isActive) return combatant;
+            if (!match || (!match.combat.started && (combat.started || combat.isActive))) match = combatant;
+        }
+        return match;
+    }
+
     getCombatForActor(actor: Actor): FoundryCombat | null {
-        for (const combat of foundryApi.combats) {
-            if (combat.combatants.some((c: FoundryCombatant) => c.actorId === actor.id)) {
-                return combat;
+        return this.getCombatantForActor(actor)?.combat ?? null;
+    }
+
+    getAllActors(): Actor[] {
+        const actors = new Set(this.collections.actors);
+        for (const scene of this.scenes) {
+            for (const token of scene.tokens) {
+                if (!token.actorLink && token.actor) actors.add(token.actor);
             }
         }
-        return null;
+        return [...actors];
     }
 
     get socket(): Socket {
@@ -226,7 +283,7 @@ export const foundryApi = new (class FoundryApi {
 
     get settings() {
         return {
-            set(namespace: string, key: string, value: unknown): void {
+            set(namespace: string, key: string, value: unknown): Promise<unknown> {
                 // @ts-ignore
                 return game.settings.set(namespace, key, value);
             },

@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, it } from "mocha";
 import { expect } from "chai";
 import sinon, { type SinonSandbox, type SinonStub } from "sinon";
 import { foundryApi } from "module/api/foundryApi";
-import { executeFiredMacros, type FiredMacroPair } from "module/util/combatEventMacroExecution";
+import { executeStatusMacro } from "module/util/combatEventMacroExecution";
 import type { VirtualToken } from "module/combat/VirtualToken";
 import type { FoundryCombatant } from "module/api/foundryTypes";
 
@@ -30,7 +30,7 @@ function createCombatant(tokenPresent: boolean): FoundryCombatant {
     } as unknown as FoundryCombatant;
 }
 
-describe("executeFiredMacros", () => {
+describe("executeStatusMacro", () => {
     let sandbox: SinonSandbox;
     let getSpeakerStub: SinonStub;
     let fromUuidStub: SinonStub;
@@ -48,34 +48,13 @@ describe("executeFiredMacros", () => {
 
     afterEach(() => sandbox.restore());
 
-    it("does nothing when pairs is empty", () => {
-        executeFiredMacros([]);
-
-        expect(getSpeakerStub.called).to.be.false;
-        expect(fromUuidStub.called).to.be.false;
-    });
-
-    it("skips pairs without a macroRef", () => {
-        const virtualToken: VirtualToken = {
-            ...createVirtualToken(null),
-            macroRef: undefined,
-        };
-
-        executeFiredMacros([{ virtualToken, combatant: createCombatant(true) }]);
-
-        expect(fromUuidStub.called).to.be.false;
-    });
-
-    it("skips pairs whose macroRef.uuid is null", () => {
-        executeFiredMacros([
-            {
-                virtualToken: createVirtualToken(null),
-                combatant: createCombatant(true),
-            },
-        ]);
-
-        expect(fromUuidStub.called).to.be.false;
-    });
+    for (const macroRef of [undefined, { name: "Poison", uuid: null }]) {
+        it(`skips an event with ${macroRef ? "a null UUID" : "no macro reference"}`, async () => {
+            await executeStatusMacro({ ...createVirtualToken(null), macroRef }, createCombatant(true).actor);
+            expect(getSpeakerStub.called).to.be.false;
+            expect(fromUuidStub.called).to.be.false;
+        });
+    }
 
     it("resolves and executes the macro with actor, token, and speaker in scope", async () => {
         const executeStub = sandbox.stub().resolves();
@@ -85,9 +64,7 @@ describe("executeFiredMacros", () => {
         });
 
         const combatant = createCombatant(true);
-        executeFiredMacros([{ virtualToken: createVirtualToken("macro.uuid.1"), combatant }]);
-
-        await new Promise((resolve) => setTimeout(resolve, 10));
+        await executeStatusMacro(createVirtualToken("macro.uuid.1"), combatant.actor, combatant.token);
 
         expect(fromUuidStub.calledOnce).to.be.true;
         expect(fromUuidStub.firstCall.args[0]).to.equal("macro.uuid.1");
@@ -116,9 +93,7 @@ describe("executeFiredMacros", () => {
         });
 
         const combatant = createCombatant(false);
-        executeFiredMacros([{ virtualToken: createVirtualToken("macro.uuid.2"), combatant }]);
-
-        await new Promise((resolve) => setTimeout(resolve, 10));
+        await executeStatusMacro(createVirtualToken("macro.uuid.2"), combatant.actor, combatant.token);
 
         expect(executeStub.calledOnce).to.be.true;
         const scope = executeStub.firstCall.args[0] as { token: unknown };
@@ -132,20 +107,15 @@ describe("executeFiredMacros", () => {
         });
         const errorStub = sandbox.stub(console, "error");
 
-        const pairs: FiredMacroPair[] = [
-            { virtualToken: createVirtualToken("macro.uuid.3"), combatant: createCombatant(true) },
-        ];
-
-        expect(() => executeFiredMacros(pairs)).to.not.throw();
-        await new Promise((resolve) => setTimeout(resolve, 10));
+        await executeStatusMacro(createVirtualToken("macro.uuid.3"), createCombatant(true).actor);
 
         expect(errorStub.called).to.be.true;
     });
 
-    it("skips macros that resolve to null", () => {
+    it("skips macros that resolve to null", async () => {
         fromUuidStub.resolves(null);
 
-        executeFiredMacros([{ virtualToken: createVirtualToken("missing.uuid"), combatant: createCombatant(true) }]);
+        await executeStatusMacro(createVirtualToken("missing.uuid"), createCombatant(true).actor);
 
         expect(fromUuidStub.calledOnce).to.be.true;
         expect(getSpeakerStub.called).to.be.true;

@@ -66,6 +66,13 @@ export interface Socket {
     emit: (key: string, object: object) => void;
 }
 
+export interface WorldTime {
+    /** Persisted seconds, preserving fractional ticks across Foundry server synchronization. */
+    readonly worldTime: number;
+    advance(seconds: number): Promise<number>;
+    set(seconds: number): Promise<number>;
+}
+
 export interface Hooks {
     once: (key: string, callback: (...args: any[]) => void) => number;
     on: (key: string, callback: (...args: any[]) => void) => number;
@@ -131,6 +138,7 @@ declare global {
         get isToken(): boolean;
 
         applyActiveEffects(phase: string): void;
+        reset(): void;
         allApplicableEffects(): Generator<FoundryActiveEffect, void, void>;
     }
 
@@ -164,6 +172,7 @@ declare global {
         readonly parent: FoundryDocument;
         actor: Actor;
         actorLink: boolean;
+        readonly hidden: boolean;
         x: number;
         y: number;
         get object(): Token;
@@ -213,6 +222,7 @@ declare global {
     }
 
     const CONFIG: {
+        time: { roundTime: number; turnTime: number };
         Item: {
             documentClass: Function;
             dataModels: Record<string, unknown>;

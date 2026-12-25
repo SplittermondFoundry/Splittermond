@@ -29,7 +29,7 @@
                     {{#each effects}}
                         <li class="effect-card{{#if this.disabled}} effect-disabled{{/if}} {{this.typeCssClass}} draggable"
                             data-effect-id="{{this.id}}">
-                            <div class="effect-card-content">
+                            <div class="effect-card-content" data-effect-timer="{{this.uuid}}">
                                 <span class="effect-name">{{this.name}}</span>
                                 {{#if this.disabled}}
                                     <span class="effect-disabled-badge">{{localize

@@ -38,7 +38,7 @@ effects:
       sort: 0
       flags:
           splittermond:
-              durationMode: permanent
+              durationMode: timed
               rawInput: tickMalus.mod +1
       _stats:
           coreVersion: "14.365"
