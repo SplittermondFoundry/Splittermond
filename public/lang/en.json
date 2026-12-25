@@ -57,6 +57,7 @@
         "chooseSkill": "Choose a skill!",
         "damageType": "damage type",
         "damageCategory": "damage category",
+        "ignoreDamageReduction": "Ignore damage reduction",
         "channeledDamage": "channeled damage",
         "channelEnd": "End channel",
         "channelRevert": "Revert channel",

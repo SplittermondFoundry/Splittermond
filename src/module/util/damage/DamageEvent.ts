@@ -13,6 +13,7 @@ function DamageEventSchema() {
         tooltip: new fields.StringField({ required: true, nullable: false }),
         _costBase: new fields.EmbeddedDataField(CostBase, { required: true, nullable: false }),
         grazingHitPenalty: new fields.NumberField({ required: true, nullable: false, initial: 0 }),
+        ignoreDamageReduction: new fields.BooleanField({ required: false, nullable: false, initial: false }),
         implements: new fields.ArrayField(
             new fields.EmbeddedDataField(DamageImplement, { required: true, nullable: false }),
             { required: true, nullable: false, initial: [] }

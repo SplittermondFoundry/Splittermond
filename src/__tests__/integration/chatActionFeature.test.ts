@@ -203,6 +203,38 @@ export function chatActionFeatureTest(context: QuenchBatchContext) {
             })
         ).timeout(5000);
 
+        it(
+            "preserves the spell's reduction setting on the damage card",
+            withActor(async (actor) => {
+                const [spell] = await actor.createEmbeddedDocuments("Item", [
+                    {
+                        type: "spell",
+                        name: "Test Spell",
+                        system: {
+                            skill: "lightmagic",
+                            costs: "1",
+                            damage: { stringInput: "6" },
+                            ignoreDamageReduction: true,
+                        },
+                    },
+                ]);
+                const chatMessage = createSpellChatMessage(actor, spell as SplittermondSpellItem);
+                await chatMessage.sendToChat();
+
+                await handleChatAction({ action: "applyDamage", multiplicity: 1 }, chatMessage.messageId!);
+
+                expect(
+                    foundryApi.messages.some(
+                        (message) =>
+                            message.type === "damageMessage" &&
+                            message.speaker.actor === actor.id &&
+                            (message.system as DamageMessage).damageEvent.ignoreDamageReduction === true
+                    ),
+                    "spell damage ignores reduction"
+                ).to.equal(true);
+            })
+        );
+
         function createSpellChatMessage(actor: SplittermondActor, spell: SplittermondSpellItem): SplittermondChatCard {
             const checkReport: CheckReport = {
                 roll: {
@@ -272,6 +304,7 @@ export function chatActionFeatureTest(context: QuenchBatchContext) {
                         attribute1: "agility",
                         attribute2: "strength",
                         damage: "1W1",
+                        ignoreDamageReduction: true,
                         equipped: true,
                         modifier: "item.addFeature feature='Kritisch' 3",
                     },
@@ -292,6 +325,7 @@ export function chatActionFeatureTest(context: QuenchBatchContext) {
                     .map((m: SplittermondChatMessage) => m.system as DamageMessage)
                     .find((m: DamageMessage) => m.getData().source === "The Grindstone");
                 expect(damageMessage.getData().total).to.equal(4);
+                expect(damageMessage.damageEvent.ignoreDamageReduction).to.equal(true);
                 expect(damageMessage.getData().features).to.deep.contain({
                     active: true,
                     name: "Kritisch",

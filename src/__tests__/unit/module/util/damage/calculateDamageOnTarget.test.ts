@@ -101,6 +101,58 @@ describe("Damage Application", () => {
     });
 
     describe("Damage reduction", () => {
+        it("can ignore all reduction including protected points while preserving type resistance", async () => {
+            const event = createDamageEvent(sandbox, {
+                implements: [createDamageImplement(6, 0, "bleeding")],
+                _costBase: consumed,
+            });
+            event.updateSource({ ignoreDamageReduction: true });
+            const target = setUpTarget(sandbox, 10, { bleeding: 1 });
+            sandbox.stub(target, "protectedDamageReduction").get(() => ({ calculate: async () => 10 }));
+            const report = new MockReporter();
+
+            const result = await calculateDamageOnTarget(event, target, report);
+
+            expect(result.render()).to.equal("5V5");
+            expect(report.resolvedDamageReduction.length).to.equal(10);
+            expect(report.overriddenReduction.length).to.equal(10);
+        });
+
+        it("keeps all protected reduction when ignoring reduction is disabled", async () => {
+            const event = createDamageEvent(sandbox, {
+                implements: [createDamageImplement(6, 0, "bleeding")],
+                _costBase: consumed,
+            });
+            event.updateSource({ ignoreDamageReduction: false });
+            const target = setUpTarget(sandbox, 10, { bleeding: 1 });
+            sandbox.stub(target, "protectedDamageReduction").get(() => ({ calculate: async () => 10 }));
+            const report = new MockReporter();
+
+            const result = await calculateDamageOnTarget(event, target, report);
+
+            expect(result.render()).to.equal("0");
+            expect(report.resolvedDamageReduction.length).to.equal(10);
+            expect(report.overriddenReduction.length).to.equal(0);
+        });
+
+        it("ignores reduction for the entire hit but keeps immunity, weakness and grazing penalties", async () => {
+            const event = createDamageEvent(sandbox, {
+                implements: [createDamageImplement(6, 0, "physical"), createDamageImplement(3, 0, "fire")],
+                _costBase: consumed,
+                grazingHitPenalty: 2,
+            });
+            event.updateSource({ ignoreDamageReduction: true });
+            const target = setUpTarget(sandbox, 10, {}, { fire: 1 });
+            sandbox
+                .stub(foundryApi.hooks, "call")
+                .onFirstCall()
+                .callsFake((_, __, ___, immunities) => immunities.push({ name: "Physical immunity" }));
+
+            const result = await calculateDamageOnTarget(event, target);
+
+            expect(result.render()).to.equal("4V4");
+        });
+
         it("should apply damage reduction", async () => {
             const damageImplement = createDamageImplement(21, 0);
             const damageEvent = createDamageEvent(sandbox, { implements: [damageImplement], _costBase: consumed });

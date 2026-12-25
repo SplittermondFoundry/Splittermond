@@ -46,6 +46,7 @@ export function setUpMockAttackSelfReference(
     Object.defineProperty(attackMock, "name", { value: "Test Attack", enumerable: true });
     Object.defineProperty(attackMock, "img", { value: "test.png", enumerable: true });
     sandbox.stub(attackMock, "weaponSpeed").get(() => 6);
+    sandbox.stub(attackMock, "ignoreDamageReduction").get(() => false);
     return attackMock as SinonStubbedInstance<Attack> & MockAttackReference;
 }
 

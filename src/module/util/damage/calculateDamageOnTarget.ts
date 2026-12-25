@@ -153,6 +153,7 @@ function calculateApplicableOverride(
     realizedDamageReductionOverride: CostModifier
 ) {
     const allReduction = event.costBase.multiply(damageReduction);
+    if (event.ignoreDamageReduction) return allReduction;
     const protectedReduction = event.costBase.multiply(protectedDamageReduction);
     const overridableReduction = allReduction.subtract(protectedReduction);
     const applicableReductionOverride = realizedDamageReductionOverride.subtract(protectedReduction);

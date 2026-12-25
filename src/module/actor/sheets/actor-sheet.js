@@ -563,6 +563,7 @@ export default class SplittermondActorSheet extends SplittermondBaseActorSheet {
         /** @type DamageRollOptions */
         const rollOptions = {
             costBase: CostBase.create(costType),
+            ignoreDamageReduction: closestData(target, "ignore-damage-reduction") === "true",
             grazingHitPenalty: 0,
         };
         return DamageInitializer.rollFromDamageRoll(damageImplements, rollOptions, actor).then((message) =>

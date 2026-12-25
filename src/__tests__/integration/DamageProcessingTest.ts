@@ -155,6 +155,7 @@ export function DamageProcessingTest(context: QuenchBatchContext) {
                     grazingHitPenalty: 0,
                     implements: [implement],
                 });
+                expect(event.ignoreDamageReduction, "legacy damage event").to.equal(false);
                 const { unsubscribe } = hooks.eventImmunityHook((_, __, imms) => {
                     imms.push({ name: "Test" });
                 });

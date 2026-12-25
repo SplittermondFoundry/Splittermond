@@ -665,6 +665,7 @@
         "noDamage": "Keine Schadensart",
         "damageType": "Schadenstyp",
         "damageCategory": "Schadensart",
+        "ignoreDamageReduction": "Schadensreduktion ignorieren",
         "channeled": "kanalisiert",
         "channeledAbbrev": "K",
         "channelEnd": "Kanalisierung aufgeben",

@@ -198,6 +198,7 @@ export class DamageActionHandler extends SplittermondDataModel<DamageActionHandl
         const costType = this.convertedToNumbingDamage ? "E" : (attack.costType ?? "V");
         const rollOptions = {
             costBase: CostBase.create(costType as CostType),
+            ignoreDamageReduction: attack.ignoreDamageReduction,
             grazingHitPenalty: this.isApplyPenalty() ? this.checkReportReference.get().grazingHitPenalty : 0,
         };
         return DamageInitializer.rollFromDamageRoll(

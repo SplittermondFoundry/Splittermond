@@ -71,6 +71,7 @@ async function evaluateImplements(damageImplements: ProtoDamageImplement[]) {
 interface DamageRollOptions {
     costBase: CostBase;
     grazingHitPenalty: number;
+    ignoreDamageReduction?: boolean;
 }
 
 async function rollFromDamageRoll(
@@ -88,6 +89,7 @@ async function rollFromDamageRoll(
         tooltip: await totalRoll.getTooltip(),
         implements: damageImplements,
         grazingHitPenalty: damageRollOptions.grazingHitPenalty,
+        ignoreDamageReduction: damageRollOptions.ignoreDamageReduction ?? false,
     });
 
     return SplittermondChatCard.create(speaker, DamageMessage.initialize(damageEvent, evaluatedImplements.features), {

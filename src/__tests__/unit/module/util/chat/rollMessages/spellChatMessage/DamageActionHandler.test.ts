@@ -231,8 +231,9 @@ describe("DamageActionHandler", () => {
             expect(actions[0].value).to.equal("1W6 + 3");
         });
 
-        it("should pass updated damage values to damage calculator", () => {
+        it("should pass updated damage values and the reduction setting to the damage calculator", async () => {
             const underTest = setUpDamageActionHandler(sandbox);
+            underTest.spellReference.getItem().system.ignoreDamageReduction = true;
             const chatCardMock = sandbox.createStubInstance(SplittermondChatCard);
             const initMock = sandbox.stub(DamageInitializer, "rollFromDamageRoll").resolves(chatCardMock);
             underTest.checkReportReference.get().succeeded = true;
@@ -255,13 +256,17 @@ describe("DamageActionHandler", () => {
             stubFoundryRoll(mockRoll, sandbox);
 
             underTest.useDegreeOfSuccessOption({ action: "damageUpdate", multiplicity: "2" }).action();
-            underTest.useAction({ action: "applyDamage" });
+            await underTest.useAction({ action: "applyDamage" });
 
             expect(initMock.lastCall.args[0][0].damageRoll.getDamageFormula()).to.deep.equal("1W6 + 3");
             expect(initMock.lastCall.args[0][1]).to.deep.equal(
                 underTest.spellReference.getItem().getForDamageRoll().otherComponents[0]
             );
-            expect(initMock.lastCall.args[1]).to.deep.equal({ costBase: CostBase.create("V"), grazingHitPenalty: 0 });
+            expect(initMock.lastCall.args[1]).to.deep.equal({
+                costBase: CostBase.create("V"),
+                grazingHitPenalty: 0,
+                ignoreDamageReduction: true,
+            });
         });
     });
 });

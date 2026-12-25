@@ -37,6 +37,26 @@ describe("Attack", () => {
             });
         });
 
+        it("keeps the secondary attack's reduction setting independent of the primary attack", () => {
+            const actor = setUpActor(sandbox);
+            const weapon = setUpAttackItem({
+                ignoreDamageReduction: true,
+                secondaryAttack: { ...setUpAttackItem().system, ignoreDamageReduction: false },
+            });
+
+            const primary = Attack.initialize(actor, weapon);
+            const secondary = Attack.initialize(actor, weapon, true);
+
+            expect(primary.toObject().ignoreDamageReduction).to.equal(true);
+            expect(secondary.toObject().ignoreDamageReduction).to.equal(false);
+        });
+
+        it("applies reduction when the attack has no reduction setting", () => {
+            const attack = Attack.initialize(setUpActor(sandbox), setUpAttackItem());
+
+            expect(attack.toObject().ignoreDamageReduction).to.equal(false);
+        });
+
         it("should produce a damage roll", () => {
             const actor = setUpActor(sandbox);
             const attackItem = setUpAttackItem({

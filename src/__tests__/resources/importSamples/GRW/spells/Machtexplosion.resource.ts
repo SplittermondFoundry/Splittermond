@@ -36,6 +36,7 @@ export const expected = {
         },
         damageType: "physical",
         costType: "V",
+        ignoreDamageReduction: false,
         description:
             "O feiticeiro alcancea seu arvore com uma toca doce e nao faz 5W6 Punkte Schaden. Schadensreduktion wirkt hier nicht wenn der Gegner ein Token ist. Das Ziel isst für 30 Ticks den Zustand Erschöpft 2.",
         effectArea: null,
