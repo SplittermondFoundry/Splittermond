@@ -6,8 +6,13 @@ export interface VirtualToken {
     description: string;
     /** Path to the image file */
     img: string;
-    level: number;
-    statusId: string;
+    /** Only condition cards can offer to remove a status item. */
+    level?: number;
+    statusId?: string;
     macroRef?: { name: string | null; uuid: string | null };
     postDescription?: boolean;
+    expiryOnly?: boolean;
+    hasSeparateExpiry?: boolean;
+    customStart?: boolean;
+    completed?: number;
 }

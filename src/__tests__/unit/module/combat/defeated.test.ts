@@ -17,7 +17,7 @@ describe("Combat order after a defeat effect changes", () => {
         const register = sandbox.stub(foundryApi.hooks, "on");
         initializeCombat({ documentClass: SplittermondCombat, dataModels: {}, fallbackTurnMarker: "" });
         onDelete = register.withArgs("deleteActiveEffect").firstCall.args[1];
-        onCreate = register.withArgs("createActiveEffect").firstCall.args[1];
+        onCreate = register.withArgs("createActiveEffect").lastCall.args[1];
     });
 
     afterEach(() => sandbox.restore());

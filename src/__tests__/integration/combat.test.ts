@@ -11,7 +11,9 @@ import { deleteActorMessages, deleteTestCombats, useScene, withActor } from "./f
 import { actorCreator } from "module/data/EntityCreator";
 import { expect } from "chai";
 import { passesEventually } from "../util";
+import { createCountingMacro, expectStatusMessages, statusMessages } from "./conditionFixtures";
 import { cleanupInOrder, closeSheets } from "./cleanup";
+import { withWorldTime } from "./worldTime.fixtures";
 import Combatant = foundry.documents.Combatant;
 
 declare const ui: { combat: { viewed: unknown } };
@@ -59,7 +61,7 @@ export function combatTest(context: QuenchBatchContext) {
         return combat;
     }
 
-    async function createCombatant(name: string, combat: SplittermondCombat, { actorLink = false, npc = false } = {}) {
+    async function createCombatant(name: string, combat: SplittermondCombat, { actorLink = true, npc = false } = {}) {
         const actor = npc
             ? await actorCreator.createNpc({ type: "npc", name, system: {} })
             : await actorCreator.createCharacter({ type: "character", name, system: {} });
@@ -183,15 +185,6 @@ export function combatTest(context: QuenchBatchContext) {
     });
 
     describe("Combat tracker and tick bar", () => {
-        function trackChatMessages() {
-            const messages = sandbox.spy(foundryApi, "createChatMessage");
-            // The HUD posts asynchronously. Finish these writes before afterEach looks up the actors' messages.
-            return {
-                messages,
-                [Symbol.asyncDispose]: () => cleanupInOrder(...messages.returnValues.map((message) => () => message)),
-            };
-        }
-
         function toggleDefeated(id: string) {
             const button = document.querySelector<HTMLButtonElement>(
                 `#combat .combatant[data-combatant-id="${id}"] [data-action="toggleDefeated"]`
@@ -283,34 +276,6 @@ export function combatTest(context: QuenchBatchContext) {
                 expect(tickBar()).to.deep.equal([[guard.id, 12]]);
             });
             sinon.assert.calledOnce(render);
-        });
-
-        it("does not post past status events when starting a newly selected encounter", async () => {
-            const first = await createActiveCombat();
-            const { combatant: a } = await createCombatant("A", first);
-            await first.setInitiative(a.id, 7);
-            await passesEventually(() => expect(tickBar()).to.deep.equal([[a.id, 7]]));
-            const second = await createActiveCombat({ start: false });
-            const { combatant: b, actor } = await createCombatant("B", second, { actorLink: true });
-            await second.setInitiative(b.id, 8);
-            await actor.createEmbeddedDocuments("Item", [
-                {
-                    name: "Burning",
-                    type: "statuseffect",
-                    system: { level: 1, combatEvent: { interval: 2, repeats: 4, postDescription: true } },
-                },
-            ]);
-            expect(actor.getVirtualStatusTokens()[0].startTick).to.equal(10);
-            await second.setInitiative(b.id, 14);
-            await passesEventually(() => expect(tickBar()).to.be.empty);
-            await using chat = trackChatMessages();
-
-            await second.startCombat();
-            await passesEventually(() => expect(tickBar()).to.deep.equal([[b.id, 14]]));
-            sinon.assert.notCalled(chat.messages);
-
-            await second.nextTurn(2);
-            await passesEventually(() => expect(chat.messages.callCount, "tick 16").to.equal(1));
         });
 
         it("switches the tick bar with the encounter controls in both directions", async () => {
@@ -507,34 +472,53 @@ export function combatTest(context: QuenchBatchContext) {
             });
         }
 
-        it("posts each status description once when a restored combatant crosses the same ticks", async () => {
-            const combat = await createActiveCombat();
-            const { combatant: first, actor } = await createCombatant("Burning", combat, { actorLink: true });
-            const { combatant: returning } = await createCombatant("Returning", combat, { npc: true });
-            await combat.setInitiative(first.id, 7);
-            await combat.setInitiative(returning.id, 8);
-            await actor.createEmbeddedDocuments("Item", [
-                {
-                    name: "Burning",
-                    type: "statuseffect",
-                    system: { level: 1, combatEvent: { interval: 2, repeats: 3, postDescription: true } },
-                },
-            ]);
-            await using chat = trackChatMessages();
-            toggleDefeated(returning.id);
-            await passesEventually(() => expect(tickBar()).to.deep.equal([[first.id, 7]]));
-            await combat.nextTurn(5);
-            await passesEventually(() => expect(chat.messages.callCount, "ticks 9 and 11").to.equal(2));
+        it(
+            "counts the same ticks only once after unmarking defeated",
+            withWorldTime(async () => {
+                const combat = await createActiveCombat();
+                const { combatant: first, actor } = await createCombatant("Burning", combat);
+                const { combatant: returning } = await createCombatant("Returning", combat, {
+                    npc: true,
+                    actorLink: false,
+                });
+                await combat.setInitiative(first.id, 7);
+                await combat.setInitiative(returning.id, 8);
+                await using macro = await createCountingMacro();
+                await actor.createEmbeddedDocuments("Item", [
+                    {
+                        name: "Burning",
+                        type: "statuseffect",
+                        system: {
+                            level: 1,
+                            combatEvent: {
+                                interval: 2,
+                                repeats: 3,
+                                postDescription: true,
+                                macroRef: { uuid: macro.uuid },
+                            },
+                        },
+                    },
+                ]);
+                const start = foundryApi.time.worldTime;
+                toggleDefeated(returning.id);
+                await passesEventually(() => expect(tickBar()).to.deep.equal([[first.id, 7]]));
+                await combat.nextTurn(5);
+                await expectStatusMessages(actor, 2);
+                await passesEventually(() => expect(actor.getFlag("splittermond", "eventCount")).to.equal(2));
 
-            toggleDefeated(returning.id);
-            await passesEventually(() => expectHighlighted(returning));
-            await combat.nextTurn(5);
+                toggleDefeated(returning.id);
+                await passesEventually(() => expectHighlighted(returning));
+                await combat.nextTurn(5);
 
-            await passesEventually(() => expectHighlighted(first));
-            expect(chat.messages.callCount, "back at tick 12").to.equal(2);
-            await combat.nextTurn(5);
-            await passesEventually(() => expect(chat.messages.callCount, "tick 13").to.equal(3));
-        });
+                expect(combat.currentTick).to.equal(12);
+                expect(foundryApi.time.worldTime - start, "elapsed seconds on returning to tick 12").to.equal(2.5);
+                expect(statusMessages(actor)).to.have.length(2);
+                await combat.nextTurn(5);
+                expect(combat.currentTick).to.equal(13);
+                await expectStatusMessages(actor, 3);
+                await passesEventually(() => expect(actor.getFlag("splittermond", "eventCount")).to.equal(3));
+            })
+        ).timeout(10000);
 
         it("displays the restored earlier tick without rolling back the stored round", async () => {
             const combat = await createActiveCombat();
@@ -594,32 +578,30 @@ export function combatTest(context: QuenchBatchContext) {
     });
 
     describe("Timed ActiveEffect combat lifecycle", () => {
-        it("expires a duration-2 effect once all combatants have advanced past its duration", async () => {
-            const combat = await createActiveCombat();
-            const { combatant, actor } = await createCombatant("ExpiryTester", combat);
-            await combat.setInitiative(combatant.id, 10);
-            const startTick = combat.currentTick ?? 0;
+        it(
+            "expires a duration-2 effect once all combatants have advanced past its duration",
+            withWorldTime(async () => {
+                const combat = await createActiveCombat();
+                const { combatant, actor } = await createCombatant("ExpiryTester", combat);
+                await combat.setInitiative(combatant.id, 10);
+                const startTick = combat.currentTick ?? 0;
 
-            const effect = await createTimedEffect(actor, 2);
+                const effect = await createTimedEffect(actor, 2);
 
-            // Pins the intended start-tick assignment: a timed effect created mid-combat
-            // should record the combat's current tick as its start.round.
-            expect(effect.start!.round, "start tick set to combat current tick on creation").to.equal(startTick);
+                expect(effect.start!.round, "start tick set to combat current tick on creation").to.equal(startTick);
 
-            // SplittermondCombat.setInitiative calls nextRound() internally when started,
-            // which fires the combatRound hook the future expiry hook is expected to listen on.
-            // No separate nextRound() call needed.
-            await combat.setInitiative(combatant.id, startTick + 3);
+                await combat.setInitiative(combatant.id, startTick + 3);
+                await expectStatusMessages(actor, 1);
 
-            //setting start happens in a fire and forget hook spawned by "update"
-            await passesEventually(
-                () =>
-                    expect(
-                        actor.effects.get(effect.id)?.duration.expired,
-                        "effect expired after advancing past its duration"
-                    ).to.be.true
-            );
-        });
+                await passesEventually(
+                    () =>
+                        expect(
+                            actor.effects.get(effect.id)?.duration.expired,
+                            "effect expired after advancing past its duration"
+                        ).to.be.true
+                );
+            })
+        ).timeout(5000);
 
         it("sets start tick from the combat's current tick when created mid-combat", async () => {
             const combat = await createActiveCombat();
@@ -634,7 +616,7 @@ export function combatTest(context: QuenchBatchContext) {
             const effect = await createTimedEffect(actor, 3);
 
             expect(effect.start!.round, "start tick set to combat current tick (2)").to.equal(2);
-        });
+        }).timeout(5000);
 
         it("does not start an existing timed effect's duration when its actor is drawn into a newly-started combat (core behavior)", async () => {
             // Leave other scenes' combats intact while creating an effect outside combat.

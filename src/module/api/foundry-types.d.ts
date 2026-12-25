@@ -478,7 +478,9 @@ declare namespace foundry {
         import CombatHistoryData = foundry.documents.types.CombatHistoryData;
 
         class Scene extends FoundryDocument {
+            readonly active: boolean;
             dimensions: { width: number; height: number };
+            readonly tokens: Collection<TokenDocument>;
         }
 
         class ActiveEffect extends FoundryDocument {}
@@ -502,6 +504,7 @@ declare namespace foundry {
         class Combatant extends FoundryDocument {
             readonly defeated: boolean;
             get actor(): Actor | null;
+            readonly hidden: boolean;
             get isDefeated(): boolean;
             get combat(): Combat;
             get visible(): boolean;

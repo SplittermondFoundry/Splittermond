@@ -1,23 +1,38 @@
 ## Unreleased
 
+### Features
+
+- Die Weltzeit wird bei der Spielerliste angezeigt. Die Spielleitung kann sie vor- und zurückstellen. Schnellbuttons stellen die Uhr um 1, 5 oder 30 Minuten oder um 6 Stunden vor.
+  Anzeige und Zeiterfassung lassen sich unabhängig abschalten. Auf Wunsch folgt die Uhr dem gemeinsamen Kampftick, auch bei Initiativekorrekturen. 120 Ticks entsprechen einer Minute.
+- Kampf-Ereignisse von Zuständen laufen auch außerhalb des Kampfes mit der Weltzeit weiter. Wiederkehrende Meldungen und Makros werden bei einem Kampfwechsel oder einer Zeitkorrektur nicht doppelt ausgelöst.
+- Tickleiste und Chat zeigen den Ablauf zeitlich begrenzter Effekte an. Das gilt für direkte und von Items übertragene Effekte. Zustände lassen sich über die Chatkarte zum Ablauf beenden. Marker und Chatkarten verraten keine verborgenen Figuren.
+- Im Effektbogen lässt sich die Dauer in halben Sekunden eingeben. Geöffnete Item- und Effektbögen zeigen die aktuelle Restdauer an.
+- Für den Zauber „Furcht“ gibt es im Zustandskompendium den eigenen Eintrag „Angsterfüllt (Furcht)“ mit 60 Ticks.
+- Ein Modifikator-Helfer bietet im Effektebereich von Items und in aktiven Effekten eine Auswahl mit kurzen Erklärungen und passenden Attributen.
+  Für Ausrüstungsverbesserungen ergänzt er passende Zusatzmodifikatoren und weist auf Voraussetzungen und manuell zu berücksichtigende Wirkungen hin.
+  Merkmalsvorschläge berücksichtigen Waffen, Rüstungen und Schilde; der Objektname und begrenzte Stufenauswahlen werden passend vorbelegt.
+  Ungültige Zahlenwerte für Merkmalsstufen werden vor der Übernahme am Eingabefeld angezeigt.
+  Bei der Magiepatzerreduktion werden nur Magieschulen und Arkane Kunde vorgeschlagen und Dezimalwerte abgewiesen.
+  Für Wundabzüge stehen nur die wirksamen Varianten zur Auswahl.
+  Beim erneuten Öffnen einer Auswahl bleibt der gewählte Eintrag sichtbar, auch in eingeklappten Kategorien.
+  Die Oberfläche steht auf Deutsch und Englisch zur Verfügung; Fehlermeldungen nennen das betroffene Attribut.
+
 ### Fixes
 
+- Werden einer Figur auf demselben Client kurz hintereinander Ticks hinzugefügt, erhöht sich die Initiative um die volle Summe.
+- Zeitlich begrenzte Effekte starten auch beim Übernehmen eines Items auf den Charakterbogen. Beim Zurückstellen der Initiative werden Modifikatoren und erzwungene Wurfarten für die verbleibende Dauer wieder wirksam.
+- Beim Umbenennen eines Effekts auf einer Item-Vorlage bleiben Dauer, Zeiteinheit und Ablauf am Tickende erhalten.
+- Die Dauer von „Angsterfüllt“ im Zustandskompendium entspricht jetzt der Beschreibung und beträgt eine Stunde.
+- Bei neuen Gegenständen bleibt der eingegebene Modifikator beim Öffnen des Helfers und beim Hinzufügen erhalten.
 - Leere Bereiche der Token-Aktionsleiste lassen Mausaktionen auf der darunterliegenden Spielfläche zu.
 - Der Tickzuschlag wird jetzt auch beim Auslösen von Zaubern und Fernkampfangriffen berücksichtigt.
   Zauber ohne verkürzbare Auslösezeit bieten ebenfalls die Tick-Abrechnung an; die Verkürzung bleibt auf zwei Ticks begrenzt.
 - Angsterfüllt erzwingt auf Stufe 0 keine Sicherheitswürfe mehr.
 - Zustände auf Stufe 0 werden auf der Tickleiste ausgeblendet und lösen keine Beschreibungsmeldungen oder Makros mehr aus.
 - Das Abrechnen von Fokuskosten auf Zauber-Chatkarten wartet jetzt auf die abgeschlossene Abbuchung.
-- Kampftracker und Tickleiste berücksichtigen „Besiegt“ beim Setzen und Aufheben sofort, auch bei mehreren mit demselben Akteur verknüpften Tokens.
-- Kampftracker und Tickleiste markieren die handelnde Figur auch nach einer Änderung der Zugreihenfolge korrekt.
-  Kehrt eine Figur auf einem früheren Tick zurück, zeigt der Kampftracker wieder ihren Tick an.
-- Beim Wechsel zwischen Kämpfen auf derselben Szene folgt die Tickleiste der Auswahl im Kampftracker.
-- Wer einem laufenden Kampf mit vorgegebenem Tick beitritt, erscheint sofort auf der Tickleiste.
-- Springt die Tickleiste während einer laufenden Sitzung zurück, lösen bereits abgehandelte Zustände beim erneuten Erreichen desselben Ticks keine weiteren Chatmeldungen oder Makros aus.
-- Besiegte Figuren verschwinden auch aus „Abwarten“ und „Bereithalten“. Beim Aufheben von „Besiegt“ kehren sie in ihr bisheriges Feld zurück.
-- Wer „Abwarten“ oder „Bereithalten“ beendet, kehrt auch nach einem Rücksprung auf den aktuellen Tick zurück, selbst wenn gerade eine verborgene Figur am Zug ist.
-- Die Felder „Abwarten“ und „Bereithalten“ erscheinen nur, wenn mindestens eine Figur darin sichtbar ist.
-- Die Tickleiste zeigt Zustandssymbole und zugehörige Namen nur für sichtbare Kampfteilnehmer an.
+- Nach dem Setzen oder Aufheben von „Besiegt“ zeigen Kampftracker und Tickleiste sofort die richtige Reihenfolge, die handelnde Figur und den aktuellen Tick an. Das gilt auch für mehrere Tokens desselben Akteurs.
+- Die Tickleiste folgt dem Wechsel zwischen Kämpfen derselben Szene und zeigt neue Teilnehmer mit vorgegebenem Tick sofort an.
+- „Abwarten“ und „Bereithalten“ zeigen nur sichtbare, nicht besiegte Figuren. Der Wiedereinstieg erfolgt auch bei einer verborgenen handelnden Figur auf dem aktuellen Tick.
 
 ## 14.3.1
 

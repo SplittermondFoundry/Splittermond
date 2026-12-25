@@ -1,4 +1,4 @@
-import { setPreCreateItemHook } from "module/combat/initialTickCalculator";
+import { registerStatusEventTiming } from "module/combat/initialTickCalculator";
 import SplittermondCombat from "module/combat/combat";
 import type { FoundryCombatant } from "module/api/foundryTypes";
 import type { FoundryActiveEffect } from "module/api/ActiveEffect";
@@ -19,7 +19,7 @@ export function initializeCombat(config: (typeof CONFIG)["Combat"]) {
     console.log("Splittermond | Initializing combat module");
     config.documentClass = SplittermondCombat;
 
-    setPreCreateItemHook();
+    registerStatusEventTiming();
     foundryApi.hooks.on("createActiveEffect", (effect: FoundryActiveEffect, options?: EffectOptions) =>
         updateCombatOrder(effect, true, options?.render)
     );

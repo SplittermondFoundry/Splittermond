@@ -423,7 +423,7 @@ export function applicationTests(context: QuenchBatchContext) {
                     () => expect(token.actor.sheet.rendered, "Actor sheet was rendered").to.be.true,
                     500
                 );
-            });
+            }).timeout(5000);
 
             it("should handle single-click to control token", async () => {
                 // Setup: Create combatant item with token

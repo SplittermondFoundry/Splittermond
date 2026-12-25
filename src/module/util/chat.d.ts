@@ -42,6 +42,6 @@ export function prepareCheckMessageData(
 ): Promise<Record<string, unknown>> {}
 
 export function prepareStatusEffectMessage(
-    actor: SplittermondActor,
+    actor: Actor,
     data: StatusEffectMessageData
 ): Promise<StatusEffectMessageResult>;

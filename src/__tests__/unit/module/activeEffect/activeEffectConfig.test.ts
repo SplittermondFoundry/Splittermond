@@ -51,8 +51,8 @@ describe("readDurationUnits", () => {
         expect(readDurationUnits("rounds", "hours")).to.equal("rounds");
     });
 
-    it("falls back when the value is not in the choices list", () => {
-        expect(readDurationUnits("seconds", "hours")).to.equal("hours");
+    it("preserves explicitly configured seconds", () => {
+        expect(readDurationUnits("seconds", "hours")).to.equal("seconds");
     });
 
     it("falls back when the value is not a string", () => {
@@ -118,7 +118,7 @@ describe("processDurationFormData", () => {
         try {
             stubResolveProperty(sandbox);
             const effect = makeEffectStub(sandbox, null);
-            const submitData = durationData("timed", { value: 5, units: "seconds" });
+            const submitData = durationData("timed", { value: 5, units: "invalid" });
             processDurationFormData(submitData, effect);
             expect(submitData.duration.units).to.equal("hours");
             expect(submitData.duration.expiry).to.be.null;
@@ -135,7 +135,7 @@ describe("processDurationFormData", () => {
             const effect = makeEffectStub(sandbox, actor);
             const fakeCombat = { id: "combat-1" } as unknown as ReturnType<typeof foundryApi.getCombatForActor>;
             sandbox.stub(foundryApi, "getCombatForActor").returns(fakeCombat);
-            const submitData = durationData("timed", { value: 3, units: "seconds" });
+            const submitData = durationData("timed", { value: 3, units: "invalid" });
             processDurationFormData(submitData, effect);
             expect(submitData.duration.units).to.equal("rounds");
             expect(submitData.duration.expiry).to.equal("roundEnd");

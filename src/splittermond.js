@@ -24,6 +24,7 @@ import { ItemFeaturesModel } from "./module/item/dataModel/propertyModels/ItemFe
 import { toggleElement } from "./module/util/animatedDisplay";
 import { initializeActor } from "module/actor/index.js";
 import { initializeModifiers } from "module/modifiers/index.js";
+import { initializeModifierHelper } from "module/modifierHelper";
 import { initializeCosts } from "module/util/costs/index.js";
 import { addTicks } from "module/combat/addTicks.js";
 import { initializeCombat } from "module/combat/index.js";
@@ -34,6 +35,7 @@ import { getTimeUnitConversion } from "module/util/util.js";
 import { initializeChecks } from "module/check/index.js";
 import { initHook, initializeHooks, readyHook } from "module/hooks/index.ts";
 import { initializeActiveEffects } from "module/activeEffect/index.ts";
+import { initializeWorldTime } from "module/worldTime/index.ts";
 
 $.fn.closestData = function (dataName, defaultValue = "") {
     let value = this.closest(`[data-${dataName}]`)?.data(dataName);
@@ -107,9 +109,11 @@ Hooks.once("init", async function () {
     initializeItemMigrations(game.splittermond.API.migrations);
     initializeCosts(modifierModule.costModifierRegistry);
     initializeChecks(modifierModule.modifierRegistry);
+    initializeModifierHelper(modifierModule);
     chatActionFeature(CONFIG.ChatMessage);
 
     initializeCombat(CONFIG.Combat);
+    initializeWorldTime();
     CONFIG.ui.combat = SplittermondCombatTracker;
 
     CONFIG.splittermond = {
@@ -575,21 +579,6 @@ Hooks.on(
                 let message = foundryApi.messages.get(chatMessageId);
 
                 foundryApi.getSpeakerActor(message.speaker)?.useSplinterpointBonus(message);
-            })
-        );
-
-        html.querySelectorAll(".remove-status").forEach((el) =>
-            el.addEventListener("click", async (event) => {
-                const statusId = $(event.currentTarget).closestData("status-id");
-
-                let chatMessageId = $(event.currentTarget).closestData("message-id");
-                let message = foundryApi.messages.get(chatMessageId);
-
-                const speaker = message.speaker;
-                const actor =
-                    foundryApi.getToken(speaker.scene, speaker.token).actor ?? foundryApi.getActor(speaker.actor);
-
-                await actor.deleteEmbeddedDocuments("Item", [statusId]);
             })
         );
     }

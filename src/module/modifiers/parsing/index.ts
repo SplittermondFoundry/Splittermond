@@ -24,3 +24,4 @@ export type ScalarModifier = ParsedModifier & { value: ScalarExpression };
 export type FocusModifier = ParsedModifier & { value: CostExpression };
 
 export { parseModifiers, withErrorLogger };
+export { stringifyModifier, stringifyModifierValue } from "./modifierStringifier";

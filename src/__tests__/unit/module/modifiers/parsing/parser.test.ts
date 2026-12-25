@@ -1,4 +1,4 @@
-import { parseModifiers } from "module/modifiers/parsing";
+import { parseModifiers, stringifyModifier } from "module/modifiers/parsing";
 import { expect } from "chai";
 import sinon, { SinonSandbox } from "sinon";
 import { clearMappers } from "module/modifiers/parsing/normalizer";
@@ -20,6 +20,60 @@ describe("Modifier Parser", () => {
     afterEach(() => {
         sandbox.restore();
     });
+
+    for (const input of [
+        "defense +2",
+        "bonuscap -1.5",
+        "speed.multiplier 0.5",
+        "actor.skills.magic +3",
+        "skills.general/Focus +1",
+        "item.damage item='Sword \"North\", old' +2",
+        'item.damage item="Hero\'s sword" damageType="cold" -2',
+        'check.require rollType="standard" skill="acrobatics"',
+        'focus.reduction skill="firemagic" value=K1V1',
+        "defense ${attributes.strength.value}",
+        "defense value=-${attributes.strength.value}",
+        "defense value=-${Geschichte und Mythen}",
+        'defense value="Geschichte und Mythen"',
+    ]) {
+        it(`round-trips the meaning of ${input} independently of the original fragment`, () => {
+            const original = parseModifiers(input);
+            expect(original.errors).to.be.empty;
+            const [modifier] = original.modifiers;
+
+            const result = stringifyModifier({ path: modifier.path, attributes: modifier.attributes });
+            if ("invalidAttribute" in result)
+                throw new Error(`Unexpected invalid attribute ${result.invalidAttribute}`);
+            const restored = parseModifiers(result.text);
+
+            expect(restored.errors).to.be.empty;
+            expect(restored.modifiers).to.deep.equal([{ ...modifier, rawFragment: result.text }]);
+            expect(modifier.rawFragment).to.equal(input);
+        });
+    }
+
+    it("round-trips the dice formula without evaluating either roll", () => {
+        const [modifier] = parseModifiers("item.damage 2W6+1").modifiers;
+
+        const result = stringifyModifier(modifier);
+        if ("invalidAttribute" in result) throw new Error(`Unexpected invalid attribute ${result.invalidAttribute}`);
+        const restored = parseModifiers(result.text);
+
+        expect(restored.errors).to.be.empty;
+        expect(restored.modifiers).to.have.length(1);
+        expect(restored.modifiers[0].path).to.equal("item.damage");
+        expect(modifier.attributes.value).to.include({ formula: "2d6 + 1", _evaluated: false });
+        expect(restored.modifiers[0].attributes.value).to.include({ formula: "2d6 + 1", _evaluated: false });
+    });
+
+    for (const item of ["123", "${attributes.strength.value}", "key=value", "both \" and '", "two\nlines"]) {
+        it(`reports the field when a descriptor cannot round-trip as text: ${JSON.stringify(item)}`, () => {
+            const result = stringifyModifier({ path: "item.damage", attributes: { item, value: 2 } });
+
+            expect(result).to.deep.equal({ invalidAttribute: "item" });
+        });
+    }
+
     (
         [
             ["AUS +1", { path: "AUS", attributes: { value: 1 }, rawFragment: "AUS +1" }],
