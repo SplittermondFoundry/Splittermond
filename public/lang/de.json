@@ -58,7 +58,7 @@
             "second": "Sekunde",
             "increaseField": "{unit} erhöhen",
             "decreaseField": "{unit} verringern",
-            "changePreview": "Änderung der Weltzeit: {seconds} Sekunden",
+            "changePreview": "Änderung der Weltzeit: {seconds} s",
             "setHint": "Ein Jahr hat 365 Tage (Tag 0 bis 364). Zeitänderungen beeinflussen laufende Wirkzeiten. Zurückstellen stellt gelöschte Effekte nicht wieder her.",
             "invalidTime": "Bitte ganze Jahre, 0–364 Tage, 0–23 Stunden, 0–59 Minuten und 0–59,5 Sekunden in 0,5-Sekunden-Schritten eingeben.",
             "changeFailed": "Die Weltzeit konnte nicht geändert werden. Bitte Berechtigung, Zeiterfassung und Verbindung prüfen."

@@ -2,7 +2,7 @@
 
 ### Features
 
-- Die Weltzeit wird bei der Spielerliste angezeigt und kann von der Spielleitung vor- und zurückgestellt werden. Schnellbuttons stellen die Zeit um 1 Minute, 5 Minuten, 30 Minuten oder 6 Stunden vor. Im Menü werden Zeitschritte zunächst vorbereitet und mit „Zeit festlegen“ übernommen. Kampfticks zählen auf Wunsch mit (120 Ticks = 1 Minute); Anzeige und Zeiterfassung lassen sich unabhängig abschalten. Bei pausierter Zeiterfassung werden die Schnellbuttons ausgeblendet.
+- Die Weltzeit wird bei der Spielerliste angezeigt und kann von der Spielleitung vor- und zurückgestellt werden. Schnellbuttons stellen die Zeit um 1 Minute, 5 Minuten, 30 Minuten oder 6 Stunden vor. Das Menü zeigt die geplante Änderung in Sekunden (s) an. „Zeit festlegen“ übernimmt sie. Kampfticks zählen auf Wunsch mit (120 Ticks = 1 Minute); Anzeige und Zeiterfassung lassen sich unabhängig abschalten. Bei pausierter Zeiterfassung werden die Schnellbuttons ausgeblendet.
   Auch Korrekturen im Initiativfeld des Kampftrackers stellen die Weltzeit entsprechend dem gemeinsamen Kampftick vor oder zurück.
   Halbe Sekunden bleiben auch nach Serverabgleich und Neuladen beim Lesen und Ändern der Weltzeit über die System-API erhalten.
 - Ein Modifikator-Helfer bietet im Effektebereich von Items und in aktiven Effekten eine Auswahl mit kurzen Erklärungen und passenden Attributen.
@@ -16,12 +16,14 @@
 
 ### Fixes
 
-- Beim gleichzeitigen Hinzufügen von Ticks zu derselben Figur zählen alle Aktionen für Initiative und Weltzeit.
+- Werden einer Figur auf demselben Client kurz hintereinander Ticks hinzugefügt, zählen alle Aktionen für Initiative und Weltzeit.
 - Zeitlich begrenzte Effekte starten auch beim Übernehmen eines Items auf den Charakterbogen. Beim Vor- und Zurückstellen der Weltzeit oder der Kampfticks werden Modifikatoren und erzwungene Wurfarten wieder passend zur Restzeit berechnet.
+  Geöffnete Item- und Effektbögen zeigen die aktuelle Restdauer und den Ablauf an, ohne laufende Eingaben zu überschreiben.
   Der Effektbogen behält die Einheit Sekunden bei und erlaubt Eingaben in halben Sekunden. Beim Umbenennen eines Effekts auf einer Item-Vorlage bleiben halbe Sekunden ebenso erhalten wie eingestellte Ticks und der Ablauf am Tickende.
 - Im Zustandskompendium dauert „Angsterfüllt“ eine Stunde. Für den Zauber „Furcht“ gibt es den eigenen Eintrag „Angsterfüllt (Furcht)“ mit 60 Ticks.
   Die Tickleiste zeigt auch bei hohen Initiativen das Ende der Stunde am genauen Zieltick an, sobald er im Anzeigebereich liegt. Beim Ablauf erscheint einmalig eine Chatkarte zum Beenden des Zustands.
 - Kampf-Ereignisse aller Zustände laufen auch außerhalb des Kampfes mit der Weltzeit weiter. Das gilt auch für selbst erstellte Zustände ohne aktiven Effekt. Meldungen und hinterlegte Makros werden bei einem Kampfwechsel oder einer Zeitkorrektur nicht doppelt ausgelöst.
+  Die Tickleiste zählt wiederkehrende Ereignisse wie der Chat ab 1 und lässt die Nummer bei Einzelterminen weg. Endet ein Zustand vor dem ersten oder nach dem letzten Kampf-Ereignis, erscheint „Status Effekt beenden“ auf der Ablaufkarte. Nach dem Entfernen ist der Button deaktiviert.
   Bei mehreren übertragenen Effekten beendet ein kürzerer Bonus die Ereignisfolge des Zustands nicht vorzeitig. Der Rhythmus bleibt beim Hinzufügen und Deaktivieren einzelner Boni erhalten.
   Hinterlegte Makros werden auch bei einem Fehler der Chatmeldung ausgelöst. Ändert ein Makro die Zahl der Wiederholungen, gilt das für die weiteren Termine desselben Zeitsprungs und für Zeitschritte, die während des Makros eintreffen.
   Der Kampftracker aktualisiert die Effektsymbole auch bei manuellen Zeitänderungen. Nach dem Zurückstellen zeigt die Tickleiste das Ende erneut an.

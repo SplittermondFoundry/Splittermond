@@ -12,6 +12,7 @@ export interface VirtualToken {
     macroRef?: { name: string | null; uuid: string | null };
     postDescription?: boolean;
     expiryOnly?: boolean;
+    hasSeparateExpiry?: boolean;
     customStart?: boolean;
     completed?: number;
 }

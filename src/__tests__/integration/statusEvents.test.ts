@@ -383,8 +383,13 @@ export function statusEventTests(this: Mocha.Suite, { it }: QuenchBatchContext) 
                 await first.update({ disabled: false });
                 await foundryApi.time.advance(6);
                 await expectMessages(actor, 3);
-                expect(messages(actor)[2].content).to.include("remove-status");
+                expect(messages(actor)[2].content).not.to.include("remove-status");
                 await passesEventually(() => expect(actor.getFlag("splittermond", "eventCount")).to.equal(3), 5000);
+
+                await foundryApi.time.advance(4);
+                await expectMessages(actor, 5);
+                expect(messages(actor)[3].content).to.include("First").and.not.include("remove-status");
+                expect(messages(actor)[4].content).to.include("remove-status").and.include(status.id);
             })
         )
     );
@@ -730,6 +735,66 @@ export function statusEventTests(this: Mocha.Suite, { it }: QuenchBatchContext) 
     );
 
     it(
+        "offers to end Benommen when its duration ends before the first event without firing the macro",
+        withWorldTimeClock(
+            withActor(async (actor) => {
+                const effect = await dropCondition(actor, dazed);
+                await using macro = await createCountingMacro();
+                await effect.item!.update({ "system.combatEvent.macroRef.uuid": macro.uuid });
+                await effect.update({ "duration.value": 30 });
+                // A later expiry lets us observe the queue after the original 60-tick deadline.
+                await actor.createEmbeddedDocuments("ActiveEffect", [timedBonus("Beacon", 31)]);
+
+                await foundryApi.time.advance(15);
+                expect(effect.duration.expired).to.equal(false);
+                expect(messages(actor)).to.be.empty;
+                await foundryApi.time.advance(0.5);
+                await expectMessages(actor, 1);
+                expect(effect.duration.expired).to.equal(true);
+                expect(messages(actor)[0].content).to.include("remove-status").and.include(effect.item!.id);
+
+                await foundryApi.time.advance(15.5);
+                await expectMessages(actor, 2);
+                expect(messages(actor)[1].content).to.include("Beacon").and.not.include("remove-status");
+                expect(actor.getFlag("splittermond", "eventCount")).not.to.exist;
+            })
+        )
+    );
+
+    it(
+        "offers removal only at expiry when Benommen outlasts its final event",
+        withWorldTimeClock(
+            withActor(async (actor) => {
+                const effect = await dropCondition(actor, dazed);
+                await using macro = await createCountingMacro();
+                await effect.item!.update({ "system.combatEvent.macroRef.uuid": macro.uuid });
+                await effect.update({ "duration.value": 90 });
+
+                await foundryApi.time.advance(30);
+                await expectMessages(actor, 1);
+                expect(messages(actor)[0].content).to.include(dazed.name).and.not.include("remove-status");
+                await passesEventually(() => expect(actor.getFlag("splittermond", "eventCount")).to.equal(1), 5000);
+
+                await foundryApi.time.advance(15);
+                expect(await actor.tickMalus.calculate()).to.equal(1);
+                expect(messages(actor)).to.have.length(1);
+                await foundryApi.time.advance(0.5);
+                await expectMessages(actor, 2);
+                expect(await actor.tickMalus.calculate()).to.equal(0);
+                expect(messages(actor)[1].content).to.include("remove-status").and.include(effect.item!.id);
+
+                // Crossing both deadlines again must not replay the macro or either card.
+                await foundryApi.time.advance(-45.5);
+                await actor.createEmbeddedDocuments("ActiveEffect", [timedBonus("Beacon", 46)]);
+                await foundryApi.time.advance(46);
+                await expectMessages(actor, 3);
+                expect(messages(actor)[2].content).to.include("Beacon");
+                expect(actor.getFlag("splittermond", "eventCount")).to.equal(1);
+            })
+        )
+    );
+
+    it(
         "expires the Benommen tick malus after roundEnd and restores it without repeating the message",
         withWorldTimeClock(
             withActor(async (actor) => {
@@ -783,7 +848,7 @@ export function statusEventTests(this: Mocha.Suite, { it }: QuenchBatchContext) 
     }
 
     it(
-        "expires Geblendet outside combat and lets the final card remove the item without a token",
+        "keeps the final Geblendet action enabled after expiry until it removes the item without a token",
         withWorldTimeClock(
             withActor(async (actor) => {
                 await foundryApi.time.set(0);
@@ -798,9 +863,10 @@ export function statusEventTests(this: Mocha.Suite, { it }: QuenchBatchContext) 
                 expect(actor.items.has(itemId)).to.equal(true);
                 const id = messages(actor)[0].id;
                 const selector = `.chat-message[data-message-id="${id}"] .remove-status`;
-                await passesEventually(() => expect(document.querySelector(selector)).to.exist, 5000);
+                await passesEventually(() => expect(document.querySelector(`${selector}:enabled`)).to.exist, 5000);
                 document.querySelector<HTMLButtonElement>(selector)!.click();
                 await passesEventually(() => expect(actor.items.has(itemId)).to.equal(false));
+                await passesEventually(() => expect(document.querySelector(`${selector}:disabled`)).to.exist);
                 await foundryApi.time.set(0);
                 expect(actor.items.has(itemId)).to.equal(false);
             })

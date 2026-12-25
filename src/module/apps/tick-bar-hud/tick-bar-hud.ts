@@ -198,6 +198,7 @@ export default class TickBarHud extends SplittermondApplication {
                     for (let index = token.completed ?? 0; index < token.times; index++) {
                         const onTick = markerTick(token, index);
                         if (onTick > this.maxTick) break;
+                        const occurrence = token.times > 1 ? ` #${index + 1}` : "";
                         data.ticks[onTick - this.minTick]?.statusEffects.push({
                             id: combatant.id,
                             owner: combatant.owner,
@@ -205,7 +206,7 @@ export default class TickBarHud extends SplittermondApplication {
                             img: token.img || combatant.img,
                             description: token.description,
                             name: token.statusId
-                                ? `${combatant.name} - ${token.name} ${token.level} #${index}`
+                                ? `${combatant.name} - ${token.name} ${token.level}${occurrence}`
                                 : `${combatant.name} - ${token.name}`,
                         });
                     }

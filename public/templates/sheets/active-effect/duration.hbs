@@ -1,5 +1,5 @@
 <section class="tab duration{{#if tab.active}} active{{/if}}" data-group="{{tab.group}}" data-tab="{{tab.id}}">
-    <div class="splittermond-active-effect-duration">
+    <div class="splittermond-active-effect-duration" data-effect-timer="{{effectUuid}}">
         <div class="form-group">
             <label>{{localize "splittermond.activeEffect.duration.mode"}}</label>
             <select name="flags.splittermond.durationMode" {{#unless editable}}disabled{{/unless}}>

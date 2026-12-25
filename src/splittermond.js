@@ -581,20 +581,6 @@ Hooks.on(
                 foundryApi.getSpeakerActor(message.speaker)?.useSplinterpointBonus(message);
             })
         );
-
-        html.querySelectorAll(".remove-status").forEach((el) =>
-            el.addEventListener("click", async (event) => {
-                const statusId = $(event.currentTarget).closestData("status-id");
-
-                let chatMessageId = $(event.currentTarget).closestData("message-id");
-                let message = foundryApi.messages.get(chatMessageId);
-
-                const actor = foundryApi.getSpeakerActor(message.speaker);
-                if (actor?.items.get(statusId)?.type === "statuseffect") {
-                    await actor.deleteEmbeddedDocuments("Item", [statusId]);
-                }
-            })
-        );
     }
 );
 

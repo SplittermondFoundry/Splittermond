@@ -355,7 +355,7 @@ describe("TickBarHud", () => {
             ]);
         });
 
-        it("should populate status effects on appropriate ticks", async () => {
+        it("numbers recurring status markers like the chat cards on their scheduled ticks", async () => {
             // Setup: Mock combatants with virtual status tokens
             const combat = createCombat(sandbox, { isActive: true, started: true });
             const combatant = addNewCombatant(sandbox, combat, { initiative: 10, visible: true, name: "Fighter" });
@@ -381,6 +381,8 @@ describe("TickBarHud", () => {
             expect(tick12?.statusEffects).to.have.length(1);
             expect(tick17?.statusEffects).to.have.length(1);
             expect(tick12?.statusEffects[0].description).to.equal("Poisoned");
+            expect(tick12?.statusEffects[0].name).to.equal("Fighter - Poison 1 #1");
+            expect(tick17?.statusEffects[0].name).to.equal("Fighter - Poison 1 #2");
         });
 
         it("shows a distant expiry only at its actual tick once it fits the bar", async () => {
@@ -409,9 +411,9 @@ describe("TickBarHud", () => {
 
             fighter.actor.getVirtualStatusTokens.returns([{ ...expiry, startTick: 1100 }]);
             const near = await bar._prepareContext({ parts: [] });
-            expect(near.ticks.filter((tick) => tick.statusEffects.length).map((tick) => tick.tickNumber)).to.deep.equal(
-                [1100]
-            );
+            const marked = near.ticks.filter((tick) => tick.statusEffects.length);
+            expect(marked.map((tick) => tick.tickNumber)).to.deep.equal([1100]);
+            expect(marked[0].statusEffects[0].name).to.equal("Fighter - Dread 1");
             expect(bar.maxTick).to.equal(1100);
         });
 

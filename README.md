@@ -169,6 +169,7 @@ Starttermin zählt beim Anwenden der früheste Beginn der anwendbaren übertrage
 bleibt erhalten, wenn ein Bonus hinzukommt, deaktiviert oder wieder aktiviert wird. Das späteste Ende der
 anwendbaren Effekte begrenzt die Ereignisfolge. Intervall und Anzahl der Wiederholungen legt der Zustand fest.
 Fallen das letzte Ereignis und das Ende der Dauer zusammen, genügt die Zustandskarte.
+Wirkt der Zustand danach noch weiter, erscheint „Status Effekt beenden“ erst auf der späteren Ablaufkarte.
 Bei **Angsterfüllt** erscheint nach
 einer Stunde eine Chatkarte zum Beenden des Zustands, auch außerhalb eines Kampfes.
 

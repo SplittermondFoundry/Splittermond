@@ -28,6 +28,7 @@ interface EffectsPartContext {
 }
 
 interface DurationPartContext {
+    effectUuid: string;
     durationUnits: DurationUnit;
     durationStep: number;
     durationValue: number;
@@ -80,6 +81,7 @@ export function prepareDurationContext(
     context.durationRemaining = durationStatus.remainingLabel;
     context.durationTimeTypeKey = durationStatus.timeTypeKey;
     return Object.assign(context, {
+        effectUuid: document.uuid,
         durationUnits,
         durationStep: durationUnits === "seconds" ? secondsPerTick() : 1,
         durationValue: readTimedDurationValue(duration.value),

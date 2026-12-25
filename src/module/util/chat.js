@@ -245,7 +245,7 @@ export async function prepareStatusEffectMessage(actor, data) {
               }),
     };
 
-    if (virtualToken.statusId && activationNo === virtualToken.times) {
+    if (virtualToken.statusId && !virtualToken.hasSeparateExpiry && activationNo === virtualToken.times) {
         templateContext.actions.push({
             name: foundryApi.localize(`splittermond.combatEffect.statusEffectActivated.remove`),
             icon: "fa-remove",

@@ -48,6 +48,8 @@ interface Timer {
     expiryOnly: boolean;
 }
 
+type Schedule = NonNullable<ReturnType<typeof statusEventSchedule>>;
+
 function canTrigger(effect: SplittermondActiveEffect): boolean {
     // A single clock update can cross both a trigger and the end of the effect.
     return (
@@ -60,7 +62,7 @@ function canTrigger(effect: SplittermondActiveEffect): boolean {
 }
 
 function schedules(actor: Actor, previous: number, now: number) {
-    const result: { timer: Timer; schedule: NonNullable<ReturnType<typeof statusEventSchedule>> }[] = [];
+    const result: { timer: Timer; schedule: Schedule }[] = [];
     function add(timer: Timer) {
         const schedule = statusEventSchedule(timer, previous, now);
         if (schedule) result.push({ timer, schedule });
@@ -80,6 +82,7 @@ function schedules(actor: Actor, previous: number, now: number) {
         const effectStart = effect?.worldTimeStart;
         const seconds = duration && effectStart !== undefined ? duration + (effectStart - start) : Infinity;
         const { interval, repeats } = combatEvent;
+        if (effect) covered.add(effect);
         if (interval && interval > 0) {
             const schedule = add({
                 source: effect ?? item,
@@ -91,9 +94,9 @@ function schedules(actor: Actor, previous: number, now: number) {
                 expiryOnly: false,
             });
             // Do not announce a condition twice when its final occurrence already marks the end.
-            if (effect && schedule?.endsAtExpiry) covered.add(effect);
-        } else if (effect && duration && effectStart !== undefined) {
-            covered.add(effect);
+            if (schedule?.endsAtExpiry) continue;
+        }
+        if (effect && duration && effectStart !== undefined) {
             add(expiryTimer(effect, effectStart, item));
         }
     }
@@ -127,7 +130,13 @@ function expiryTimer(effect: SplittermondActiveEffect, start: number, status?: I
     };
 }
 
-function eventToken(timer: Timer, startTick: number, times: number): VirtualToken {
+// A condition with an interval runs its macro and records its progress only on the interval.
+// A separate expiry uses the chat receipt so a rewind cannot replay the last macro.
+function isExpiryNotice(timer: Timer) {
+    return !timer.status || (timer.expiryOnly && !!(timer.status.system as StatusEffectDataModel).combatEvent.interval);
+}
+
+function eventToken(timer: Timer, startTick: number, schedule: Schedule): VirtualToken {
     const { source, status, interval, expiryOnly } = timer;
     const system = status?.system as StatusEffectDataModel | undefined;
     return {
@@ -138,8 +147,9 @@ function eventToken(timer: Timer, startTick: number, times: number): VirtualToke
         level: system?.level,
         startTick,
         interval,
-        times,
-        macroRef: system?.combatEvent.macroRef,
+        times: schedule.times,
+        hasSeparateExpiry: Number.isFinite(timer.seconds) && !schedule.endsAtExpiry,
+        macroRef: isExpiryNotice(timer) ? undefined : system?.combatEvent.macroRef,
         postDescription: system?.combatEvent.postDescription ?? true,
         expiryOnly,
         customStart: system?.combatEvent.worldTimeStart != null && !!system.combatEvent.startTick,
@@ -166,7 +176,7 @@ export function tokensForBar(actor: Actor, currentTick: number): VirtualToken[] 
         const completed = Math.max(last, endsAtExpiry ? Math.min(delivered, times - 1) : delivered);
         if (completed >= times) continue;
         const firstTick = currentTick + (timer.start - now) / secondsPerTick() + timer.interval;
-        tokens.push({ ...eventToken(timer, firstTick, times), completed });
+        tokens.push({ ...eventToken(timer, firstTick, schedule), completed });
     }
     return tokens;
 }
@@ -183,12 +193,12 @@ export interface PendingEvent {
 export function collectStatusEvents(events: PendingEvent[], actor: Actor, previous: number, now: number) {
     for (const { timer, schedule } of schedules(actor, previous, now)) {
         if (schedule.first > schedule.last) continue;
-        const { interval, period, times, first, last } = schedule;
+        const { interval, period, first, last } = schedule;
         const next = timer.status ? Math.max(first, lastActivation(timer) + 1) : first;
         if (next > last) continue;
-        const token = eventToken(timer, interval, times);
+        const token = eventToken(timer, interval, schedule);
         const publicTokenExpiry =
-            !timer.status && actor.isToken && isPublic(actor, foundryApi.getCombatantForActor(actor));
+            isExpiryNotice(timer) && actor.isToken && isPublic(actor, foundryApi.getCombatantForActor(actor));
         for (let number = next; number <= last; number++) {
             events.push({ actor, timer, time: timer.start + period * number, number, token, publicTokenExpiry });
         }
@@ -248,10 +258,8 @@ async function sendEvent({ timer, number, token, time }: PendingEvent) {
         const { combatEvent } = status.system as StatusEffectDataModel;
         if ((combatEvent.worldTimeStart ?? eventTiming(status).start) !== start) return;
     } else if (source instanceof SplittermondActiveEffect && source.worldTimeStart !== start) return;
-    // A pure notice belongs to the chat card. Writing its receipt to an embedded effect would
-    // reset the actor again for every effect expiring in the same clock update.
-    const expiry = status ? undefined : { effect: expiryIdentity(source), start, end: time };
-    if (status) {
+    const expiry = isExpiryNotice(timer) ? { effect: expiryIdentity(source), start, end: time } : undefined;
+    if (status && !expiry) {
         const receipt = timer.expiryOnly ? { start, number, end: time } : { start, number };
         await status.setFlag("splittermond", "lastStatusEvent", receipt);
     } else if (expiry && hasExpiryMessage(expiry)) return;

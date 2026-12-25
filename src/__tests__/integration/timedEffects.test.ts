@@ -3,6 +3,7 @@ import { expect } from "chai";
 import sinon from "sinon";
 import type SplittermondActor from "module/actor/actor";
 import { dropCondition, expectStatusMessages, statusMessages } from "./conditionFixtures";
+import { closeSheetsAfterTest } from "./cleanup";
 import { foundryApi } from "module/api/foundryApi";
 import { withActor, withWorldTimeClock, withUnlinkedToken } from "./fixtures";
 import { pauseWorldTime, worldTimeFromTicks } from "module/worldTime/settings";
@@ -459,6 +460,54 @@ export function timedEffectTests(this: Mocha.Suite, { it }: QuenchBatchContext) 
                 actor.reset();
                 expect(effect.duration.expired).to.equal(false);
                 expect(actor.damageReduction.calculateSync()).to.equal(initial + 2);
+            })
+        )
+    );
+
+    it(
+        "updates open item and effect sheets across expiry and rewind without replacing drafts",
+        withWorldTimeClock(
+            withActor(async (actor) => {
+                const [item] = await actor.createEmbeddedDocuments("Item", [{ name: "Guard", type: "strength" }]);
+                await item.createEmbeddedDocuments("ActiveEffect", [{ ...damageReduction(), transfer: true }]);
+                const [effect] = actor.allApplicableEffects();
+                const itemSheet = item.sheet;
+                const effectSheet = effect.sheet;
+                await using _sheets = closeSheetsAfterTest(itemSheet, effectSheet);
+                await itemSheet.render(true);
+                await effectSheet.render(true);
+                const modifier = itemSheet.element.querySelector<HTMLInputElement>(".effect-modifier-input")!;
+                const duration = effectSheet.element.querySelector<HTMLInputElement>('[name="duration.value"]')!;
+                modifier.value = "VTD +2";
+                duration.value = "5";
+
+                const remaining = () => effectSheet.element.querySelector(".remaining span")?.textContent;
+                const badge = () => itemSheet.element.querySelector(".badge-ticks")?.textContent?.trim();
+
+                await foundryApi.time.advance(0.5);
+                expect(effect.duration.secondsRemaining).to.equal(0.5);
+                expect(remaining()).to.equal(effect.duration.label);
+                expect(badge()).to.equal(effect.duration.label);
+
+                await foundryApi.time.advance(0.5);
+                await expectStatusMessages(actor, 1);
+                expect(effectSheet.element.querySelector(".status .expired")).to.exist;
+                expect(remaining()).to.equal(effect.duration.label);
+                expect(itemSheet.element.querySelector(".badge-expired")).to.exist;
+                expect(badge()).to.be.undefined;
+
+                await foundryApi.time.advance(-0.5);
+                expect(effectSheet.element.querySelector(".status .active")).to.exist;
+                expect(itemSheet.element.querySelector(".badge-expired")).not.to.exist;
+                expect(remaining()).to.equal(effect.duration.label);
+                expect(badge()).to.equal(effect.duration.label);
+                expect(itemSheet.element.querySelector<HTMLElement>(".badge-ticks")?.dataset.tooltip).to.equal(
+                    foundryApi.format("splittermond.activeEffect.badge.timeRemaining", { n: effect.duration.label })
+                );
+                expect(itemSheet.element.querySelector(".effect-modifier-input")).to.equal(modifier);
+                expect(modifier.value).to.equal("VTD +2");
+                expect(effectSheet.element.querySelector('[name="duration.value"]')).to.equal(duration);
+                expect(duration.value).to.equal("5");
             })
         )
     );
