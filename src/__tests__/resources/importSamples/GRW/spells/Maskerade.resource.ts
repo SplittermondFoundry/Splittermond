@@ -48,6 +48,7 @@ export const expected = {
         },
         damageType: null,
         costType: null,
+        ignoreDamageReduction: false,
         effectArea: null,
         features: {
             internalFeatureList: [],

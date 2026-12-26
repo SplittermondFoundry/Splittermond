@@ -221,38 +221,45 @@ describe("DamageActionHandler", () => {
             expect(actions[0].value).to.equal("1W6 + 3");
         });
 
-        it("should pass updated damage values to damage calculator", () => {
-            const underTest = setUpDamageActionHandler(sandbox);
-            const chatCardMock = sandbox.createStubInstance(SplittermondChatCard);
-            const initMock = sandbox.stub(DamageInitializer, "rollFromDamageRoll").resolves(chatCardMock);
-            underTest.checkReportReference.get().succeeded = true;
-            sandbox.stub(underTest.attackReference.get(), "costType").get(() => "V");
-            underTest.attackReference.get().getForDamageRoll.returns({
-                principalComponent: {
-                    damageRoll: new DamageRoll(new MockRoll("1d6 + 1"), ItemFeaturesModel.emptyFeatures()),
-                    damageType: "physical",
-                    damageSource: underTest.attackReference.get().name,
-                },
-                otherComponents: [
-                    {
-                        damageRoll: new DamageRoll(createTestRoll("", [], 2), ItemFeaturesModel.emptyFeatures()),
-                        damageType: "rock",
-                        damageSource: "Felsenharter Hammer",
+        [false, true].forEach((ignoreDamageReduction) => {
+            it(`should pass updated attack damage with ignoreDamageReduction=${ignoreDamageReduction}`, async () => {
+                const underTest = setUpDamageActionHandler(sandbox);
+                sandbox.stub(underTest.attackReference.get(), "ignoreDamageReduction").get(() => ignoreDamageReduction);
+                const chatCardMock = sandbox.createStubInstance(SplittermondChatCard);
+                const initMock = sandbox.stub(DamageInitializer, "rollFromDamageRoll").resolves(chatCardMock);
+                underTest.checkReportReference.get().succeeded = true;
+                sandbox.stub(underTest.attackReference.get(), "costType").get(() => "V");
+                underTest.attackReference.get().getForDamageRoll.returns({
+                    principalComponent: {
+                        damageRoll: new DamageRoll(new MockRoll("1d6 + 1"), ItemFeaturesModel.emptyFeatures()),
+                        damageType: "physical",
+                        damageSource: underTest.attackReference.get().name,
                     },
-                ],
+                    otherComponents: [
+                        {
+                            damageRoll: new DamageRoll(createTestRoll("", [], 2), ItemFeaturesModel.emptyFeatures()),
+                            damageType: "rock",
+                            damageSource: "Felsenharter Hammer",
+                        },
+                    ],
+                });
+                const mockRoll = new MockRoll("1d6 + 1");
+                mockRoll.terms.push(foundryApi.rollInfra.plusTerm(), foundryApi.rollInfra.numericTerm(2));
+                stubFoundryRoll(mockRoll, sandbox);
+
+                underTest.useDegreeOfSuccessOption({ action: "damageUpdate", multiplicity: "2" }).action();
+                await underTest.useAction({ action: "applyDamage" });
+
+                expect(initMock.lastCall.args[0][0].damageRoll.getDamageFormula()).to.deep.equal("1W6 + 3");
+                expect(initMock.lastCall.args[0][1]).to.deep.equal(
+                    underTest.attackReference.get().getForDamageRoll().otherComponents[0]
+                );
+                expect(initMock.lastCall.args[1]).to.deep.equal({
+                    costBase: CostBase.create("V"),
+                    grazingHitPenalty: 0,
+                    ignoreDamageReduction,
+                });
             });
-            const mockRoll = new MockRoll("1d6 + 1");
-            mockRoll.terms.push(foundryApi.rollInfra.plusTerm(), foundryApi.rollInfra.numericTerm(2));
-            stubFoundryRoll(mockRoll, sandbox);
-
-            underTest.useDegreeOfSuccessOption({ action: "damageUpdate", multiplicity: "2" }).action();
-            underTest.useAction({ action: "applyDamage" });
-
-            expect(initMock.lastCall.args[0][0].damageRoll.getDamageFormula()).to.deep.equal("1W6 + 3");
-            expect(initMock.lastCall.args[0][1]).to.deep.equal(
-                underTest.attackReference.get().getForDamageRoll().otherComponents[0]
-            );
-            expect(initMock.lastCall.args[1]).to.deep.equal({ costBase: CostBase.create("V"), grazingHitPenalty: 0 });
         });
     });
 

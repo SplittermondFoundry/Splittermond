@@ -312,6 +312,29 @@ splittermond.displayOptions = {
  * @type {ItemSheetPropertyDisplayProperty & {template: "input", placeholderText: label: string}}
  */
 
+function damageProperties({ path = "system", allowNone = false } = {}) {
+    return [
+        { field: `${path}.damage.stringInput`, label: "splittermond.damage", template: "input" },
+        {
+            field: `${path}.damageType`,
+            label: "splittermond.damageType",
+            template: "select",
+            choices: allowNone
+                ? { ...damageTypeOptions, null: "splittermond.damageTypes.long.none" }
+                : damageTypeOptions,
+        },
+        {
+            field: `${path}.costType`,
+            label: "splittermond.damageCategory",
+            template: "select",
+            choices: allowNone
+                ? { ...splittermond.costTypeOptions, null: "splittermond.noDamage" }
+                : splittermond.costTypeOptions,
+        },
+        { field: `${path}.ignoreDamageReduction`, label: "splittermond.ignoreDamageReduction", template: "bool" },
+    ];
+}
+
 splittermond.itemSheetProperties = {
     species: [
         {
@@ -599,23 +622,7 @@ splittermond.itemSheetProperties.weapon = [
                 template: "select",
                 choices: splittermond.attributeOptions,
             },
-            {
-                field: "system.damage.stringInput",
-                label: "splittermond.damage",
-                template: "input",
-            },
-            {
-                field: "system.damageType",
-                label: "splittermond.damageType",
-                template: "select",
-                choices: damageTypeOptions,
-            },
-            {
-                field: "system.costType",
-                label: "splittermond.damageCategory",
-                template: "select",
-                choices: splittermond.costTypeOptions,
-            },
+            ...damageProperties(),
             {
                 field: "system.range",
                 label: "splittermond.range",
@@ -665,23 +672,7 @@ splittermond.itemSheetProperties.weapon = [
                 template: "select",
                 choices: splittermond.attributeOptions,
             },
-            {
-                field: "system.secondaryAttack.damage.stringInput",
-                label: "splittermond.damage",
-                template: "input",
-            },
-            {
-                field: "system.secondaryAttack.damageType",
-                label: "splittermond.damageType",
-                template: "select",
-                choices: damageTypeOptions,
-            },
-            {
-                field: "system.secondaryAttack.costType",
-                label: "splittermond.damageCategory",
-                template: "select",
-                choices: splittermond.costTypeOptions,
-            },
+            ...damageProperties({ path: "system.secondaryAttack" }),
             {
                 field: "system.secondaryAttack.range",
                 label: "splittermond.range",
@@ -829,23 +820,7 @@ splittermond.itemSheetProperties.spell = [
                 label: "splittermond.difficulty",
                 template: "input",
             },
-            {
-                field: "system.damage.stringInput",
-                label: "splittermond.damage",
-                template: "input",
-            },
-            {
-                field: "system.damageType",
-                label: "splittermond.damageType",
-                template: "select",
-                choices: { ...damageTypeOptions, null: "splittermond.damageTypes.long.none" },
-            },
-            {
-                field: "system.costType",
-                label: "splittermond.damageCategory",
-                template: "select",
-                choices: { ...splittermond.costTypeOptions, null: "splittermond.noDamage" },
-            },
+            ...damageProperties({ allowNone: true }),
             {
                 field: "system.range",
                 label: "splittermond.range",
@@ -972,23 +947,7 @@ splittermond.itemSheetProperties.npcattack = [
                 label: "splittermond.skillValue",
                 template: "inputNumberWithSpinner",
             },
-            {
-                field: "system.damage.stringInput",
-                label: "splittermond.damage",
-                template: "input",
-            },
-            {
-                field: "system.damageType",
-                label: "splittermond.damageType",
-                template: "select",
-                choices: damageTypeOptions,
-            },
-            {
-                field: "system.costType",
-                label: "splittermond.damageCategory",
-                template: "select",
-                choices: splittermond.costTypeOptions,
-            },
+            ...damageProperties(),
             {
                 field: "system.range",
                 label: "splittermond.range",

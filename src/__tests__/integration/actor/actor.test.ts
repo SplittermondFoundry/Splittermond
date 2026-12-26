@@ -14,6 +14,7 @@ import { SpellDataModel } from "module/item/dataModel/SpellDataModel";
 import { FoundryDialog } from "module/api/Application";
 import SplittermondActorSheet from "module/actor/sheets/actor-sheet";
 import { deleteTestMessages, withActor } from "../fixtures";
+import { closeSheetsAfterTest } from "../cleanup";
 import type { FoundryChatMessage } from "module/api/ChatMessage";
 import SplittermondCharacterSheet from "module/actor/sheets/character-sheet";
 import { passesEventually } from "../../util";
@@ -228,6 +229,7 @@ export function actorTest(context: QuenchBatchContext) {
                 },
                 damageType: "physical",
                 costType: "V",
+                ignoreDamageReduction: false,
                 range: 0,
                 weaponSpeed: 5,
                 skill: "blades",
@@ -251,6 +253,7 @@ export function actorTest(context: QuenchBatchContext) {
                     },
                     damageType: "physical",
                     costType: "V",
+                    ignoreDamageReduction: false,
                     range: 5,
                     weaponSpeed: 4,
                     minAttributes: "",
@@ -492,49 +495,51 @@ export function actorTest(context: QuenchBatchContext) {
             })
         ).timeout(5000);
 
-        it(
-            "should post a damage message, on click",
-            withActor(async (actor) => {
-                await actor.createEmbeddedDocuments("Item", [
-                    {
-                        name: "Test Attack",
-                        type: "npcattack",
-                        system: {
-                            damage: { stringInput: "1W6+2" },
-                            damageType: "physical",
-                            costType: "V",
-                            range: 0,
-                            weaponSpeed: 5,
+        for (const ignoreDamageReduction of [false, true]) {
+            it(
+                `posts NPC attack damage with ignoreDamageReduction=${ignoreDamageReduction} on click`,
+                withActor(async (actor) => {
+                    const [attack] = await actor.createEmbeddedDocuments("Item", [
+                        {
+                            name: `Test Attack ${actor.id}`,
+                            type: "npcattack",
+                            system: {
+                                damage: { stringInput: "1W6+2" },
+                                ignoreDamageReduction,
+                                damageType: "physical",
+                                costType: "V",
+                                range: 0,
+                                weaponSpeed: 5,
+                            },
                         },
-                    },
-                ]);
-                actor.modifier.addModifier(Modifier.create("item.damage", of(5), { name: "Test", type: "innate" }));
-                const sheet = await new SplittermondCharacterSheet({ document: actor }).render({ force: true });
+                    ]);
+                    actor.modifier.addModifier(Modifier.create("item.damage", of(5), { name: "Test", type: "innate" }));
+                    const sheet = await new SplittermondCharacterSheet({ document: actor }).render({ force: true });
 
-                let messageId: string | undefined;
-                let hookId: number;
-                const rendered = new Promise<FoundryChatMessage>((resolve) => {
-                    hookId = foundryApi.hooks.once("renderChatMessageHTML", (message) => {
-                        messageId = message.id;
-                        resolve(message);
-                    });
-                });
-                try {
+                    await using _close = closeSheetsAfterTest(sheet);
                     const damageLink = sheet.element.querySelector(
-                        'a.rollable[data-action="roll-damage"][data-damageimplements]'
+                        `[data-attack-id="${attack.id}"] a.rollable[data-action="roll-damage"][data-damageimplements]`
                     );
                     expect(damageLink, "Sheet has a damage link").to.exist;
-                    damageLink!.dispatchEvent(new MouseEvent("click", { bubbles: true }));
-                    const message = await rendered;
-                    expect(message.type).to.equal("damageMessage");
-                    expect((message.system as DamageMessage).damageEvent.formulaToDisplay).to.equal("1W6 + 7");
-                } finally {
-                    foundryApi.hooks.off("renderChatMessageHTML", hookId!);
-                    await sheet.close();
-                    if (messageId) await deleteTestMessages([messageId]);
-                }
-            })
-        ).timeout(5000);
+                    let message: FoundryChatMessage | undefined;
+                    const hookId = foundryApi.hooks.on("renderChatMessageHTML", (rendered) => {
+                        if (rendered.type !== "damageMessage") return;
+                        const event = (rendered.system as DamageMessage).damageEvent;
+                        if (event.implements.some((part) => part.implementName === attack.name)) message = rendered;
+                    });
+                    try {
+                        damageLink!.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+                        await passesEventually(() => expect(message, "rendered damage card").to.exist, 2000);
+                        const event = (message!.system as DamageMessage).damageEvent;
+                        expect(event.formulaToDisplay).to.equal("1W6 + 7");
+                        expect(event.ignoreDamageReduction).to.equal(ignoreDamageReduction);
+                    } finally {
+                        foundryApi.hooks.off("renderChatMessageHTML", hookId);
+                        if (message) await deleteTestMessages([message.id]);
+                    }
+                })
+            ).timeout(5000);
+        }
         it(
             "should drag an attack between actors",
             withActor(

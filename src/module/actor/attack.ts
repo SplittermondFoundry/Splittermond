@@ -51,6 +51,7 @@ interface AttackItemData {
     damage: DamageModel;
     weaponSpeed: number;
     damageType: DamageType;
+    ignoreDamageReduction: boolean;
     costType: CostType;
 }
 
@@ -92,6 +93,9 @@ function withDefaults(data: Options<AttackItemData>): AttackItemData {
         }, //Splittermond balances damage at 1/tick so with 6 we achieve that average
         get damageType() {
             return data.damageType ?? "physical";
+        },
+        get ignoreDamageReduction() {
+            return data.ignoreDamageReduction ?? false;
         },
         get costType() {
             return data.costType ?? "V";
@@ -298,6 +302,10 @@ export default class Attack {
         return this.attackData.damageType;
     }
 
+    get ignoreDamageReduction() {
+        return this.attackData.ignoreDamageReduction;
+    }
+
     get costType() {
         return this.attackData.costType;
     }
@@ -347,6 +355,7 @@ export default class Attack {
             features: this.features,
             damage: this.damage,
             damageType: this.damageType,
+            ignoreDamageReduction: this.ignoreDamageReduction,
             costType: this.costType,
             weaponSpeed: this.weaponSpeed.display,
             editable: this.editable,

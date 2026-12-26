@@ -6,6 +6,7 @@ export interface CombatActionsAttackTemplateItem {
     skill: { value: string };
     damage: string;
     damageType: string;
+    ignoreDamageReduction: boolean;
     costType: string;
     damageImplements: string;
     range: string;

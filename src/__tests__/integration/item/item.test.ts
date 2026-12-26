@@ -11,6 +11,7 @@ import type { QuenchBatchContext } from "@ethaks/fvtt-quench";
 
 import { itemTypes } from "module/config/itemTypes";
 import { withActor } from "../fixtures";
+import { closeSheets, closeSheetsAfterTest } from "../cleanup";
 import type SplittermondItem from "module/item/item";
 import SplittermondWeaponSheet from "module/item/sheets/weapon-sheet";
 import { passesEventually } from "../../util";
@@ -146,7 +147,7 @@ export function itemTest(this: any, context: QuenchBatchContext) {
             expect(item.name).to.equal(itemData.name);
             expect(item.type).to.equal(itemData.type);
             expect(item.system).to.be.instanceOf(SpellDataModel);
-            expect(item.system.toObject()).to.deep.equal(itemData.system);
+            expect(item.system.toObject()).to.deep.equal({ ...itemData.system, ignoreDamageReduction: false });
 
             await Item.deleteDocuments([item.id]);
         });
@@ -216,6 +217,64 @@ export function itemTest(this: any, context: QuenchBatchContext) {
             featureInput!.dispatchEvent(new Event("change", { bubbles: true }));
             await sheet.close();
         }
+
+        function reductionCheckbox(sheet: SplittermondItemSheet, path = "system") {
+            const field = `${path}.ignoreDamageReduction`;
+            const checkbox = sheet.element.querySelector<HTMLInputElement>(`input[type="checkbox"][name="${field}"]`);
+            expect(checkbox, field).to.exist;
+            return checkbox!;
+        }
+
+        for (const [type, Sheet] of [
+            ["weapon", SplittermondWeaponSheet],
+            ["npcattack", SplittermondAttackSheet],
+            ["spell", SplittermondSpellSheet],
+        ] as const) {
+            it(`saves and clears the reduction setting on the ${type} sheet`, async () => {
+                const item = await createItem(type);
+                const sheet = new Sheet({ document: item });
+                await using _close = closeSheetsAfterTest(sheet);
+                await sheet.render(true);
+                expect(reductionCheckbox(sheet).checked, "legacy default").to.equal(false);
+
+                reductionCheckbox(sheet).click();
+                await passesEventually(() => expect(item.system).to.have.property("ignoreDamageReduction", true));
+                await closeSheets(sheet);
+                await sheet.render(true);
+                expect(reductionCheckbox(sheet).checked, "enabled after reopening").to.equal(true);
+
+                reductionCheckbox(sheet).click();
+                await passesEventually(() => expect(item.system).to.have.property("ignoreDamageReduction", false));
+                await closeSheets(sheet);
+                await sheet.render(true);
+                expect(reductionCheckbox(sheet).checked, "disabled after reopening").to.equal(false);
+            });
+        }
+
+        it("saves a secondary attack that ignores reduction without changing the primary attack", async () => {
+            const item = (await createItem("weapon")) as SplittermondWeaponItem;
+            const sheet = new SplittermondWeaponSheet({ document: item });
+            await using _close = closeSheetsAfterTest(sheet);
+            await sheet.render(true);
+            reductionCheckbox(sheet, "system.secondaryAttack").click();
+            await passesEventually(() => expect(item.system.secondaryAttack?.ignoreDamageReduction).to.equal(true));
+            await closeSheets(sheet);
+
+            await sheet.render(true);
+            expect(reductionCheckbox(sheet, "system.secondaryAttack").checked, "secondary").to.equal(true);
+            expect(reductionCheckbox(sheet).checked, "primary").to.equal(false);
+        });
+
+        it("still offers spells without a damage type or category", async () => {
+            const item = await createItem("spell");
+            const sheet = new SplittermondSpellSheet({ document: item });
+            await using _close = closeSheetsAfterTest(sheet);
+            await sheet.render(true);
+            for (const field of ["damageType", "costType"]) {
+                expect(sheet.element.querySelector(`select[name="system.${field}"] option[value="null"]`), field).to
+                    .exist;
+            }
+        });
 
         it("should save secondaryAttack features", async () => {
             const item = (await createItem("weapon")) as SplittermondWeaponItem;

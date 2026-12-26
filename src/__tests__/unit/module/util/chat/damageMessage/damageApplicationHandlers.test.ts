@@ -20,6 +20,34 @@ describe("damageApplicationHandlers", () => {
     afterEach(() => sandbox.restore());
 
     describe("applyDamageToTargets", () => {
+        for (const [ignoreDamageReduction, ignored] of [
+            [false, 0],
+            [true, 10],
+        ] as const) {
+            it(`offers zero damage and reports ${ignored} ignored reduction for an immune target`, async () => {
+                const actor = createTargetActor(sandbox, 0);
+                sandbox.stub(actor, "damageReduction").get(() => ({ calculate: async () => 10 }));
+                sandbox.stub(actor, "protectedDamageReduction").get(() => ({ calculate: async () => 2 }));
+                sandbox.stub(foundryApi, "currentUser").get(() => ({ targets: new Set([{ document: { actor } }]) }));
+                sandbox
+                    .stub(foundryApi.hooks, "call")
+                    .withArgs("splittermond.damage.onEventImmunity", sinon.match.any, sinon.match.any, sinon.match.any)
+                    .callsFake((_, __, ___, immunities) => immunities.push({ name: "Betäubungsimmunität" }));
+                const event = createDamageEvent(sandbox, { implements: [createDamageImplement(14, 3)] });
+                event.updateSource({ ignoreDamageReduction });
+                const dialog = mockDialog(sandbox, "Aborted");
+
+                await damageHandlers.applyDamageToTargets(event);
+
+                const [report] = dialog.getUserAdjustedDamage.firstCall.args;
+                expect(report.records[0].immunity?.name).to.equal("Betäubungsimmunität");
+                expect(report.damageReduction.length).to.equal(10);
+                expect(report.overriddenReduction.length).to.equal(ignored);
+                expect(report.totalFromImplements.length).to.equal(0);
+                expect(report.totalDamage.length).to.equal(0);
+            });
+        }
+
         it("should warn user if no target is selected", async () => {
             const warnUser = sandbox.stub(foundryApi, "warnUser");
             sandbox.stub(foundryApi, "currentUser").get(() => createMockUser(sandbox, 0));

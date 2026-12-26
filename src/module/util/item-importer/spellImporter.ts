@@ -21,6 +21,7 @@ export async function importSpell(spellName: string, rawData: string, folder: st
             },
             damageType: null,
             costType: null,
+            ignoreDamageReduction: false,
             features: {
                 internalFeatureList: [] as ItemFeatureDataModel[],
             },

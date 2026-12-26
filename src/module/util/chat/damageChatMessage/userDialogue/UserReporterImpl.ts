@@ -1,9 +1,7 @@
 import { Cost, CostModifier } from "../../../costs/Cost";
 import { DamageType } from "../../../../config/damageTypes";
-import { UserReporter } from "../../../damage/calculateDamageOnTarget";
+import type { EventReport, UserReporter } from "../../../damage/calculateDamageOnTarget";
 import SplittermondActor from "../../../../actor/actor";
-import { AgentReference } from "../../../../data/references/AgentReference";
-import { CostBase } from "../../../costs/costTypes";
 import { Immunity } from "../../../damage/immunities";
 
 export interface ProtoUserAdjustment {
@@ -21,12 +19,6 @@ export interface UserReport {
     totalDamage: CostModifier;
     overriddenReduction: CostModifier;
     totalFromImplements: CostModifier;
-}
-
-export interface EventReport {
-    causer: AgentReference | null;
-    grazingHitPenalty: number;
-    costBase: CostBase;
 }
 
 export interface UserReportRecord {
@@ -88,8 +80,9 @@ export class UserReporterImpl implements UserReporter {
                 record.immunity = this.immunity ?? record.immunity;
                 return record;
             }),
-            totalDamage: this.totalDamage,
-            overriddenReduction: this.immunity ? CostModifier.zero : this.overriddenReduction,
+            totalDamage: this.immunity ? CostModifier.zero : this.totalDamage,
+            overriddenReduction:
+                this.immunity && !this._event.ignoreDamageReduction ? CostModifier.zero : this.overriddenReduction,
             totalFromImplements: this.immunity ? CostModifier.zero : this.totalFromImplements,
         };
     }

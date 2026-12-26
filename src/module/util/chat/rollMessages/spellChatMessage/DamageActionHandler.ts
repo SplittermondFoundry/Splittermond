@@ -113,6 +113,7 @@ export class DamageActionHandler extends SplittermondDataModel<DamageActionHandl
                 const damages = this.totalDamage;
                 const rollOptions = {
                     costBase: CostBase.create(spell.system.costType ?? "V"),
+                    ignoreDamageReduction: spell.system.ignoreDamageReduction,
                     grazingHitPenalty: 0 /*spells cannot be grazing hits*/,
                 };
                 return DamageInitializer.rollFromDamageRoll(

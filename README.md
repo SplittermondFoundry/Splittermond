@@ -56,6 +56,11 @@ Durch anklicken des Waffennamens kann eine Probe ausgelöst werden. Ist in Found
 
 Durch einen Klick auf den Schaden kann ein Schadenswurf erzeugt werden. Dabei werden auch die Merkmale der Waffe berücksichtigt.
 
+Bei Waffen, NSC-Angriffen und Zaubern lässt sich **Schadensreduktion ignorieren** in den Eigenschaften aktivieren.
+Für Haupt- und Zweitangriff einer Waffe gilt die Einstellung jeweils getrennt. Sie erfasst den gesamten Treffer einschließlich
+Zusatzschaden und ignoriert auch die durch Stabil geschützte Schadensreduktion. Resistenzen, Verwundbarkeiten, Immunitäten
+und Abzüge für Streiftreffer gelten weiterhin. Bei deaktivierter Option gilt wie bisher die Durchdringung.
+
 Unter "Aktive Abwehr" werden alle _Aktive Abwehr_-Möglichkeiten der aktuellen Waffe sowie weitere Fertigkeiten aufgelistet.
 
 ![Screenshot](screenshots/character-sheet-defense.png)

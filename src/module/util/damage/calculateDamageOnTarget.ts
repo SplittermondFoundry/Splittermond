@@ -2,10 +2,11 @@ import SplittermondActor from "../../actor/actor";
 import { DamageEvent, DamageImplement } from "./DamageEvent";
 import { DamageType } from "../../config/damageTypes";
 import { CostModifier } from "../costs/Cost";
-import { AgentReference } from "../../data/references/AgentReference";
 import { PrimaryCost } from "../costs/PrimaryCost";
 import { CostBase } from "../costs/costTypes";
 import { evaluateEventImmunities, evaluateImplementImmunities, Immunity } from "./immunities";
+
+export type EventReport = Pick<DamageEvent, "causer" | "grazingHitPenalty" | "costBase" | "ignoreDamageReduction">;
 
 export interface UserReporter {
     set target(value: SplittermondActor);
@@ -16,7 +17,7 @@ export interface UserReporter {
 
     set totalDamage(value: CostModifier);
 
-    set event(event: { causer: AgentReference | null; grazingHitPenalty: number; costBase: CostBase });
+    set event(event: EventReport);
 
     set immunity(immunity: Immunity | undefined);
 
@@ -40,7 +41,7 @@ export class NoReporter implements UserReporter {
 
     set totalDamage(__: CostModifier) {}
 
-    set event(__: { causer: AgentReference | null; grazingHitPenalty: number; costBase: CostBase }) {}
+    set event(__: EventReport) {}
 
     set immunity(__: Immunity | undefined) {}
 
@@ -59,7 +60,7 @@ export async function calculateDamageOnTarget(
 
     const [damageReduction, protectedDamageReduction, resistances, weaknesses] = await Promise.all([
         target.damageReduction.calculate(),
-        target.protectedDamageReduction.calculate(),
+        event.ignoreDamageReduction ? 0 : target.protectedDamageReduction.calculate(),
         target.resistances.calculate(),
         target.weaknesses.calculate(),
     ]);
@@ -73,8 +74,10 @@ export async function calculateDamageOnTarget(
         const damageAdded = damageCalculator.calculateAddedDamage(implement);
         const immunity = evaluateImplementImmunities(implement, target);
         if (!immunity) {
-            realizedDamageReductionOverride = realizedDamageReductionOverride.add(implement.ignoredReductionCost);
             damageBeforeGrazingAndReduction = damageBeforeGrazingAndReduction.add(damageAdded);
+            if (!event.ignoreDamageReduction) {
+                realizedDamageReductionOverride = realizedDamageReductionOverride.add(implement.ignoredReductionCost);
+            }
         }
         reporter.addRecord(
             implement.implementName,
@@ -153,6 +156,7 @@ function calculateApplicableOverride(
     realizedDamageReductionOverride: CostModifier
 ) {
     const allReduction = event.costBase.multiply(damageReduction);
+    if (event.ignoreDamageReduction) return allReduction;
     const protectedReduction = event.costBase.multiply(protectedDamageReduction);
     const overridableReduction = allReduction.subtract(protectedReduction);
     const applicableReductionOverride = realizedDamageReductionOverride.subtract(protectedReduction);

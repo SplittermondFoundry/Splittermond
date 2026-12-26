@@ -44,10 +44,11 @@ describe("Damage Event initialization", () => {
         damageSource: "Lanze der Gerechtigkeit",
         damageType: "physical" as const,
     };
-    it("should output the sum of two rolls", async () => {
+    it("records the reduction setting once for the combined damage roll", async () => {
         const damageRollOptions = {
             costBase: CostBase.create("V"),
             grazingHitPenalty: 0,
+            ignoreDamageReduction: true,
         };
         const damageMessage = await DamageInitializer.rollFromDamageRoll(
             [firstImplement, secondImplement],
@@ -57,6 +58,7 @@ describe("Damage Event initialization", () => {
             .then((chatMessage) => chatMessage.system)
             .then((message) => message as DamageMessage);
 
+        expect(damageMessage.damageEvent.ignoreDamageReduction).to.equal(true);
         expect(damageMessage.damageEvent.implements).to.have.length(2);
         expect(damageMessage.damageEvent.totalDamage()).to.equal(8);
     });
@@ -71,5 +73,6 @@ describe("Damage Event initialization", () => {
             .then((message) => message as DamageMessage);
 
         expect(damageMessage.damageEvent.implements[0].ignoredReduction).to.equal(5);
+        expect(damageMessage.damageEvent.ignoreDamageReduction).to.equal(false);
     });
 });

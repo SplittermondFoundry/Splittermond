@@ -42,6 +42,13 @@ function damageDataField() {
 export function damage() {
     return {
         damage: damageDataField(),
+        ...damageClassification(),
+    };
+}
+
+export function damageClassification() {
+    return {
+        ignoreDamageReduction: validatedBoolean(),
         damageType: new fieldExtensions.StringEnumField({
             validate: (x: DamageType) => x == null || splittermond.damageTypes.includes(x),
             required: true,
