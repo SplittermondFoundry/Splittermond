@@ -60,7 +60,7 @@ export async function calculateDamageOnTarget(
 
     const [damageReduction, protectedDamageReduction, resistances, weaknesses] = await Promise.all([
         target.damageReduction.calculate(),
-        target.protectedDamageReduction.calculate(),
+        event.ignoreDamageReduction ? 0 : target.protectedDamageReduction.calculate(),
         target.resistances.calculate(),
         target.weaknesses.calculate(),
     ]);
@@ -74,8 +74,10 @@ export async function calculateDamageOnTarget(
         const damageAdded = damageCalculator.calculateAddedDamage(implement);
         const immunity = evaluateImplementImmunities(implement, target);
         if (!immunity) {
-            realizedDamageReductionOverride = realizedDamageReductionOverride.add(implement.ignoredReductionCost);
             damageBeforeGrazingAndReduction = damageBeforeGrazingAndReduction.add(damageAdded);
+            if (!event.ignoreDamageReduction) {
+                realizedDamageReductionOverride = realizedDamageReductionOverride.add(implement.ignoredReductionCost);
+            }
         }
         reporter.addRecord(
             implement.implementName,
