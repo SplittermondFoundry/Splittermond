@@ -220,6 +220,10 @@ export const foundryApi = new (class FoundryApi {
         return [...actors];
     }
 
+    get queries() {
+        return CONFIG.queries;
+    }
+
     get socket(): Socket {
         //@ts-ignore
         return game.socket;
