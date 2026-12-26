@@ -1,4 +1,5 @@
 import { CheckReport } from "module/check";
+import type { AgentReference } from "module/data/references/AgentReference";
 import { isMember } from "module/util/util";
 
 /**
@@ -25,6 +26,33 @@ export function getRollResultClass(checkReport: CheckReport): string {
 export interface ActionInput<T = string> {
     action: T;
     [key: string]: unknown;
+}
+
+interface TickCostAction {
+    actorReference: AgentReference;
+    tickCost: number;
+    updateSource(data: { used: boolean }): void;
+}
+
+const pendingTickCosts = new WeakMap<TickCostAction, Promise<void>>();
+
+export async function payTickCost(action: TickCostAction): Promise<void> {
+    // Every click triggers a chat update. Concurrent clicks must wait for the same result.
+    const pending = pendingTickCosts.get(action);
+    if (pending) return pending;
+
+    const payment = charge();
+    pendingTickCosts.set(action, payment);
+    try {
+        await payment;
+    } finally {
+        pendingTickCosts.delete(action);
+    }
+
+    async function charge() {
+        const paid = await action.actorReference.getAgent().addTicks(action.tickCost, "", false);
+        if (paid) action.updateSource({ used: true });
+    }
 }
 
 /**

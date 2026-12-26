@@ -154,6 +154,19 @@ export const foundryApi = new (class FoundryApi {
         return game.combat;
     }
 
+    getUniqueCombatantForActor(actor: Actor): FoundryCombatant | null {
+        let match: FoundryCombatant | null = null;
+        for (const combat of this.combats) {
+            for (const combatant of combat.combatants) {
+                // Unlinked tokens share their base actor's ID, but have independent initiatives.
+                if (combatant.actor !== actor) continue;
+                if (match) return null;
+                match = combatant;
+            }
+        }
+        return match;
+    }
+
     getCombatForActor(actor: Actor): FoundryCombat | null {
         for (const combat of foundryApi.combats) {
             if (combat.combatants.some((c: FoundryCombatant) => c.actorId === actor.id)) {

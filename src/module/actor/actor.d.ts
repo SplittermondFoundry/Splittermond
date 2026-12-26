@@ -78,7 +78,7 @@ declare class SplittermondActor extends Actor {
     async rollMagicFumble(eg: number, costs?: string, skill?: SplittermondSkill, askUser = true): Promise<void>;
     async rollAttackFumble(): Promise<FoundryChatMessage>;
 
-    async addTicks(value: number, message?: string, askPlayer?: boolean): Promise<void>;
+    async addTicks(value: number, message?: string, askPlayer?: boolean): Promise<boolean>;
 
     applyCost(type: "health" | "focus", primaryCost: PrimaryCost, description: string): Promise<void>;
 
