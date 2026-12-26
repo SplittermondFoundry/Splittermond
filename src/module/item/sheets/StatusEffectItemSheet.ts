@@ -2,7 +2,11 @@ import SplittermondItemEffectsSheet from "./item-effects-sheet";
 import { foundryApi } from "module/api/foundryApi";
 import { isMacro } from "module/api/Macro";
 import type { ApplicationFormConfiguration } from "module/api/Application";
-import type { StatusEffectDataModelType } from "module/item/dataModel/StatusEffectDataModel";
+import {
+    isStatusEffectInterval,
+    isStatusEffectLevel,
+    type StatusEffectDataModelType,
+} from "module/item/dataModel/StatusEffectDataModel";
 import { isConditionDamage } from "module/util/damage/conditionDamage";
 
 interface MacroDropPayload {
@@ -47,18 +51,18 @@ export default class StatusEffectItemSheet extends SplittermondItemEffectsSheet 
         formData: { object: Record<string, unknown> },
         updateObject: object = {}
     ) {
-        // An unchecked checkbox with an explicit value submits null, restoring the field's default.
-        for (const box of form.querySelectorAll<HTMLInputElement>('input[type="checkbox"][name^="system."]')) {
-            formData.object[box.name] = box.checked;
-        }
+        // An unchecked box would submit null and restore the default of true.
+        const description = form.querySelector<HTMLInputElement>('[name="system.combatEvent.postDescription"]');
+        if (description) formData.object[description.name] = description.checked;
         return super._prepareSubmitData(event, form, formData, updateObject);
     }
 
     protected async _onSubmitForm(formConfig: ApplicationFormConfiguration, event: Event | SubmitEvent): Promise<void> {
         const form = isFormElement(event.currentTarget) ? event.currentTarget : null;
-        if (form && !isConditionDamage(this.#readField(form, "system.damage.stringInput").trim())) {
+        const error = form && this.#validationError(form);
+        if (error) {
             event.preventDefault();
-            foundryApi.warnUser("splittermond.combatEffect.invalidDamage");
+            foundryApi.warnUser(error);
             return;
         }
         const system = this.item.system as Partial<StatusEffectDataModelType>;
@@ -72,6 +76,17 @@ export default class StatusEffectItemSheet extends SplittermondItemEffectsSheet 
         const resolvedName = isMacro(macro) ? macro.name : null;
         await super._onSubmitForm(formConfig, event);
         await this.item.update({ [MACRO_NAME_FIELD]: resolvedName });
+    }
+
+    #validationError(form: HTMLFormElement) {
+        const level = this.#readField(form, "system.level");
+        if (level && !isStatusEffectLevel(Number(level))) return "splittermond.combatEffect.invalidLevel";
+        const interval = this.#readField(form, "system.combatEvent.interval").trim();
+        if (interval && !isStatusEffectInterval(Number(interval))) return "splittermond.combatEffect.invalidInterval";
+        if (!isConditionDamage(this.#readField(form, "system.damage.stringInput").trim())) {
+            return "splittermond.combatEffect.invalidDamage";
+        }
+        return null;
     }
 
     #readField(form: HTMLFormElement, name: string): string {

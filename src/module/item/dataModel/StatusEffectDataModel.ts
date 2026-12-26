@@ -3,13 +3,26 @@ import { damageClassification, getDescriptorFields, validatedBoolean } from "./c
 import { ItemFeaturesModel } from "./propertyModels/ItemFeaturesModel";
 import { isConditionDamage } from "module/util/damage/conditionDamage";
 import SplittermondItem from "../item";
-import { from14_2_6_migrateCombatEvent, from14_3_1_normalizeStatusEffectLevel, migrateModifiers } from "./migrations";
+import {
+    from14_2_6_migrateCombatEvent,
+    from14_3_1_normalizeStatusEffectLevel,
+    from14_3_1_normalizeStatusEffectInterval,
+    migrateModifiers,
+} from "./migrations";
+
+export function isStatusEffectLevel(level: number) {
+    return Number.isSafeInteger(level) && level >= 0;
+}
+
+export function isStatusEffectInterval(interval: number | null) {
+    return interval === null || (Number.isFinite(interval) && interval >= 1);
+}
 
 function StatusEffectDataModelSchema() {
     return {
         ...getDescriptorFields(),
         modifier: new fields.StringField({ required: true, nullable: true }),
-        level: new fields.NumberField({ required: true, nullable: false, initial: 1 }),
+        level: new fields.NumberField({ required: true, nullable: false, initial: 1, validate: isStatusEffectLevel }),
         // Health levels require the affected actor and cannot be validated as a standalone weapon roll.
         damage: new fields.SchemaField(
             {
@@ -34,7 +47,7 @@ function StatusEffectDataModelSchema() {
                     required: true,
                     nullable: true,
                     initial: null,
-                    validate: (x) => x > 0 || x == null,
+                    validate: isStatusEffectInterval,
                 }),
                 repeats: new fields.NumberField({ required: true, nullable: true, initial: null }),
                 macroRef: new fields.SchemaField(
@@ -60,6 +73,7 @@ export class StatusEffectDataModel extends SplittermondDataModel<StatusEffectDat
         source = migrateModifiers(source);
         source = from14_2_6_migrateCombatEvent(source);
         source = from14_3_1_normalizeStatusEffectLevel(source);
+        source = from14_3_1_normalizeStatusEffectInterval(source);
         return super.migrateData(source);
     }
 }

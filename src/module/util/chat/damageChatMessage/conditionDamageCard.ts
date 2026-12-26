@@ -2,7 +2,7 @@ import type SplittermondActor from "module/actor/actor";
 import { AgentReference } from "module/data/references/AgentReference";
 import type { StatusEffectDataModel } from "module/item/dataModel/StatusEffectDataModel";
 import { CostBase } from "../../costs/costTypes";
-import { conditionDamageFormula } from "../../damage/conditionDamage";
+import { conditionDamageFormula, hasHealthLevels } from "../../damage/conditionDamage";
 import { DamageRoll } from "../../damage/DamageRoll";
 import { DamageInitializer } from "./initDamage";
 
@@ -14,9 +14,9 @@ export async function createConditionDamageCard(
     occurrences: number
 ) {
     const input = condition.damage.stringInput;
-    const hasHealthLevels = /GS|HL/i.test(input);
-    const healthPoints = hasHealthLevels ? await actor.healthPointsPerLevel.calculate() : 0;
-    const formula = conditionDamageFormula(input, healthPoints, condition.damagePerLevel ? condition.level : 1);
+    const healthPoints = hasHealthLevels(input) ? await actor.healthPointsPerLevel.calculate() : 0;
+    const multiplier = condition.damagePerLevel ? condition.level : 1;
+    const { formula, healthFormula } = conditionDamageFormula(input, healthPoints, multiplier);
     return DamageInitializer.rollFromDamageRoll(
         [
             {
@@ -33,7 +33,7 @@ export async function createConditionDamageCard(
                 target: AgentReference.initialize(actor),
                 whisper,
                 occurrences,
-                healthFormula: hasHealthLevels ? input : undefined,
+                healthFormula,
             },
         },
         actor

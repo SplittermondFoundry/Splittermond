@@ -217,13 +217,16 @@ export function collectStatusEvents(events: PendingEvent[], actor: Actor, previo
     }
 }
 
-function lastForCard(event: PendingEvent, pending: PendingEvent[]) {
+function lastForDelivery(event: PendingEvent, pending: PendingEvent[]) {
     const { timer, number, last, token, period } = event;
-    if (number === last || timer.repeats !== -1 || token.macroRef?.uuid || !timer.status) return number;
+    if (number === last || token.macroRef?.uuid || !timer.status) return number;
     const input = (timer.status.system as StatusEffectDataModel).damage.stringInput;
-    if (!input || /[wd]/i.test(input)) return number;
+    // Silent intervals need only the final receipt to prevent replay after a rewind.
+    const silent = !input && !token.postDescription;
+    const groupDamage = timer.repeats === -1 && input && !/[wd]/i.test(input);
+    if (!silent && !groupDamage) return number;
 
-    // A macro can change any actor's next occurrence. Only group identical hits up to that point.
+    // A macro can change any actor's next occurrence.
     const macro = pending.find((other) => other.token.macroRef?.uuid);
     if (!macro) return last;
     const beforeMacro = Math.floor(snapToInteger((macro.time - timer.start) / period));
@@ -251,7 +254,7 @@ async function deliverEvents(actors: Actor[], previous: number, now: number) {
     while (events.length) {
         events.sort(byTime);
         const event = events.shift()!;
-        const number = lastForCard(event, events);
+        const number = lastForDelivery(event, events);
         if (number < event.last) {
             events.push({ ...event, number: number + 1, time: event.timer.start + event.period * (number + 1) });
         }

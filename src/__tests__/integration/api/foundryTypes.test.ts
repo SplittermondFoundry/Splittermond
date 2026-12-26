@@ -45,6 +45,10 @@ export function foundryTypeDeclarationsTest(context: QuenchBatchContext) {
             expect(foundryApi.messages.some((entry) => entry === message)).to.equal(true);
             expect(foundryApi.messages.some(() => false)).to.equal(false);
         });
+        it("returns only matching live chat documents", () => {
+            expect(foundryApi.messages.filter((entry) => entry.id === message.id)).to.have.members([message]);
+            expect(foundryApi.messages.filter(() => false)).to.deep.equal([]);
+        });
 
         (
             [

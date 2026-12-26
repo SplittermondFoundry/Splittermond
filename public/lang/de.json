@@ -159,6 +159,8 @@
             "damagePerLevel": "Schaden pro Zustandsstufe",
             "repeatsHelp": "-1 für unbegrenzt, 0 für keine Auslösung. Ein leeres Feld erlaubt bis zu 90 Auslösungen. Eine festgelegte Wirkungsdauer begrenzt die Auslösungen zusätzlich.",
             "invalidDamage": "Ungültiger Zustandsschaden. Verwende Zahlen, Würfel oder Gesundheitsstufen, z. B. 3, 1W6+2 oder 1GS.",
+            "invalidLevel": "Gib eine ganze Zustandsstufe ab 0 ein. Stufe 0 deaktiviert den Zustand.",
+            "invalidInterval": "Das Intervall muss mindestens 1 Tick betragen. Lass das Feld leer, wenn der Zustand kein Intervall hat.",
             "statusEffectActivated": {
                 "subtitle": "in Tick {onTick} ({activationNo} von {maxActivation})",
                 "elapsed": "nach {onTick} Ticks ({activationNo} von {maxActivation})",

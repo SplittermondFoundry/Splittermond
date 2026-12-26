@@ -162,8 +162,9 @@ vorhanden ist, erzeugt derselbe Ablauf keine zweite Meldung. Wird ein abgelaufen
 erscheint zum neuen Ablaufzeitpunkt wieder eine Meldung.
 
 Jeder **Zustand** kann unter **Kampf-Ereignis** eine Auslösezeit in Ticks, eine Anzahl der Auslösungen
-und ein Makro erhalten. Das funktioniert auch ohne aktiven Effekt. Beispielsweise löst ein Intervall
-von 4 Ticks mit 3 Auslösungen nach 2, 4 und 6 Sekunden Weltzeit aus. Bei der Anzahl bedeutet `-1` unbegrenzt,
+und ein Makro erhalten. Das funktioniert auch ohne aktiven Effekt. Das Intervall muss mindestens
+1 Tick betragen. Für einen Zustand ohne Intervall bleibt das Feld leer. Ein Intervall von 4 Ticks
+mit 3 Auslösungen löst nach 2, 4 und 6 Sekunden Weltzeit aus. Bei der Anzahl bedeutet `-1` unbegrenzt,
 `0` deaktiviert die Auslösungen und ein leeres Feld erlaubt bis zu 90 Auslösungen.
 Ohne **Beschreibung nach Auslösung anzeigen** bleiben Schaden und Makro aktiv.
 Außerhalb eines Kampfes steht dem Makro der Akteur zur
@@ -192,6 +193,7 @@ bis das Makro fertig ist.
 Unter **Eigenschaften → Schaden** lässt sich der Schaden je Intervall eintragen. Das Feld akzeptiert
 Zahlen, Würfel und Gesundheitsstufen, auch zusammen, etwa `3`, `1W6+2` oder `1GS+1W6`.
 `1GS` und `1HL` entsprechen den aktuellen Lebenspunkten einer vollen Gesundheitsstufe.
+Die Zustandsstufe ist eine ganze Zahl ab 0. Stufe 0 deaktiviert den Zustand.
 **Schaden pro Zustandsstufe** skaliert jeden Summanden. Auf Stufe 2 wird aus `1W6+2` also `2W6+4`.
 Schadenstyp, Schadensart und Merkmale wie `Durchdringung 2` funktionieren wie bei Waffen.
 **Schadensreduktion ignorieren** umgeht auch geschützte SR. Resistenzen, Verwundbarkeiten und

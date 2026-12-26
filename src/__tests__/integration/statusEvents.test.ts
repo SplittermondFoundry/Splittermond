@@ -18,6 +18,7 @@ import {
     statusMessages as messages,
 } from "./conditionFixtures";
 import { withActor, withPlayer, withUnlinkedToken, withWorldTimeClock } from "./fixtures";
+import { closeSheetsAfterTest } from "./cleanup";
 import { synchronizeWorldTime, withClockCombat } from "./worldTime.fixtures";
 import { pauseWorldTime } from "module/worldTime/settings";
 import { passesEventually } from "../util";
@@ -66,7 +67,7 @@ async function expectSinglePulse(actor: Actor) {
     expect(messages(actor)[0].content).to.include("Pulse");
 }
 
-async function addSilentTrigger(actor: Actor, name: string, uuid: string, repeats = 1) {
+async function addSilentTrigger(actor: Actor, name: string, uuid: string | null, repeats = 1) {
     const combatEvent = { interval: 2, repeats, postDescription: false, macroRef: { uuid } };
     const [item] = await actor.createEmbeddedDocuments("Item", [
         { type: "statuseffect", name, system: { combatEvent } },
@@ -90,6 +91,26 @@ function withWardExtension(test: (actor: SplittermondActor) => Promise<void>) {
 export function statusEventTests(this: Mocha.Suite, { it }: QuenchBatchContext) {
     // One jump can require six flag writes, six chat documents and their notification cleanup.
     this.timeout(15000);
+
+    it(
+        "uses whole condition levels and a minimum interval of one tick on legacy items",
+        withWorldTimeClock(
+            withActor(async (actor) => {
+                const [pulse] = await actor.createEmbeddedDocuments("Item", [
+                    {
+                        type: "statuseffect",
+                        name: "Pulse",
+                        system: { level: 2.5, combatEvent: { interval: 0.25, repeats: -1 } },
+                    },
+                ]);
+                expect(actor.getVirtualStatusTokens()[0]).to.include({ level: 2, interval: 1 });
+                await pulse.update({ "system.combatEvent.repeats": 1 });
+                await foundryApi.time.advance(0.5);
+                await expectMessages(actor, 1);
+                expect(messages(actor)[0].content).to.include("Pulse 2");
+            })
+        )
+    );
 
     it(
         "keeps the original fractional deadline and fires twice by the third tick",
@@ -846,21 +867,20 @@ export function statusEventTests(this: Mocha.Suite, { it }: QuenchBatchContext) 
                 ]);
                 await foundryApi.time.advance(0.5);
                 const sheet = new StatusEffectItemSheet({ document: item });
-                try {
-                    await sheet.render(true);
-                    const form = sheet.element;
-                    const input = form.querySelector<HTMLInputElement>('[name="system.damage.stringInput"]')!;
-                    input.value = "1HL+1W1";
-                    form.querySelector<HTMLSelectElement>('[name="system.damageType"]')!.value = "fire";
-                    form.querySelector<HTMLSelectElement>('[name="system.costType"]')!.value = "E";
-                    form.querySelector<HTMLInputElement>('[name="system.ignoreDamageReduction"]')!.checked = true;
-                    form.querySelector<HTMLInputElement>('[name="system.features.innateFeatures"]')!.value =
-                        "Durchdringung 2";
-                    input.dispatchEvent(new Event("change", { bubbles: true }));
-                    await passesEventually(() => expect(item.toObject().system.damage.stringInput).to.equal("1HL+1W1"));
-                } finally {
-                    await sheet.close();
-                }
+                await using _close = closeSheetsAfterTest(sheet);
+                await sheet.render(true);
+                const form = sheet.element;
+                const input = form.querySelector<HTMLInputElement>('[name="system.damage.stringInput"]')!;
+                input.value = "1HL+1W1";
+                form.querySelector<HTMLInputElement>('[name="system.level"]')!.value = "2";
+                form.querySelector<HTMLInputElement>('[name="system.damagePerLevel"]')!.checked = true;
+                form.querySelector<HTMLSelectElement>('[name="system.damageType"]')!.value = "fire";
+                form.querySelector<HTMLSelectElement>('[name="system.costType"]')!.value = "E";
+                form.querySelector<HTMLInputElement>('[name="system.ignoreDamageReduction"]')!.checked = true;
+                form.querySelector<HTMLInputElement>('[name="system.features.innateFeatures"]')!.value =
+                    "Durchdringung 2";
+                input.dispatchEvent(new Event("change", { bubbles: true }));
+                await passesEventually(() => expect(item.toObject().system.damage.stringInput).to.equal("1HL+1W1"));
 
                 expect(item.toObject().system.combatEvent.postDescription).to.be.false;
                 await foundryApi.time.advance(0.5);
@@ -870,7 +890,8 @@ export function statusEventTests(this: Mocha.Suite, { it }: QuenchBatchContext) 
                 expect(event.costBase.costType).to.equal("E");
                 expect(event.ignoreDamageReduction).to.be.true;
                 expect(event.implements[0]).to.include({ damageType: "fire", ignoredReduction: 2 });
-                expect(event.totalDamage()).to.equal(actor.healthPointsPerLevel.calculateSync() + 1);
+                expect(event.formulaToDisplay).to.include("2HL+2W1");
+                expect(event.totalDamage()).to.equal(2 * (actor.healthPointsPerLevel.calculateSync() + 1));
             })
         )
     );
@@ -939,6 +960,32 @@ export function statusEventTests(this: Mocha.Suite, { it }: QuenchBatchContext) 
             )
         );
     }
+
+    it(
+        "records silent intervals once per jump and skips them after a rewind",
+        withWorldTimeClock(
+            withActor(async (actor) => {
+                const pulse = await addSilentTrigger(actor, "Silent pulse", null, -1);
+                const write = sinon.spy(pulse, "setFlag");
+                try {
+                    await foundryApi.time.advance(12);
+                    await passesEventually(() =>
+                        expect(pulse.getFlag("splittermond", "lastStatusEvent")).to.include({ number: 12 })
+                    );
+                    await foundryApi.time.advance(-2);
+                    await foundryApi.time.advance(3);
+                    await passesEventually(() =>
+                        expect(pulse.getFlag("splittermond", "lastStatusEvent")).to.include({ number: 13 })
+                    );
+                    expect(write.withArgs("splittermond", "lastStatusEvent").callCount).to.equal(2);
+                    expect(messages(actor)).to.be.empty;
+                    expect(damageMessages(actor)).to.be.empty;
+                } finally {
+                    write.restore();
+                }
+            })
+        )
+    );
 
     it(
         "groups a full hour of unlimited health loss and resumes after the last delivered interval",
