@@ -19,6 +19,12 @@ describe("Recorded combat ticks", () => {
         expect(recordedTickRange(paused, 12, 13, 0.5, true)).to.deep.equal([12, 13]);
     });
 
+    it("clears the recorded range on a player step without elapsed time but keeps it on a rejoin", () => {
+        const range = [7, 12] as const;
+        expect(recordedTickRange(range, 8, 8, 0, true)).to.equal(range);
+        expect(recordedTickRange(range, null, 12, 0, true)).to.be.null;
+    });
+
     it("keeps the previous endpoint during a partial return and clears it when caught up", () => {
         const partial = recordedTickRange([7, 12], 8, 9, 0.5, false);
         expect(partial).to.deep.equal([7, 12]);

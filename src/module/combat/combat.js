@@ -3,10 +3,12 @@ import { askUserForTickAddition } from "module/combat/TickAdditionDialog.js";
 import { foundryApi } from "../api/foundryApi";
 import { recordedTickRange, defeatTimeDelta } from "module/combat/recordedTicks";
 import { FoundryCombat } from "module/api/Combat";
-import { elapsedCombatSeconds } from "module/worldTime/time";
+import { elapsedCombatSeconds, secondsPerTick } from "module/worldTime/time";
 import { recordsCombatTime } from "module/worldTime/settings";
 import { isFirstActiveGM } from "module/util/foundryUserUtils";
 import { advanceWorldTime, queueWorldTimeChange } from "module/worldTime/service";
+
+const recordedTicksFlag = "flags.splittermond.recordedTicks";
 
 /**
  * @param {SplittermondCombat} instance
@@ -20,19 +22,28 @@ foundryApi.hooks.on("combatStart", combatStartHook);
 /**
  * @param {SplittermondCombat} instance
  * @param {{round:number,turn:number}} updateData
- * @param {{worldTime:{delta:number},diff?:boolean}} updateOptions
+ * @param {{worldTime:{delta:number},diff?:boolean,splittermondRecordTicks?:boolean}} updateOptions
  */
 function combatRoundHook(instance, updateData, updateOptions) {
     updateData.round = instance.calculateCurrentRound();
     updateData.turn = 0;
-    updateOptions.worldTime.delta = instance.recordCombatTime(updateData);
-    // Negative ticks and tick 0 share round 1; retain the update carrying their elapsed time.
-    if (updateOptions.worldTime.delta !== 0) updateOptions.diff = false;
+    updateOptions.worldTime.delta = instance.recordCombatTime(updateData, updateOptions);
+    // Even when the round stays the same, this update may carry elapsed time or clear a player's recorded range.
+    if (updateOptions.worldTime.delta !== 0 || updateOptions.splittermondRecordTicks) updateOptions.diff = false;
 }
 foundryApi.hooks.on("combatRound", combatRoundHook);
 
+// Players can advance the round but cannot write Combat flags. Use the elapsed time of the accepted update.
+foundryApi.hooks.on("updateCombat", (combat, _changes, options) => {
+    if (options.splittermondRecordTicks !== true || !isFirstActiveGM(foundryApi.currentUser, foundryApi.users)) return;
+    const delta = options.worldTime?.delta;
+    if (!Number.isFinite(delta)) return;
+    combat.recordPlayerTicks(delta);
+});
+
 export default class SplittermondCombat extends FoundryCombat {
     #previousTick = null;
+    #pendingTickWrite;
 
     setupTurns() {
         const turns = super.setupTurns();
@@ -48,26 +59,39 @@ export default class SplittermondCombat extends FoundryCombat {
             : null;
     }
 
-    setRecordedTicks(updateData, range) {
-        updateData["flags.splittermond.recordedTicks"] = range;
-    }
-
-    // Store only the interval actually charged while combatants were defeated, in the existing round update.
-    recordCombatTime(updateData) {
+    recordCombatTime(updateData, updateOptions) {
         const from = this.#previousTick;
         const to = this.currentTick;
         const delta = recordsCombatTime() ? elapsedCombatSeconds(from, to, CombatPauseType.wait) : 0;
         const previous = this.recordedTicks;
         const range = recordedTickRange(previous, from, to, delta, this.defeatedTurns.size > 0);
-        if (range !== previous) this.setRecordedTicks(updateData, range);
+        if (range !== previous) {
+            if (foundryApi.currentUser.isGM) updateData[recordedTicksFlag] = range;
+            else updateOptions.splittermondRecordTicks = true;
+        }
         return delta;
     }
 
-    reconcileDefeat(previousTick) {
+    recordPlayerTicks(delta) {
+        const to = this.currentTick;
+        const from = delta ? to - delta / secondsPerTick() : null;
+        const defeated = this.defeatedTurns.size > 0;
+        this.#pendingTickWrite = queueWorldTimeChange(async () => {
+            const previous = this.recordedTicks;
+            const range = recordedTickRange(previous, from, to, delta, defeated);
+            if (range !== previous) await this.update({ [recordedTicksFlag]: range }, { render: false });
+        }).catch((error) => console.error("Splittermond | Failed to record combat ticks", error));
+    }
+
+    async reconcileDefeat(previousTick) {
         if (!this.started || !this.isActive || !recordsCombatTime() || this.combatant?.initiative == null) return;
-        const delta = defeatTimeDelta(this.recordedTicks, previousTick, this.currentTick, CombatPauseType.wait);
-        if (delta && isFirstActiveGM(foundryApi.currentUser, foundryApi.users)) {
-            void advanceWorldTime(delta).catch((error) =>
+        if (!isFirstActiveGM(foundryApi.currentUser, foundryApi.users)) return;
+        // A recovery can arrive before the player's preceding round has been recorded.
+        const tick = this.currentTick;
+        await this.#pendingTickWrite;
+        const delta = defeatTimeDelta(this.recordedTicks, previousTick, tick, CombatPauseType.wait);
+        if (delta) {
+            await advanceWorldTime(delta).catch((error) =>
                 console.error("Splittermond | Failed to reconcile combat time", error)
             );
         }
@@ -110,7 +134,7 @@ export default class SplittermondCombat extends FoundryCombat {
     async resetAll() {
         await super.resetAll();
         const update = { round: 0 };
-        if (this.recordedTicks) this.setRecordedTicks(update, null);
+        if (this.recordedTicks) update[recordedTicksFlag] = null;
         return this.update(update, { turnEvents: false });
     }
 
@@ -240,7 +264,7 @@ export default class SplittermondCombat extends FoundryCombat {
         this.setupTurns(); //otherwise the next player is not marked correctly
         super._onUpdateDescendantDocuments(parent, collection, documents, changes, options, userId);
         if (collection === "combatants" && changes.some((change) => "defeated" in change)) {
-            this.reconcileDefeat(previousTick);
+            void this.reconcileDefeat(previousTick);
         }
     }
 }

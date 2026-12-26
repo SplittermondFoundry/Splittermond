@@ -557,6 +557,43 @@ export function combatTest(context: QuenchBatchContext) {
         }
 
         it(
+            "keeps flags out of a player's round update and rewinds a recovery during the GM's write",
+            withWorldTime(async () => {
+                const { combat, first, next, start } = await combatAtTicks(7, 8);
+                toggleDefeated(next.id);
+                await passesEventually(() => expect(tickBar()).to.deep.equal([[first.id, 7]]));
+
+                // Restore the combatant while the GM's flag write is still in flight.
+                const update = combat.update.bind(combat);
+                sandbox.stub(combat, "update").callsFake(async (data, options) => {
+                    if ("flags.splittermond.recordedTicks" in data) {
+                        toggleDefeated(next.id);
+                        await passesEventually(() => expectHighlighted(next));
+                    }
+                    return update(data, options);
+                });
+
+                // Quench has one client. Prepare the round as a player, then receive the update as the GM.
+                const user = sandbox.stub(foundryApi, "currentUser").get(() => ({ isGM: false }));
+                let round: object | undefined;
+                const hook = foundryApi.hooks.on("combatRound", (changed: SplittermondCombat, data: object) => {
+                    if (changed !== combat) return;
+                    round = { ...data };
+                    user.restore();
+                });
+                try {
+                    await combat.addTicks(first.id, 5);
+                } finally {
+                    foundryApi.hooks.off("combatRound", hook);
+                }
+
+                expect(round).to.deep.equal({ round: 12, turn: 0 });
+                await passesEventually(() => expect(combat.recordedTicks).to.deep.equal([7, 12]));
+                await passesEventually(() => expect(foundryApi.time.worldTime - start).to.equal(0.5));
+            })
+        ).timeout(5000);
+
+        it(
             "never rewinds time skipped when the acting combatant was defeated",
             withWorldTime(async () => {
                 const { combat, first, next, start } = await combatAtTicks(7, 8);

@@ -128,6 +128,27 @@ export function worldTimeApiTests(this: Mocha.Suite, { it }: QuenchBatchContext)
     );
 
     it(
+        "reports elapsed time on the combat update even when the round stays at one",
+        withClockCombat(async (combat) => {
+            await combat.startCombat();
+            const deltas: number[] = [];
+            const hook = foundryApi.hooks.on(
+                "updateCombat",
+                (changed: foundry.documents.Combat, _changes: object, options: { worldTime?: { delta: number } }) => {
+                    if (changed === combat && options.worldTime) deltas.push(options.worldTime.delta);
+                }
+            );
+            try {
+                await combat.nextTurn(1);
+                expect(combat.round).to.equal(1);
+                expect(deltas).to.deep.equal([0.5]);
+            } finally {
+                foundryApi.hooks.off("updateCombat", hook);
+            }
+        }, -1)
+    );
+
+    it(
         "refreshes only the tracker part when a viewed combatant is affected",
         withClockCombat(async (_combat, actor) => {
             await renderCombatTracker();
