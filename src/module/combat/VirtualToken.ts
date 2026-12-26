@@ -16,3 +16,8 @@ export interface VirtualToken {
     customStart?: boolean;
     completed?: number;
 }
+
+export function statusTitle(token: VirtualToken) {
+    if (!token.statusId || token.name.endsWith(` ${token.level}`)) return token.name;
+    return `${token.name} ${token.level}`;
+}

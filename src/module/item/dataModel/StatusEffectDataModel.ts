@@ -1,15 +1,31 @@
 import { DataModelSchemaType, fields, SplittermondDataModel } from "../../data/SplittermondDataModel";
-import { getDescriptorFields } from "./commonFields";
+import { damageClassification, getDescriptorFields, validatedBoolean } from "./commonFields";
+import { ItemFeaturesModel } from "./propertyModels/ItemFeaturesModel";
+import { isConditionDamage } from "module/util/damage/conditionDamage";
 import SplittermondItem from "../item";
 import { from14_2_6_migrateCombatEvent, from14_3_1_normalizeStatusEffectLevel, migrateModifiers } from "./migrations";
 
 function StatusEffectDataModelSchema() {
     return {
         ...getDescriptorFields(),
-        // Responsibility B — ActiveEffect carrier (unchanged)
         modifier: new fields.StringField({ required: true, nullable: true }),
         level: new fields.NumberField({ required: true, nullable: false, initial: 1 }),
-        // Responsibility A — combat-event timer (new grouped shape)
+        // Health levels require the affected actor and cannot be validated as a standalone weapon roll.
+        damage: new fields.SchemaField(
+            {
+                stringInput: new fields.StringField({
+                    required: true,
+                    nullable: false,
+                    initial: "",
+                    trim: true,
+                    validate: isConditionDamage,
+                }),
+            },
+            { required: true, nullable: false }
+        ),
+        ...damageClassification(),
+        damagePerLevel: validatedBoolean(),
+        features: new fields.EmbeddedDataField(ItemFeaturesModel, { required: true, nullable: false }),
         combatEvent: new fields.SchemaField(
             {
                 startTick: new fields.NumberField({ required: true, nullable: true, initial: null }),

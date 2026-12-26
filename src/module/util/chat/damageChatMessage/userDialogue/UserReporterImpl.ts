@@ -65,25 +65,30 @@ export class UserReporterImpl implements UserReporter {
         });
     }
 
-    getReport(): UserReport {
+    getReport(occurrences = 1): UserReport {
         if (this._target === null) {
             throw new Error("A user report without a target is not allowed");
         }
         if (this._event === null) {
             throw new Error("A user report without an event is not allowed");
         }
+        // Repeat the resolved hit so resistances and reduction apply to every occurrence.
+        const sum = (cost: CostModifier) => (occurrences === 1 ? cost : cost.multiply(occurrences));
         return {
             target: this._target,
-            damageReduction: this.resolvedDamageReduction,
+            damageReduction: sum(this.resolvedDamageReduction),
             event: this._event,
-            records: this.records.map((record) => {
-                record.immunity = this.immunity ?? record.immunity;
-                return record;
-            }),
-            totalDamage: this.immunity ? CostModifier.zero : this.totalDamage,
+            records: this.records.map((record) => ({
+                ...record,
+                baseDamage: sum(record.baseDamage),
+                modifiedBy: sum(record.modifiedBy),
+                appliedDamage: sum(record.appliedDamage),
+                immunity: this.immunity ?? record.immunity,
+            })),
+            totalDamage: this.immunity ? CostModifier.zero : sum(this.totalDamage),
             overriddenReduction:
-                this.immunity && !this._event.ignoreDamageReduction ? CostModifier.zero : this.overriddenReduction,
-            totalFromImplements: this.immunity ? CostModifier.zero : this.totalFromImplements,
+                this.immunity && !this._event.ignoreDamageReduction ? CostModifier.zero : sum(this.overriddenReduction),
+            totalFromImplements: this.immunity ? CostModifier.zero : sum(this.totalFromImplements),
         };
     }
 }

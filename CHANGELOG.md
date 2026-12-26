@@ -6,6 +6,8 @@
   Anzeige und Zeiterfassung lassen sich unabhängig abschalten. Auf Wunsch folgt die Uhr dem gemeinsamen Kampftick, auch bei Initiativekorrekturen. 120 Ticks entsprechen einer Minute.
 - Kampf-Ereignisse von Zuständen laufen auch außerhalb des Kampfes mit der Weltzeit weiter. Wiederkehrende Meldungen und Makros werden bei einem Kampfwechsel oder einer Zeitkorrektur nicht doppelt ausgelöst.
 - Waffen, Zweitangriffe, NSC-Angriffe und Zauber können die Schadensreduktion einschließlich der durch Stabil geschützten Punkte ignorieren. Die Einstellung gilt auch für Zusatzschaden.
+- Zustände können je Intervall Schaden als Zahl, Würfelwurf oder Gesundheitsstufe (`1GS` oder `1HL`) verursachen. Die Chatkarte wendet den Schaden direkt auf die betroffene Figur an.
+  Blutend, Brennend und die drei Stufen von Sterbend sind im Kompendium vorkonfiguriert. Mit `-1` wiederholt sich ein Kampf-Ereignis unbegrenzt.
 - Tickleiste und Chat zeigen den Ablauf zeitlich begrenzter Effekte an. Das gilt für direkte und von Items übertragene Effekte. Zustände lassen sich über die Chatkarte zum Ablauf beenden. Marker und Chatkarten verraten keine verborgenen Figuren.
 - Im Effektbogen lässt sich die Dauer in halben Sekunden eingeben. Geöffnete Item- und Effektbögen zeigen die aktuelle Restdauer an.
 - Für den Zauber „Furcht“ gibt es im Zustandskompendium den eigenen Eintrag „Angsterfüllt (Furcht)“ mit 60 Ticks.

@@ -31,12 +31,16 @@ export function statusMessages(actor: Actor) {
     );
 }
 
+export function damageMessages(actor: Actor) {
+    return game.messages.filter((message) => message.speaker.actor === actor.id && message.type === "damageMessage");
+}
+
 export async function expectStatusMessages(actor: Actor, count: number) {
     // Delivery includes a flag update and a chat document. Wait for both before actor cleanup.
     await passesEventually(() => expect(statusMessages(actor)).to.have.length(count), 5000);
 }
 
-export async function dropCondition(actor: SplittermondActor, { name, id }: { name: string; id: string }) {
+export async function dropStatusItem(actor: SplittermondActor, { name, id }: { name: string; id: string }) {
     const source = await foundryApi.utils.fromUUID(`Compendium.splittermond.statuseffects.Item.${id}`);
     if (!source) throw new Error(`Missing system compendium entry for ${name}`);
     const sheet = new SplittermondCharacterSheet({ document: actor });
@@ -45,6 +49,10 @@ export async function dropCondition(actor: SplittermondActor, { name, id }: { na
     } finally {
         await sheet.close();
     }
+}
+
+export async function dropCondition(actor: SplittermondActor, { name, id }: { name: string; id: string }) {
+    await dropStatusItem(actor, { name, id });
     const effect = Array.from(actor.allApplicableEffects()).find((entry) => entry.item?.name === name);
     if (!effect) throw new Error(`No transferred effect after dropping ${name}`);
     return effect;

@@ -6,12 +6,29 @@ import { referencesUtils } from "module/data/references/referencesUtils";
 import { UserReporterImpl } from "./userDialogue/UserReporterImpl";
 import { PrimaryCost } from "../../costs/PrimaryCost";
 import SplittermondActor from "../../../actor/actor";
+import type { AgentReference } from "module/data/references/AgentReference";
 
 export const damageHandlers = {
+    applyConditionDamage,
     applyDamageToTargets,
     applyDamageToUserTargets,
     applyDamageToSelf,
 };
+
+async function applyConditionDamage(event: DamageEvent, reference: AgentReference, occurrences = 1) {
+    let target: SplittermondActor;
+    try {
+        target = reference.getAgent();
+    } catch {
+        foundryApi.warnUser("splittermond.chatCard.damageMessage.noActorFound");
+        return;
+    }
+    if (!target.isOwner) {
+        foundryApi.warnUser("splittermond.chatCard.damageMessage.notOwner");
+        return;
+    }
+    await applyDamageToTarget(event, UserModificationDialogue.create(), target, occurrences);
+}
 
 async function applyDamageToUserTargets(event: DamageEvent) {
     const userModifier = UserModificationDialogue.create();
@@ -80,23 +97,24 @@ function findUserActor() {
 async function applyDamageToTarget(
     event: DamageEvent,
     userModifier: UserModificationDialogue,
-    target: SplittermondActor
+    target: SplittermondActor,
+    occurrences = 1
 ) {
     const userReporter = new UserReporterImpl();
 
     await calculateDamageOnTarget(event, target, userReporter);
-    const result = await userModifier.getUserAdjustedDamage(userReporter.getReport());
+    const result = await userModifier.getUserAdjustedDamage(userReporter.getReport(occurrences));
     if (result == "Aborted") {
         return;
     }
-    applyDamage(target, result, {
+    await applyDamage(target, result, {
         sourceName: event.causer?.getAgent().name ?? "",
         principalImplement: [...event.implements].sort((a, b) => a.damage - b.damage)[0].implementName,
     });
     return;
 }
 
-function applyDamage(
+async function applyDamage(
     target: SplittermondActor,
     damage: PrimaryCost,
     reporting: {
@@ -104,10 +122,12 @@ function applyDamage(
         principalImplement: string;
     }
 ) {
-    target.applyCost(
+    await target.applyCost(
         "health",
         damage,
-        foundryApi.format("splittermond.chatCard.damageMessage.consumptionMessage", reporting)
+        reporting.sourceName
+            ? foundryApi.format("splittermond.chatCard.damageMessage.consumptionMessage", reporting)
+            : reporting.principalImplement
     );
     console.log(`Splittermond | ${reporting.sourceName} dealt ${damage.render()} damage to ${target.name}`);
 }

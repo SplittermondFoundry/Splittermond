@@ -30,6 +30,19 @@ describe("Status events on the world clock", () => {
         }
     });
 
+    it("keeps an unlimited event running past 90 occurrences without announcing an expiry", () => {
+        const timer = { start: 0, seconds: Infinity, interval: 15, repeats: -1 };
+        expect(statusEventSchedule(timer, 675, 682.5)).to.include({ first: 91, last: 91, endsAtExpiry: false });
+    });
+
+    it("still respects a timed effect's duration when the repeat count is unlimited", () => {
+        expect(statusEventSchedule({ ...schedule, repeats: -1 }, 100, 500)).to.include({
+            last: 4,
+            times: 4,
+            endsAtExpiry: true,
+        });
+    });
+
     it("does not create events for an empty or invalid interval or zero repetitions", () => {
         for (const interval of [null, 0, -1, Infinity]) {
             expect(statusEventSchedule({ ...schedule, interval }, 100, 101)).to.equal(null);

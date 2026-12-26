@@ -84,8 +84,8 @@ export class SplittermondChatCard extends SplittermondDataModel<SplittermondChat
         super(model);
     }
 
-    async sendToChat() {
-        const content = await render(this.system);
+    async sendToChat(introduction = "") {
+        const content = introduction + (await render(this.system));
 
         const chatData = {
             blind: this.chatOptions.blind,

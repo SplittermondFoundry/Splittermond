@@ -1,13 +1,15 @@
 import { SplittermondActiveEffect } from "module/activeEffect/SplittermondActiveEffect";
+import SplittermondActor from "module/actor/actor";
 import { foundryApi } from "module/api/foundryApi";
 import type { FoundryCombatant } from "module/api/foundryTypes";
 import type { StatusEffectDataModel } from "module/item/dataModel/StatusEffectDataModel";
 import { prepareStatusEffectMessage } from "module/util/chat";
+import { createConditionDamageCard } from "module/util/chat/damageChatMessage/conditionDamageCard";
 import { executeStatusMacro } from "module/util/combatEventMacroExecution";
 import type { FoundryActiveEffect } from "module/api/ActiveEffect";
 import { secondsPerTick } from "module/worldTime/time";
 import type { VirtualToken } from "./VirtualToken";
-import { statusEventSchedule } from "./statusEventSchedule";
+import { snapToInteger, statusEventSchedule } from "./statusEventSchedule";
 
 // The first applicable effect sets the initial cadence, the last to end bounds it.
 export function eventTiming(item: Item, added?: SplittermondActiveEffect) {
@@ -186,6 +188,8 @@ export interface PendingEvent {
     timer: Timer;
     time: number;
     number: number;
+    last: number;
+    period: number;
     token: VirtualToken;
     publicTokenExpiry: boolean;
 }
@@ -199,10 +203,31 @@ export function collectStatusEvents(events: PendingEvent[], actor: Actor, previo
         const token = eventToken(timer, interval, schedule);
         const publicTokenExpiry =
             isExpiryNotice(timer) && actor.isToken && isPublic(actor, foundryApi.getCombatantForActor(actor));
-        for (let number = next; number <= last; number++) {
-            events.push({ actor, timer, time: timer.start + period * number, number, token, publicTokenExpiry });
-        }
+        // Keep only the next deadline for each timer, even after a jump of several days.
+        events.push({
+            actor,
+            timer,
+            time: timer.start + period * next,
+            number: next,
+            last,
+            period,
+            token,
+            publicTokenExpiry,
+        });
     }
+}
+
+function lastForCard(event: PendingEvent, pending: PendingEvent[]) {
+    const { timer, number, last, token, period } = event;
+    if (number === last || timer.repeats !== -1 || token.macroRef?.uuid || !timer.status) return number;
+    const input = (timer.status.system as StatusEffectDataModel).damage.stringInput;
+    if (!input || /[wd]/i.test(input)) return number;
+
+    // A macro can change any actor's next occurrence. Only group identical hits up to that point.
+    const macro = pending.find((other) => other.token.macroRef?.uuid);
+    if (!macro) return last;
+    const beforeMacro = Math.floor(snapToInteger((macro.time - timer.start) / period));
+    return Math.max(number, Math.min(last, beforeMacro));
 }
 
 function byTime(a: PendingEvent, b: PendingEvent) {
@@ -223,11 +248,15 @@ export function dispatchStatusEvents(actors: Actor[], previous: number, now: num
 async function deliverEvents(actors: Actor[], previous: number, now: number) {
     let events: PendingEvent[] = [];
     for (const actor of actors) collectStatusEvents(events, actor, previous, now);
-    events.sort(byTime);
-    for (let i = 0; i < events.length; i++) {
-        const event = events[i];
+    while (events.length) {
+        events.sort(byTime);
+        const event = events.shift()!;
+        const number = lastForCard(event, events);
+        if (number < event.last) {
+            events.push({ ...event, number: number + 1, time: event.timer.start + event.period * (number + 1) });
+        }
         try {
-            const changed = await sendEvent(event);
+            const changed = await sendEvent(event, number);
             if (!changed?.size || event.time >= now) continue;
 
             // Preserve simultaneous events. A different actor's first deadline may now fall within this jump.
@@ -235,14 +264,13 @@ async function deliverEvents(actors: Actor[], previous: number, now: number) {
             for (const actor of changed) {
                 if (actors.includes(actor)) collectStatusEvents(events, actor, event.time, now);
             }
-            events.sort(byTime);
         } catch (error) {
             console.error("Splittermond | Failed to deliver status event", error);
         }
     }
 }
 
-async function sendEvent({ timer, number, token, time }: PendingEvent) {
+async function sendEvent({ timer, number: first, token, time }: PendingEvent, number: number) {
     const { source, status, start } = timer;
     const actor = source.actor;
     if (!actor || (status && lastActivation(timer) >= number)) return;
@@ -264,20 +292,29 @@ async function sendEvent({ timer, number, token, time }: PendingEvent) {
         await status.setFlag("splittermond", "lastStatusEvent", receipt);
     } else if (expiry && hasExpiryMessage(expiry)) return;
     const combatant = foundryApi.getCombatantForActor(actor);
-    if (token.postDescription) {
+    const condition = status && !timer.expiryOnly ? (status.system as StatusEffectDataModel) : undefined;
+    if (token.postDescription || condition?.damage.stringInput) {
         try {
-            const data = await prepareStatusEffectMessage(actor, {
-                virtualToken: token,
-                activationNo: number,
-                maxActivation: token.times,
-                // Drop floating-point noise from the chat label only (e.g. 3 × 1.4 ticks).
-                onTick: Number((token.interval * number).toPrecision(15)),
-            });
-            await foundryApi.createChatMessage({
-                ...data,
-                whisper: eventRecipients(actor, combatant),
-                ...(expiry && { flags: { splittermond: { effectExpiry: expiry } } }),
-            });
+            const whisper = eventRecipients(actor, combatant);
+            const data =
+                token.postDescription &&
+                (await prepareStatusEffectMessage(actor, {
+                    virtualToken: token,
+                    activationNo: number,
+                    maxActivation: token.times,
+                    // Drop floating-point noise from the chat label only (e.g. 3 × 1.4 ticks).
+                    onTick: Number((token.interval * number).toPrecision(15)),
+                }));
+            if (condition?.damage.stringInput && actor instanceof SplittermondActor) {
+                const card = await createConditionDamageCard(actor, token.name, condition, whisper, number - first + 1);
+                await card.sendToChat(data ? data.content : "");
+            } else if (data) {
+                await foundryApi.createChatMessage({
+                    ...data,
+                    whisper,
+                    ...(expiry && { flags: { splittermond: { effectExpiry: expiry } } }),
+                });
+            }
         } catch (error) {
             console.error("Splittermond | Failed to post status message", error);
         }

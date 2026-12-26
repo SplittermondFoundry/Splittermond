@@ -5,6 +5,7 @@ import { TEMPLATE_BASE_PATH } from "module/data/SplittermondApplication";
 import { splittermond } from "module/config/index.js";
 import { renderDegreesOfSuccess } from "module/util/chat/renderDegreesOfSuccess.js";
 import { ChatMessage } from "module/api/ChatMessage.ts";
+import { statusTitle } from "module/combat/VirtualToken";
 
 export const Chat = {
     canEditMessageOf,
@@ -235,13 +236,13 @@ export async function prepareStatusEffectMessage(actor, data) {
     let templateContext = {
         ...data,
         actions: [],
-        title: virtualToken.statusId ? `${virtualToken.name} ${virtualToken.level}` : virtualToken.name,
+        title: statusTitle(virtualToken),
         subtitle: virtualToken.expiryOnly
             ? foundryApi.localize("splittermond.combatEffect.statusEffectActivated.expired")
             : foundryApi.format(`splittermond.combatEffect.statusEffectActivated.${subtitleKey}`, {
                   onTick,
                   activationNo,
-                  maxActivation: virtualToken.times,
+                  maxActivation: Number.isFinite(virtualToken.times) ? virtualToken.times : "∞",
               }),
     };
 
@@ -255,8 +256,6 @@ export async function prepareStatusEffectMessage(actor, data) {
             },
         });
     }
-
-    //TODO add actions based on the status effect to allow per-button execution for effect
 
     let statusEffectData = {
         user: foundryApi.currentUser.id,

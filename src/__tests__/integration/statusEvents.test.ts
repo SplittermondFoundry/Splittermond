@@ -2,12 +2,18 @@ import type { QuenchBatchContext } from "@ethaks/fvtt-quench";
 import { expect } from "chai";
 import type SplittermondActor from "module/actor/actor";
 import { foundryApi } from "module/api/foundryApi";
+import { SplittermondChatMessage } from "module/data/SplittermondChatMessage";
+import { DamageMessage } from "module/util/chat/damageChatMessage/DamageMessage";
+import { handleLocalChatAction } from "module/util/chat/SplittermondChatCard";
+import StatusEffectItemSheet from "module/item/sheets/StatusEffectItemSheet";
 import { collectStatusEvents, type PendingEvent } from "module/combat/worldTimeEvents";
 import sinon from "sinon";
 import {
     createCountingMacro,
     createStatusMacro,
+    damageMessages,
     dropCondition,
+    dropStatusItem,
     expectStatusMessages as expectMessages,
     statusMessages as messages,
 } from "./conditionFixtures";
@@ -21,6 +27,14 @@ const frightened = { name: "Angsterfüllt", id: "gzmLLIA2iubCUVUD" };
 const blinded = { name: "Geblendet", id: "uyXtwhA8wKPVHsHy" };
 const bleeding = { name: "Blutend", id: "JTXYbkUACGEKDGt1", times: 4 };
 const burning = { name: "Brennend", id: "3YkS4JJANi0QBMaS", times: 6 };
+
+function damageCard(actor: Actor, index = 0) {
+    const message = damageMessages(actor)[index];
+    if (!(message instanceof SplittermondChatMessage) || !(message.system instanceof DamageMessage)) {
+        throw new Error(`Missing damage card ${index + 1} for ${actor.name}`);
+    }
+    return message.system;
+}
 
 function timedBonus(name: string, value: number) {
     return {
@@ -554,6 +568,7 @@ export function statusEventTests(this: Mocha.Suite, { it }: QuenchBatchContext) 
                 await foundryApi.time.advance(23);
                 await expectMessages(actor, 2);
                 expect(messages(actor)[1].content).to.include("remove-status");
+                expect(damageMessages(actor)).to.have.length(1);
             })
         )
     );
@@ -818,6 +833,181 @@ export function statusEventTests(this: Mocha.Suite, { it }: QuenchBatchContext) 
         )
     );
 
+    it(
+        "persists the damage fields from the properties tab and rolls without posting the description",
+        withWorldTimeClock(
+            withActor(async (actor) => {
+                const [item] = await actor.createEmbeddedDocuments("Item", [
+                    {
+                        type: "statuseffect",
+                        name: "Pulse",
+                        system: { combatEvent: { interval: 2, repeats: 1, postDescription: false } },
+                    },
+                ]);
+                await foundryApi.time.advance(0.5);
+                const sheet = new StatusEffectItemSheet({ document: item });
+                try {
+                    await sheet.render(true);
+                    const form = sheet.element;
+                    const input = form.querySelector<HTMLInputElement>('[name="system.damage.stringInput"]')!;
+                    input.value = "1HL+1W1";
+                    form.querySelector<HTMLSelectElement>('[name="system.damageType"]')!.value = "fire";
+                    form.querySelector<HTMLSelectElement>('[name="system.costType"]')!.value = "E";
+                    form.querySelector<HTMLInputElement>('[name="system.ignoreDamageReduction"]')!.checked = true;
+                    form.querySelector<HTMLInputElement>('[name="system.features.innateFeatures"]')!.value =
+                        "Durchdringung 2";
+                    input.dispatchEvent(new Event("change", { bubbles: true }));
+                    await passesEventually(() => expect(item.toObject().system.damage.stringInput).to.equal("1HL+1W1"));
+                } finally {
+                    await sheet.close();
+                }
+
+                expect(item.toObject().system.combatEvent.postDescription).to.be.false;
+                await foundryApi.time.advance(0.5);
+                await passesEventually(() => expect(damageMessages(actor)).to.have.length(1), 5000);
+                expect(messages(actor)).to.be.empty;
+                const event = damageCard(actor).damageEvent;
+                expect(event.costBase.costType).to.equal("E");
+                expect(event.ignoreDamageReduction).to.be.true;
+                expect(event.implements[0]).to.include({ damageType: "fire", ignoredReduction: 2 });
+                expect(event.totalDamage()).to.equal(actor.healthPointsPerLevel.calculateSync() + 1);
+            })
+        )
+    );
+
+    it(
+        "applies a private bleeding card only to its unlinked token after the item is removed",
+        withWorldTimeClock(
+            withUnlinkedToken(async (token) => {
+                await token.update({ hidden: true });
+                const actor = token.actor as SplittermondActor;
+                const effect = await dropCondition(actor, bleeding);
+                await effect.item!.update({ "system.level": 2 });
+                await foundryApi.time.advance(7.5);
+                await expectMessages(actor, 1);
+                const [card] = damageMessages(actor);
+                expect(card.whisper).to.have.members(
+                    foundryApi.users.filter((user) => user.isGM).map((user) => user.id)
+                );
+                expect(actor.system.health.consumed.value).to.equal(0);
+                expect(damageCard(actor).damageEvent.ignoreDamageReduction).to.be.true;
+                await actor.deleteEmbeddedDocuments("Item", [effect.item!.id]);
+
+                const setting = "displayDamageDialog";
+                const previous = foundryApi.settings.get("splittermond", setting);
+                try {
+                    await foundryApi.settings.set("splittermond", setting, "never");
+                    await handleLocalChatAction({ localaction: "applyConditionDamage" }, card.id);
+                } finally {
+                    await foundryApi.settings.set("splittermond", setting, previous);
+                }
+
+                expect(actor.system.health.consumed.value).to.equal(6);
+                expect(foundryApi.collections.actors.get(actor.id)!.system.health.consumed.value).to.equal(0);
+            })
+        )
+    );
+
+    for (const [level, id, seconds] of [
+        [1, "06CK7vOEpuVuUyI5", 86400],
+        [2, "x8n4QviYsEFbZ3hg", 3600],
+        [3, "Ft7TgYfKjMb8xWVe", 7.5],
+    ] as const) {
+        it(
+            `charges one full health level per ${seconds} seconds for Sterbend ${level}`,
+            withWorldTimeClock(
+                withActor(async (actor) => {
+                    const name = `Sterbend ${level}`;
+                    await dropStatusItem(actor, { name, id });
+                    await foundryApi.time.advance(seconds - 0.5);
+                    expect(damageMessages(actor)).to.be.empty;
+                    await foundryApi.time.advance(0.5);
+                    await expectMessages(actor, 1);
+
+                    const event = damageCard(actor).damageEvent;
+                    expect(event.totalDamage()).to.equal(actor.healthPointsPerLevel.calculateSync());
+                    expect(event.ignoreDamageReduction).to.be.true;
+                    expect(messages(actor)[0].content)
+                        .to.include(name)
+                        .and.not.include(name + " " + level);
+                    expect(actor.getVirtualStatusTokens()[0]).to.include({
+                        interval: 2 * seconds,
+                        completed: 1,
+                        times: Infinity,
+                    });
+                })
+            )
+        );
+    }
+
+    it(
+        "groups a full hour of unlimited health loss and resumes after the last delivered interval",
+        withWorldTimeClock(
+            withActor(async (actor) => {
+                await dropStatusItem(actor, { name: "Sterbend 3", id: "Ft7TgYfKjMb8xWVe" });
+                await foundryApi.time.advance(3600);
+                await expectMessages(actor, 1);
+                const summary = damageCard(actor).getData();
+                expect(summary.formulaToDisplay).to.include("480 × 1GS");
+                expect(summary.total).to.equal(480 * actor.healthPointsPerLevel.calculateSync());
+                expect(summary.actions.map((a) => a.data.localAction)).to.deep.equal([
+                    "applyConditionDamage",
+                    "applyAllConditionDamage",
+                ]);
+
+                await foundryApi.time.advance(-15);
+                await foundryApi.time.advance(22.5);
+                await expectMessages(actor, 2);
+                expect(damageCard(actor, 1).condition?.occurrences).to.equal(1);
+                expect(actor.getVirtualStatusTokens()[0].completed).to.equal(481);
+            })
+        )
+    );
+
+    it(
+        "starts a new group when a macro changes the damage during a time jump",
+        withWorldTimeClock(
+            withActor(async (actor) => {
+                await using macro = await createStatusMacro(
+                    'await actor.items.getName("Pulse").update({"system.damage.stringInput": "5"})'
+                );
+                await actor.createEmbeddedDocuments("Item", [
+                    {
+                        type: "statuseffect",
+                        name: "Pulse",
+                        system: { damage: { stringInput: "3" }, combatEvent: { interval: 2, repeats: -1 } },
+                    },
+                ]);
+                const trigger = await addSilentTrigger(actor, "Increase damage", macro.uuid);
+                await trigger.update({ "system.combatEvent.interval": 5 });
+
+                await foundryApi.time.advance(4);
+                await expectMessages(actor, 2);
+
+                expect(damageCard(actor).getData()).to.include({ total: 6, formulaToDisplay: "2 × 3" });
+                expect(damageCard(actor, 1).getData()).to.include({ total: 10, formulaToDisplay: "2 × 5" });
+            })
+        )
+    );
+
+    it(
+        "keeps separate dice rolls per interval and per level for burning",
+        withWorldTimeClock(
+            withActor(async (actor) => {
+                const effect = await dropCondition(actor, burning);
+                await effect.item!.update({ "system.level": 2, "system.combatEvent.repeats": -1 });
+                await foundryApi.time.advance(15);
+                await expectMessages(actor, 2);
+                for (const index of [0, 1]) {
+                    const event = damageCard(actor, index).damageEvent;
+                    expect(event.formulaToDisplay).to.equal("2W6");
+                    expect(event.implements[0].damageType).to.equal("fire");
+                    expect(event.ignoreDamageReduction).to.be.false;
+                }
+            })
+        )
+    );
+
     for (const condition of [bleeding, burning]) {
         it(
             `delivers all ${condition.times} occurrences of ${condition.name} once across synchronization, rewind and a large jump`,
@@ -837,7 +1027,10 @@ export function statusEventTests(this: Mocha.Suite, { it }: QuenchBatchContext) 
                     expect(effect.duration.expired).to.equal(true);
 
                     const cards = messages(actor);
+                    expect(damageMessages(actor)).to.have.length(condition.times);
                     for (const [i, card] of cards.entries()) {
+                        expect(card.type).to.equal("damageMessage");
+                        expect(card.content).to.include("applyConditionDamage");
                         expect(card.content).to.include(condition.name);
                         expect(card.content).to.include(`${(i + 1) * 15}`);
                         expect(card.content.includes("remove-status")).to.equal(i === condition.times - 1);
@@ -907,6 +1100,7 @@ export function statusEventTests(this: Mocha.Suite, { it }: QuenchBatchContext) 
                 await using macro = await createCountingMacro();
                 await effect.item!.update({
                     "system.combatEvent.postDescription": false,
+                    "system.damage.stringInput": "",
                     "system.combatEvent.macroRef.uuid": macro.uuid,
                 });
                 await foundryApi.time.advance(7.5);
@@ -915,6 +1109,7 @@ export function statusEventTests(this: Mocha.Suite, { it }: QuenchBatchContext) 
                 await foundryApi.time.advance(15);
                 await passesEventually(() => expect(actor.getFlag("splittermond", "eventCount")).to.equal(2), 5000);
                 expect(messages(actor)).to.be.empty;
+                expect(damageMessages(actor)).to.be.empty;
             })
         )
     );

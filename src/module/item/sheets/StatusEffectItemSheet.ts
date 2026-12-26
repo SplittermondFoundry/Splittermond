@@ -3,6 +3,7 @@ import { foundryApi } from "module/api/foundryApi";
 import { isMacro } from "module/api/Macro";
 import type { ApplicationFormConfiguration } from "module/api/Application";
 import type { StatusEffectDataModelType } from "module/item/dataModel/StatusEffectDataModel";
+import { isConditionDamage } from "module/util/damage/conditionDamage";
 
 interface MacroDropPayload {
     type: string;
@@ -40,8 +41,26 @@ export default class StatusEffectItemSheet extends SplittermondItemEffectsSheet 
         });
     }
 
+    override _prepareSubmitData(
+        event: SubmitEvent,
+        form: HTMLFormElement,
+        formData: { object: Record<string, unknown> },
+        updateObject: object = {}
+    ) {
+        // An unchecked checkbox with an explicit value submits null, restoring the field's default.
+        for (const box of form.querySelectorAll<HTMLInputElement>('input[type="checkbox"][name^="system."]')) {
+            formData.object[box.name] = box.checked;
+        }
+        return super._prepareSubmitData(event, form, formData, updateObject);
+    }
+
     protected async _onSubmitForm(formConfig: ApplicationFormConfiguration, event: Event | SubmitEvent): Promise<void> {
         const form = isFormElement(event.currentTarget) ? event.currentTarget : null;
+        if (form && !isConditionDamage(this.#readField(form, "system.damage.stringInput").trim())) {
+            event.preventDefault();
+            foundryApi.warnUser("splittermond.combatEffect.invalidDamage");
+            return;
+        }
         const system = this.item.system as Partial<StatusEffectDataModelType>;
         const previousUuid = system.combatEvent?.macroRef?.uuid ?? null;
         const submittedUuid = form ? this.#readField(form, MACRO_UUID_FIELD) : null;

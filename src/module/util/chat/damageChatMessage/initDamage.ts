@@ -72,6 +72,12 @@ interface DamageRollOptions {
     costBase: CostBase;
     grazingHitPenalty: number;
     ignoreDamageReduction?: boolean;
+    condition?: {
+        target: AgentReference;
+        whisper: string[];
+        occurrences: number;
+        healthFormula?: string;
+    };
 }
 
 async function rollFromDamageRoll(
@@ -82,20 +88,23 @@ async function rollFromDamageRoll(
     const evaluatedImplements = await evaluateImplements(damages);
     const damageImplements = await mapToDamageImplements(evaluatedImplements);
     const totalRoll = evaluatedImplements.evaluatedRoll;
+    const condition = damageRollOptions.condition;
+    const formula = toDisplayFormula(asString(condense(mapRoll(totalRoll))));
     const damageEvent = new DamageEvent({
-        causer: speaker ? AgentReference.initialize(speaker) : null,
+        causer: speaker && !condition ? AgentReference.initialize(speaker) : null,
         _costBase: damageRollOptions.costBase,
-        formulaToDisplay: toDisplayFormula(asString(condense(mapRoll(totalRoll)))),
+        formulaToDisplay: condition?.healthFormula ? `${condition.healthFormula} (${formula})` : formula,
         tooltip: await totalRoll.getTooltip(),
         implements: damageImplements,
         grazingHitPenalty: damageRollOptions.grazingHitPenalty,
         ignoreDamageReduction: damageRollOptions.ignoreDamageReduction ?? false,
     });
 
-    return SplittermondChatCard.create(speaker, DamageMessage.initialize(damageEvent, evaluatedImplements.features), {
+    const message = DamageMessage.initialize(damageEvent, evaluatedImplements.features, condition);
+    return SplittermondChatCard.create(speaker, message, {
         type: "damageMessage",
         style: foundryApi.chatMessageStyles.OTHER,
-        whisper: [],
+        whisper: condition?.whisper ?? [],
         blind: false,
         rolls: [totalRoll],
     });

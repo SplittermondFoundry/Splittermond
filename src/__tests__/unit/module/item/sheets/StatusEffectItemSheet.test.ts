@@ -167,6 +167,21 @@ describe("StatusEffectItemSheet — _onSubmitForm macroRef.uuid resolution", () 
         return { sheet, update };
     }
 
+    it("keeps an invalid damage formula on the sheet without submitting or changing the macro", async () => {
+        const { sheet, update } = makeSheet(null);
+        const submit = stubSuperSubmitForm();
+        const warn = sandbox.stub(foundryApi, "warnUser");
+        const form = makeForm({ "system.damage.stringInput": "1GS + invalid" });
+        const event = { ...makeSubmitEvent(form), preventDefault: sandbox.stub() };
+
+        await (sheet as unknown as WithSubmitForm)._onSubmitForm({}, event);
+
+        sinon.assert.calledOnce(event.preventDefault);
+        sinon.assert.calledOnce(warn);
+        sinon.assert.notCalled(submit);
+        sinon.assert.notCalled(update);
+    });
+
     it("persists the resolved macro name via item.update when the typed uuid changes", async () => {
         const { sheet, update } = makeSheet("Macro.old");
         stubSuperSubmitForm();

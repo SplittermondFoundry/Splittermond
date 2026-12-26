@@ -19,6 +19,7 @@ import type SplittermondWeaponItem from "module/item/weapon";
 import SplittermondItemSheet from "module/item/sheets/item-sheet";
 import SplittermondSpellSheet from "module/item/sheets/spell-sheet";
 import SplittermondAttackSheet from "module/item/sheets/attack-sheet";
+import StatusEffectItemSheet from "module/item/sheets/StatusEffectItemSheet";
 import type SplittermondEquipmentItem from "module/item/equipment";
 import { addModifierEffects, isGenerated } from "module/activeEffect/effectBuilder";
 import { getAddModifier } from "module/item/item";
@@ -229,6 +230,7 @@ export function itemTest(this: any, context: QuenchBatchContext) {
             ["weapon", SplittermondWeaponSheet],
             ["npcattack", SplittermondAttackSheet],
             ["spell", SplittermondSpellSheet],
+            ["statuseffect", StatusEffectItemSheet],
         ] as const) {
             it(`saves and clears the reduction setting on the ${type} sheet`, async () => {
                 const item = await createItem(type);
