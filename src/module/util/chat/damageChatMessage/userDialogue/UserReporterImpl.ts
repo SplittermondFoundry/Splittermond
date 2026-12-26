@@ -88,7 +88,7 @@ export class UserReporterImpl implements UserReporter {
                 record.immunity = this.immunity ?? record.immunity;
                 return record;
             }),
-            totalDamage: this.totalDamage,
+            totalDamage: this.immunity ? CostModifier.zero : this.totalDamage,
             overriddenReduction: this.immunity ? CostModifier.zero : this.overriddenReduction,
             totalFromImplements: this.immunity ? CostModifier.zero : this.totalFromImplements,
         };

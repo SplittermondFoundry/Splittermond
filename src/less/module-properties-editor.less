@@ -38,6 +38,12 @@
             padding-right: 7px;
             margin-top: 7px;
         }
+
+        > label:has(+ input[name$=".ignoreDamageReduction"]),
+        > input[name$=".ignoreDamageReduction"] {
+            align-self: center;
+            margin-block: 0;
+        }
     }
 }
 

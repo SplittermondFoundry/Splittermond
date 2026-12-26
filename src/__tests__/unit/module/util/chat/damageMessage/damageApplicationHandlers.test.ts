@@ -20,6 +20,27 @@ describe("damageApplicationHandlers", () => {
     afterEach(() => sandbox.restore());
 
     describe("applyDamageToTargets", () => {
+        for (const ignoreDamageReduction of [false, true]) {
+            const mode = ignoreDamageReduction ? "ignored" : "applied";
+            it(`offers zero damage for an immune target when damage reduction is ${mode}`, async () => {
+                sandbox.stub(foundryApi, "currentUser").get(() => createMockUser(sandbox, 1));
+                sandbox
+                    .stub(foundryApi.hooks, "call")
+                    .withArgs("splittermond.damage.onEventImmunity", sinon.match.any, sinon.match.any, sinon.match.any)
+                    .callsFake((_, __, ___, immunities) => immunities.push({ name: "Betäubungsimmunität" }));
+                const event = createDamageEvent(sandbox, { implements: [createDamageImplement(6, 0)] });
+                event.updateSource({ ignoreDamageReduction });
+                const dialog = mockDialog(sandbox, "Aborted");
+
+                await damageHandlers.applyDamageToTargets(event);
+
+                const [report] = dialog.getUserAdjustedDamage.firstCall.args;
+                expect(report.records[0].immunity?.name).to.equal("Betäubungsimmunität");
+                expect(report.totalFromImplements.length).to.equal(0);
+                expect(report.totalDamage.length).to.equal(0);
+            });
+        }
+
         it("should warn user if no target is selected", async () => {
             const warnUser = sandbox.stub(foundryApi, "warnUser");
             sandbox.stub(foundryApi, "currentUser").get(() => createMockUser(sandbox, 0));
