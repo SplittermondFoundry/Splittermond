@@ -19,6 +19,7 @@
 
 ### Fixes
 
+- Bei Angriffs- und Zauberproben können Eigentümer die Aktionen ihrer Figur auch ohne Tokenauswahl oder zugewiesenen Charakter nutzen. Die Spielleitung prüft die aktuellen Rechte bei jeder angeforderten Aktion.
 - Werden einer Figur auf demselben Client kurz hintereinander Ticks hinzugefügt, erhöht sich die Initiative um die volle Summe.
 - Zeitlich begrenzte Effekte starten auch beim Übernehmen eines Items auf den Charakterbogen. Beim Zurückstellen der Initiative werden Modifikatoren und erzwungene Wurfarten für die verbleibende Dauer wieder wirksam.
 - Beim Umbenennen eines Effekts auf einer Item-Vorlage bleiben Dauer, Zeiteinheit und Ablauf am Tickende erhalten.

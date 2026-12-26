@@ -27,6 +27,12 @@ export class AgentReference extends SplittermondDataModel<DataModelSchemaType<ty
         }
     }
 
+    refersTo(actor: Actor): boolean {
+        return agentIsTokenActor(actor)
+            ? this.type === "token" && this.sceneId === actor.parent.parent.id && this.id === actor.parent.id
+            : this.type === "actor" && this.id === actor.id;
+    }
+
     getAgent(): SplittermondActor {
         const agent = this.#getActor();
         if (!agent) {

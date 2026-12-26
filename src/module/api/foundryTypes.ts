@@ -58,6 +58,7 @@ export interface User {
     get character(): Actor | null;
     /** @internal*/
     set character(actor: Actor | null);
+    query(name: string, data: object): Promise<unknown>;
 }
 
 export interface Socket {
@@ -222,6 +223,7 @@ declare global {
     }
 
     const CONFIG: {
+        queries: Record<string, (data: unknown, context: { user: User | undefined }) => Promise<unknown>>;
         time: { roundTime: number; turnTime: number };
         Item: {
             documentClass: Function;

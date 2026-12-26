@@ -13,6 +13,7 @@ describe("getBestActor", () => {
     it("should return an actor for token", () => {
         const sampleToken = { scene: "scene", token: "token", actor: "actor", alias: "alias" };
         const actor = sinon.createStubInstance(SplittermondActor);
+        Object.defineProperty(actor, "isOwner", { value: true });
         const agentMock = {
             documentName: "Token",
             parent: { id: "2", documentName: "Scene" },
@@ -35,6 +36,7 @@ describe("getBestActor", () => {
             const speaker = { scene: "scene", token, actor: "actor", alias: "alias" };
             const agentMock = {
                 documentName: "Actor",
+                isOwner: true,
                 parent: undefined,
                 id: "1",
                 items: new Map(),
@@ -56,6 +58,7 @@ describe("getBestActor", () => {
         const invalidToken = { documentName: "Token", id: "token" } as TokenDocument;
         const actor = {
             documentName: "Actor",
+            isOwner: true,
             id: "actor",
         } as SplittermondActor;
         sandbox.stub(foundryApi, "getSpeaker").returns(speaker);
@@ -70,6 +73,21 @@ describe("getBestActor", () => {
         expect(result.id).to.equal(actor.id);
         expect(result.sceneId).to.be.null;
         expect(result.type).to.equal("actor");
+    });
+
+    it("rejects a profile character the player no longer owns for local chat actions", () => {
+        const actor = sinon.createStubInstance(SplittermondActor);
+        Object.defineProperties(actor, {
+            documentName: { value: "Actor" },
+            id: { value: "former-character" },
+            isOwner: { value: false },
+        });
+        sandbox
+            .stub(foundryApi, "getSpeaker")
+            .returns({ scene: "scene", token: null, actor: actor.id, alias: "alias" });
+        sandbox.stub(foundryApi, "getSpeakerActor").returns(actor);
+
+        expect(() => referencesUtils.findBestUserActor()).to.throw(Error);
     });
 
     it("should throw exception if no actor can be derived from the speaker", () => {

@@ -481,6 +481,18 @@ export function foundryTypeDeclarationsTest(context: QuenchBatchContext) {
     });
 
     describe("User", () => {
+        it("provides the requesting user independently of the query data", async () => {
+            const name = `splittermond.test.${crypto.randomUUID()}`;
+            foundryApi.queries[name] = async (_data, { user }) => user?.id;
+            try {
+                const sender = await foundryApi.currentUser.query(name, { userId: "other" });
+
+                expect(sender).to.equal(foundryApi.currentUser.id);
+            } finally {
+                delete foundryApi.queries[name];
+            }
+        });
+
         ["isGM", "active", "id", "targets", "name"].forEach((property) => {
             it(`should have a property called ${property}`, () => {
                 expect(foundryApi.currentUser, `User does not have ${property}`).to.have.property(property);
