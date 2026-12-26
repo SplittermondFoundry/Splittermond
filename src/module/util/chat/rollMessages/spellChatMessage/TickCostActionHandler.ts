@@ -1,6 +1,13 @@
 import { DataModelSchemaType, fields, SplittermondDataModel } from "module/data/SplittermondDataModel";
 import { ActionHandler, ActionInput, DegreeOfSuccessOptionSuggestion, ValuedAction } from "./interfaces";
-import { configureUseAction, configureUseOption, DegreeOfSuccessAction, payTickCost } from "../ChatMessageUtils";
+import {
+    configureUseAction,
+    configureUseOption,
+    DegreeOfSuccessAction,
+    type DegreeOfSuccessOptionInput,
+    isPayingTickCost,
+    payTickCost,
+} from "../ChatMessageUtils";
 import { NumberDegreeOfSuccessOptionField } from "../NumberDegreeOfSuccessOptionField";
 import { AgentReference } from "module/data/references/AgentReference";
 import { splittermond } from "module/config";
@@ -45,9 +52,9 @@ export class TickCostActionHandler extends SplittermondDataModel<TickCostActionH
 
     public readonly handlesDegreeOfSuccessOptions = ["castDurationUpdate"] as const;
 
-    useDegreeOfSuccessOption(degreeOfSuccessOptionData: any): DegreeOfSuccessAction {
+    useDegreeOfSuccessOption(degreeOfSuccessOptionData: DegreeOfSuccessOptionInput): DegreeOfSuccessAction {
         return configureUseOption()
-            .withUsed(() => this.used)
+            .withUsed(() => this.used || isPayingTickCost(this))
             .withIsOption(() => this.isOption)
             .withHandlesOptions(this.handlesDegreeOfSuccessOptions)
             .whenAllChecksPassed((degreeOfSuccessOptionData) => {

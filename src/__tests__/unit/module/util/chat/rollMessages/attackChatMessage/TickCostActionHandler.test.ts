@@ -45,8 +45,10 @@ describe("TickCostActionHandler", () => {
 
             await underTest.useAction({ action: "advanceToken" });
 
-            expect(underTest.actorReference.getAgent().addTicks.called).to.be.true;
-            expect(underTest.actorReference.getAgent().addTicks.calledWith(3, "", false)).to.be.true;
+            sinon.assert.calledOnceWithExactly(underTest.actorReference.getAgent().addTicks, 3, {
+                askPlayer: false,
+                requireUniqueCombatant: true,
+            });
         });
 
         it("charges once for simultaneous clicks and marks the action used only after booking", async () => {

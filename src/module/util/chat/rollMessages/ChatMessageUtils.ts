@@ -34,24 +34,24 @@ interface TickCostAction {
     updateSource(data: { used: boolean }): void;
 }
 
-const pendingTickCosts = new WeakMap<TickCostAction, Promise<void>>();
+const pendingTickCosts = new WeakSet<TickCostAction>();
+
+export function isPayingTickCost(action: TickCostAction): boolean {
+    return pendingTickCosts.has(action);
+}
 
 export async function payTickCost(action: TickCostAction): Promise<void> {
-    // Every click triggers a chat update. Concurrent clicks must wait for the same result.
-    const pending = pendingTickCosts.get(action);
-    if (pending) return pending;
-
-    const payment = charge();
-    pendingTickCosts.set(action, payment);
+    if (isPayingTickCost(action)) return;
+    pendingTickCosts.add(action);
     try {
-        await payment;
+        // The GM processing the card may be viewing a different encounter.
+        const paid = await action.actorReference.getAgent().addTicks(action.tickCost, {
+            askPlayer: false,
+            requireUniqueCombatant: true,
+        });
+        if (paid) action.updateSource({ used: true });
     } finally {
         pendingTickCosts.delete(action);
-    }
-
-    async function charge() {
-        const paid = await action.actorReference.getAgent().addTicks(action.tickCost, "", false);
-        if (paid) action.updateSource({ used: true });
     }
 }
 

@@ -154,12 +154,16 @@ export const foundryApi = new (class FoundryApi {
         return game.combat;
     }
 
+    isCombatantForActor(combatant: FoundryCombatant & { readonly actor?: Actor | null }, actor: Actor): boolean {
+        // Unlinked tokens share their base actor's ID, but have independent initiatives.
+        return combatant.actor === actor;
+    }
+
     getUniqueCombatantForActor(actor: Actor): FoundryCombatant | null {
         let match: FoundryCombatant | null = null;
         for (const combat of this.combats) {
             for (const combatant of combat.combatants) {
-                // Unlinked tokens share their base actor's ID, but have independent initiatives.
-                if (combatant.actor !== actor) continue;
+                if (!this.isCombatantForActor(combatant, actor)) continue;
                 if (match) return null;
                 match = combatant;
             }

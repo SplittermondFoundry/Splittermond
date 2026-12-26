@@ -10,6 +10,7 @@ import ModifierManager from "./modifiers/modifier-manager";
 import type { BonusGrant } from "./bonusPool";
 import type { PrimaryCost } from "module/util/costs/PrimaryCost";
 import type { VirtualToken } from "../combat/VirtualToken";
+import type { AddTicksOptions } from "../combat/addTicks";
 import type { ItemType } from "module/config/itemTypes";
 import type { FoundryChatMessage } from "module/api/ChatMessage";
 import type { ExpressionBundle, ValueBundle } from "module/util/util";
@@ -78,7 +79,7 @@ declare class SplittermondActor extends Actor {
     async rollMagicFumble(eg: number, costs?: string, skill?: SplittermondSkill, askUser = true): Promise<void>;
     async rollAttackFumble(): Promise<FoundryChatMessage>;
 
-    async addTicks(value: number, message?: string, askPlayer?: boolean): Promise<boolean>;
+    async addTicks(value: number, messageOrOptions?: string | AddTicksOptions, askPlayer?: boolean): Promise<boolean>;
 
     applyCost(type: "health" | "focus", primaryCost: PrimaryCost, description: string): Promise<void>;
 

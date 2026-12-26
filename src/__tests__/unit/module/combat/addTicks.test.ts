@@ -70,12 +70,19 @@ describe("addTicks", () => {
         sinon.assert.notCalled(combat.setInitiative);
     });
 
+    it("does not charge a different encounter just because the dialog is skipped", async () => {
+        sandbox.stub(foundryApi, "combat").get(() => null);
+
+        expect(await SplittermondActor.prototype.addTicks.call(actor, 3, "", false)).to.be.false;
+        sinon.assert.notCalled(combat.setInitiative);
+    });
+
     it("charges the only matching combatant regardless of the viewed encounter", async () => {
         const viewed = createCombat(sandbox.createStubInstance(SplittermondActor));
         combats.unshift(viewed);
         sandbox.stub(foundryApi, "combat").get(() => viewed);
 
-        expect(await addTicks(actor, 3, { askPlayer: false })).to.be.true;
+        expect(await addTicks(actor, 3, { askPlayer: false, requireUniqueCombatant: true })).to.be.true;
         expect(combatant.initiative).to.equal(13);
         sinon.assert.notCalled(viewed.setInitiative);
     });
@@ -85,7 +92,7 @@ describe("addTicks", () => {
         other.combatants[0].initiative = null;
         combats.push(other);
 
-        expect(await addTicks(actor, 3, { askPlayer: false })).to.be.false;
+        expect(await addTicks(actor, 3, { askPlayer: false, requireUniqueCombatant: true })).to.be.false;
         sinon.assert.notCalled(combat.setInitiative);
         sinon.assert.notCalled(other.setInitiative);
     });
@@ -94,7 +101,7 @@ describe("addTicks", () => {
         combat = createCombat(actor, actor);
         combats = [combat];
 
-        expect(await addTicks(actor, 3, { askPlayer: false })).to.be.false;
+        expect(await addTicks(actor, 3, { askPlayer: false, requireUniqueCombatant: true })).to.be.false;
         sinon.assert.notCalled(combat.setInitiative);
     });
 

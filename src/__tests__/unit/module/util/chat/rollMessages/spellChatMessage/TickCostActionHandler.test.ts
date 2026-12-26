@@ -147,6 +147,24 @@ describe("TickCostActionHandler", () => {
     });
 
     describe("Consuming ticks", () => {
+        const chatOptions = { askPlayer: false, requireUniqueCombatant: true };
+
+        it("locks the release cost during booking and unlocks it after a failed attempt", async () => {
+            const handler = setUpTickActionHandler(sandbox);
+            handler.actorReference.getAgent().addTicks.resolves(false);
+            const reduction = { action: "castDurationUpdate", multiplicity: "1" };
+
+            const booking = handler.useAction({ action: "advanceToken" });
+            const concurrent = handler.useDegreeOfSuccessOption(reduction);
+            concurrent.action();
+            await booking;
+
+            expect(concurrent.usedDegreesOfSuccess).to.equal(0);
+            expect(handler.tickCost).to.equal(3);
+            handler.useDegreeOfSuccessOption(reduction).action();
+            expect(handler.tickCost).to.equal(2);
+        });
+
         it("keeps the action available after an unsuccessful booking and allows a retry", async () => {
             const handler = setUpTickActionHandler(sandbox);
             const addTicks = handler.actorReference.getAgent().addTicks;
@@ -168,7 +186,7 @@ describe("TickCostActionHandler", () => {
 
             expect(actions).to.have.length(1);
             await underTest.useAction({ action: "advanceToken" });
-            expect(underTest.actorReference.getAgent().addTicks.calledOnceWithExactly(3, "", false)).to.be.true;
+            sinon.assert.calledOnceWithExactly(underTest.actorReference.getAgent().addTicks, 3, chatOptions);
         });
 
         it("should disable all options after consuming ticks", async () => {
@@ -189,8 +207,7 @@ describe("TickCostActionHandler", () => {
 
             await underTest.useAction({ action: "advanceToken" });
 
-            expect(underTest.actorReference.getAgent().addTicks.called).to.be.true;
-            expect(underTest.actorReference.getAgent().addTicks.calledWith(3, "", false)).to.be.true;
+            sinon.assert.calledOnceWithExactly(underTest.actorReference.getAgent().addTicks, 3, chatOptions);
         });
 
         it("should respect cost reductions", async () => {
@@ -199,7 +216,7 @@ describe("TickCostActionHandler", () => {
             underTest.useDegreeOfSuccessOption({ action: "castDurationUpdate", multiplicity: "2" }).action();
             await underTest.useAction({ action: "advanceToken" });
 
-            expect(underTest.actorReference.getAgent().addTicks.calledWith(1, "", false)).to.be.true;
+            sinon.assert.calledOnceWithExactly(underTest.actorReference.getAgent().addTicks, 1, chatOptions);
         });
 
         it("charges once for simultaneous clicks and marks the action used only after booking", async () => {

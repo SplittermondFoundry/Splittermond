@@ -5,9 +5,10 @@ import type { FoundryCombatant } from "module/api/foundryTypes";
 import { CombatPauseType } from "module/combat";
 import SplittermondCombat from "module/combat/combat";
 
-interface AddTicksOptions {
+export interface AddTicksOptions {
     message?: string;
     askPlayer?: boolean;
+    requireUniqueCombatant?: boolean;
 }
 
 const pending = new WeakMap<FoundryCombatant, Promise<boolean>>();
@@ -16,15 +17,15 @@ const pending = new WeakMap<FoundryCombatant, Promise<boolean>>();
 export async function addTicks(actor: SplittermondActor, ticksToAdd: number, options: AddTicksOptions = {}) {
     if (ticksToAdd <= 0) return false;
 
-    // Dialogs act on the viewed encounter. Chat actions run on the GM's client,
-    // where the tracker may be showing an unrelated combat.
-    const askPlayer = options.askPlayer ?? true;
-    const combatant = askPlayer
-        ? foundryApi.combat?.combatants.find((entry) => entry.actor === actor)
-        : foundryApi.getUniqueCombatantForActor(actor);
+    const combatant = options.requireUniqueCombatant
+        ? foundryApi.getUniqueCombatantForActor(actor)
+        : foundryApi.combat?.combatants.find((entry) => foundryApi.isCombatantForActor(entry, actor));
     if (combatant?.initiative == null) return false;
 
-    const ticks = askPlayer ? await askUserForTickAddition(ticksToAdd, options.message ?? "") : Math.round(ticksToAdd);
+    const ticks =
+        options.askPlayer === false
+            ? Math.round(ticksToAdd)
+            : await askUserForTickAddition(ticksToAdd, options.message ?? "");
     if (ticks <= 0) return false;
 
     // Two cards must not both calculate the next tick from the same initiative.
