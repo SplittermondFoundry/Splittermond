@@ -347,6 +347,7 @@ export function combatTest(context: QuenchBatchContext) {
 
                 toggleDefeated(first.id);
                 await passesEventually(() => {
+                    expect(first.defeated).to.be.true;
                     expect(first.isDefeated).to.be.true;
                     expect(token.actor.effects.size, "defeat effect applied").to.equal(1);
                     expect(trackerOrder()).to.deep.equal([second.id, first.id]);
@@ -357,6 +358,7 @@ export function combatTest(context: QuenchBatchContext) {
                 toggleDefeated(first.id);
                 await passesEventually(() => {
                     expect(token.actor.effects.size, "defeat effect removed").to.equal(0);
+                    expect(first.defeated).to.be.false;
                     expect(first.isDefeated).to.be.false;
                     expect(
                         combat.turns.map((t) => t.id),
@@ -599,6 +601,85 @@ export function combatTest(context: QuenchBatchContext) {
         }
 
         it(
+            "keeps the last acting tick when the only survivor gets ready and rejoins",
+            withWorldTime(async () => {
+                const { combat, first, next, start } = await combatPastDefeatedTurn();
+
+                await combat.setInitiative(first.id, CombatPauseType.keepReady);
+
+                await expectElapsedSeconds(start, 2.5);
+                expect(combat.round).to.equal(12);
+                rejoin(first.id);
+                await passesEventually(() => expectHighlighted(first));
+                expect(combat.currentTick).to.equal(12);
+                await expectElapsedSeconds(start, 2.5);
+                toggleDefeated(next.id);
+                await passesEventually(() => expectHighlighted(next));
+                await expectElapsedSeconds(start, 0.5);
+            })
+        ).timeout(5000);
+
+        it(
+            "does not charge a waiting combatant for rejoining when all others are defeated",
+            withWorldTime(async () => {
+                const { combat, first, start } = await combatPastDefeatedTurn();
+                const { combatant: waiting } = await createCombatant("Waiting", combat);
+                await combat.setInitiative(waiting.id, CombatPauseType.wait);
+                toggleDefeated(first.id);
+                await passesEventually(() => expect(tickBar()).to.deep.equal([[waiting.id, CombatPauseType.wait]]));
+
+                rejoin(waiting.id);
+
+                await passesEventually(() => expectHighlighted(waiting));
+                expect(combat.currentTick).to.equal(12);
+                await expectElapsedSeconds(start, 2.5);
+            })
+        ).timeout(5000);
+
+        it(
+            "rejoins at the recovered tick when the last active combatant waits during a partial return",
+            withWorldTime(async () => {
+                const { combat, first, next, start } = await combatPastDefeatedTurn();
+                await combat.setInitiative(first.id, CombatPauseType.wait);
+                toggleDefeated(next.id);
+                await passesEventually(() => expectHighlighted(next));
+                await expectElapsedSeconds(start, 0.5);
+
+                await combat.setInitiative(next.id, CombatPauseType.keepReady);
+                await expectElapsedSeconds(start, 0.5);
+                await passesEventually(() => {
+                    expect(tickBar()).to.deep.equal([
+                        [first.id, CombatPauseType.wait],
+                        [next.id, CombatPauseType.keepReady],
+                    ]);
+                    expectTrackerTick(8);
+                    expect(document.querySelector('#tick-bar-hud [data-tick="8"] .current-tick')).to.exist;
+                });
+                rejoin(first.id);
+
+                await passesEventually(() => expectHighlighted(first));
+                expect(combat.currentTick).to.equal(8);
+                await expectElapsedSeconds(start, 0.5);
+            })
+        ).timeout(5000);
+
+        it(
+            "keeps time stopped while correcting a defeated combatant's tick",
+            withWorldTime(async () => {
+                const { combat, first, next, start } = await combatPastDefeatedTurn();
+                toggleDefeated(first.id);
+                await passesEventually(() => expect(tickBar()).to.be.empty);
+
+                await combat.setInitiative(next.id, 10);
+
+                await expectElapsedSeconds(start, 2.5);
+                toggleDefeated(next.id);
+                await passesEventually(() => expectHighlighted(next));
+                await expectElapsedSeconds(start, 1.5);
+            })
+        ).timeout(5000);
+
+        it(
             "remembers the last acting tick when everyone is defeated during a partial return",
             withWorldTime(async () => {
                 const { first, next, start } = await combatPastDefeatedTurn();
@@ -678,26 +759,24 @@ export function combatTest(context: QuenchBatchContext) {
 
                 // Restore the combatant while the GM's flag write is still in flight.
                 const update = combat.update.bind(combat);
+                const user = sandbox.stub(foundryApi, "currentUser").get(() => ({ isGM: false }));
+                let round: object | undefined;
                 sandbox.stub(combat, "update").callsFake(async (data, options) => {
-                    if ("flags.splittermond.recordedTicks" in data) {
+                    if ("round" in data) {
+                        // Quench has one client. Receive the player's outgoing round as the GM.
+                        round = { ...data };
+                        user.restore();
+                    } else if ("flags.splittermond.recordedTicks" in data) {
                         toggleDefeated(next.id);
                         await passesEventually(() => expectHighlighted(next));
                     }
                     return update(data, options);
                 });
 
-                // Quench has one client. Prepare the round as a player, then receive the update as the GM.
-                const user = sandbox.stub(foundryApi, "currentUser").get(() => ({ isGM: false }));
-                let round: object | undefined;
-                const hook = foundryApi.hooks.on("combatRound", (changed: SplittermondCombat, data: object) => {
-                    if (changed !== combat) return;
-                    round = { ...data };
-                    user.restore();
-                });
                 try {
                     await combat.addTicks(first.id, 5);
                 } finally {
-                    foundryApi.hooks.off("combatRound", hook);
+                    if (!round) user.restore();
                 }
 
                 expect(round).to.deep.equal({ round: 12, turn: 0 });
@@ -744,8 +823,7 @@ export function combatTest(context: QuenchBatchContext) {
                 toggleDefeated(first.id);
 
                 await passesEventually(() => expectHighlighted(first));
-                await synchronizeWorldTime();
-                expect(foundryApi.time.worldTime).to.equal(start);
+                await expectElapsedSeconds(start, 0);
             })
         ).timeout(5000);
 
@@ -767,6 +845,48 @@ export function combatTest(context: QuenchBatchContext) {
                     expectHighlighted(returning);
                     expect(foundryApi.time.worldTime).to.equal(start);
                 });
+            })
+        ).timeout(5000);
+
+        it(
+            "updates turns and time when an equipped weapon transfers a defeat effect",
+            withWorldTime(async () => {
+                const { combat, first, next, start } = await combatAtTicks(7, 8);
+                const [weapon] = await first.actor!.createEmbeddedDocuments("Item", [
+                    { type: "weapon", name: "Test weapon", system: { equipped: true } },
+                ]);
+                const [effect] = await weapon.createEmbeddedDocuments("ActiveEffect", [
+                    { name: "Defeated", type: "modifier", transfer: true, statuses: [foundryApi.defeatedStatusId] },
+                ]);
+                await passesEventually(() => {
+                    expect(first.isDefeated).to.be.true;
+                    expectHighlighted(next);
+                    expect(trackerOrder()).to.deep.equal([next.id, first.id]);
+                });
+                await combat.nextTurn(5);
+                await expectElapsedSeconds(start, 2.5);
+
+                await effect.update({ disabled: true });
+
+                await passesEventually(() => {
+                    expectHighlighted(first);
+                    expect(trackerOrder()).to.deep.equal([first.id, next.id]);
+                    expect(tickBar()).to.deep.equal([
+                        [first.id, 7],
+                        [next.id, 13],
+                    ]);
+                });
+                await expectElapsedSeconds(start, 0);
+
+                await effect.update({ disabled: false });
+                await passesEventually(() => expectHighlighted(next));
+                await expectElapsedSeconds(start, 2.5);
+                await weapon.update({ "system.equipped": false });
+                await passesEventually(() => {
+                    expect(first.isDefeated).to.be.false;
+                    expectHighlighted(first);
+                });
+                await expectElapsedSeconds(start, 0);
             })
         ).timeout(5000);
 

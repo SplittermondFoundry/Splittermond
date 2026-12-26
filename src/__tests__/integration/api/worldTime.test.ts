@@ -26,9 +26,14 @@ declare const ui: {
     combat: { viewed: foundry.documents.Combat | null; render(options: { parts: string[] }): Promise<unknown> };
 };
 
-export function worldTimeApiTests(this: Mocha.Suite, { it }: QuenchBatchContext) {
+export function worldTimeApiTests(this: Mocha.Suite, { it, afterEach }: QuenchBatchContext) {
     // Include the round trips needed to restore the native clock on slower connections.
     this.timeout(10000);
+    let updateHook: number | undefined;
+    afterEach(() => {
+        if (updateHook !== undefined) foundryApi.hooks.off("updateCombat", updateHook);
+        updateHook = undefined;
+    });
 
     it(
         "returns a promise that settles after the world setting is available",
@@ -132,19 +137,15 @@ export function worldTimeApiTests(this: Mocha.Suite, { it }: QuenchBatchContext)
         withClockCombat(async (combat) => {
             await combat.startCombat();
             const deltas: number[] = [];
-            const hook = foundryApi.hooks.on(
+            updateHook = foundryApi.hooks.on(
                 "updateCombat",
                 (changed: foundry.documents.Combat, _changes: object, options: { worldTime?: { delta: number } }) => {
                     if (changed === combat && options.worldTime) deltas.push(options.worldTime.delta);
                 }
             );
-            try {
-                await combat.nextTurn(1);
-                expect(combat.round).to.equal(1);
-                expect(deltas).to.deep.equal([0.5]);
-            } finally {
-                foundryApi.hooks.off("updateCombat", hook);
-            }
+            await combat.nextTurn(1);
+            expect(combat.round).to.equal(1);
+            expect(deltas).to.deep.equal([0.5]);
         }, -1)
     );
 

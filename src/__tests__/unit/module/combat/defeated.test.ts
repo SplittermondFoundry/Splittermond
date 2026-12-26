@@ -9,7 +9,7 @@ import SplittermondCombat from "module/combat/combat";
 describe("Combat order after a defeat effect changes", () => {
     const sandbox = sinon.createSandbox();
     const defeated = new Set(["test-defeated"]);
-    let onDelete: (effect: Pick<FoundryActiveEffect, "parent" | "statuses">, options?: { render?: boolean }) => void;
+    let onDelete: (effect: Pick<FoundryActiveEffect, "actor" | "statuses">, options?: { render?: boolean }) => void;
     let onCreate: typeof onDelete;
 
     beforeEach(() => {
@@ -40,7 +40,7 @@ describe("Combat order after a defeat effect changes", () => {
         combatants[0].isDefeated = true;
         combatants.push({ actor, token: { id: "other" }, isDefeated: true });
 
-        onCreate({ parent: actor, statuses: defeated });
+        onCreate({ actor, statuses: defeated });
 
         sinon.assert.calledOnce(combat.setupTurns);
         sinon.assert.notCalled(refresh);
@@ -51,7 +51,7 @@ describe("Combat order after a defeat effect changes", () => {
         combatants[0] = { actor, token: { id: "other" }, isDefeated: true };
         previous.add(combatants[0]);
 
-        onCreate({ parent: actor, statuses: defeated });
+        onCreate({ actor, statuses: defeated });
 
         sinon.assert.notCalled(combat.setupTurns);
         sinon.assert.notCalled(refresh);
@@ -62,7 +62,7 @@ describe("Combat order after a defeat effect changes", () => {
         combatants.push({ actor, token: { id: "other" }, isDefeated: false });
         combatants.forEach((c) => previous.add(c));
 
-        onDelete({ parent: actor, statuses: defeated });
+        onDelete({ actor, statuses: defeated });
 
         sinon.assert.calledOnce(combat.setupTurns);
         sinon.assert.notCalled(refresh);
@@ -77,7 +77,7 @@ describe("Combat order after a defeat effect changes", () => {
         sandbox.define(other, "defeatedTurns", new Set([otherCombatant]));
         combats.push(other);
 
-        onDelete({ parent: actor, statuses: defeated });
+        onDelete({ actor, statuses: defeated });
 
         sinon.assert.calledOnce(combat.setupTurns);
         sinon.assert.calledOnce(other.setupTurns);
@@ -87,10 +87,10 @@ describe("Combat order after a defeat effect changes", () => {
     it("prepares turns without rendering when the operation suppresses rendering", () => {
         const { actor, combat, combatants, previous, refresh } = encounter(false);
         combatants[0].isDefeated = true;
-        onCreate({ parent: actor, statuses: defeated }, { render: false });
+        onCreate({ actor, statuses: defeated }, { render: false });
         previous.add(combatants[0]);
         combatants[0].isDefeated = false;
-        onDelete({ parent: actor, statuses: defeated }, { render: false });
+        onDelete({ actor, statuses: defeated }, { render: false });
 
         sinon.assert.calledTwice(combat.setupTurns);
         sinon.assert.notCalled(refresh);
@@ -103,7 +103,7 @@ describe("Combat order after a defeat effect changes", () => {
         sandbox.stub(other, "id").get(() => "same-actor");
 
         previous.add(combatants[0]);
-        onDelete({ parent: other, statuses: defeated });
+        onDelete({ actor: other, statuses: defeated });
 
         sinon.assert.notCalled(combat.setupTurns);
         sinon.assert.notCalled(refresh);
@@ -114,7 +114,7 @@ describe("Combat order after a defeat effect changes", () => {
         combatants[0].isDefeated = true;
         previous.add(combatants[0]);
 
-        onDelete({ parent: actor, statuses: defeated });
+        onDelete({ actor, statuses: defeated });
 
         sinon.assert.notCalled(combat.setupTurns);
         sinon.assert.notCalled(refresh);
@@ -124,7 +124,7 @@ describe("Combat order after a defeat effect changes", () => {
         const { actor, combat, combatants, previous, refresh } = encounter();
 
         previous.add(combatants[0]);
-        onDelete({ parent: actor, statuses: new Set(["prone"]) });
+        onDelete({ actor, statuses: new Set(["prone"]) });
 
         sinon.assert.notCalled(combat.setupTurns);
         sinon.assert.notCalled(refresh);

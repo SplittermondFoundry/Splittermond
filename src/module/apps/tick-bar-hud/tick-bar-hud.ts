@@ -125,7 +125,7 @@ export default class TickBarHud extends SplittermondApplication {
                 .filter((combatant) => combatant.initiative != null && !combatant.isDefeated)
                 .map((combatant) => Math.round(combatant.initiative ?? 0))
                 .filter((initiative) => initiative < 9999);
-            this.minTick = Math.min(...iniData);
+            this.minTick = !iniData.length && combat.turns.length ? this.currentTick : Math.min(...iniData);
             if (!Number.isFinite(this.minTick) || this.minTick < -100) {
                 this.minTick = Number.isSafeInteger(combat.round) && combat.round < 9999 ? combat.round : -20;
             }
@@ -150,44 +150,27 @@ export default class TickBarHud extends SplittermondApplication {
             for (const c of combat.turns) {
                 if (c.initiative == null || c.isDefeated || !c.visible) continue;
 
-                if (combatantIsPaused(c)) {
-                    const combatantData = {
-                        id: c.id,
-                        name: c.name,
-                        img: c.img,
-                        active: false,
-                        owner: c.isOwner,
-                        defeated: c.isDefeated,
-                        hidden: c.hidden && !c.isOwner,
-                        initiative: c.initiative,
-                        hasRolled: true,
-                    };
-                    if (combatantData.hidden) continue;
+                const paused = combatantIsPaused(c);
+                const hidden = c.hidden && !c.isOwner;
+                if (paused && hidden) continue;
 
-                    if (c.initiative === CombatPauseType.wait) {
-                        data.wait.push(combatantData);
-                    }
-
-                    if (c.initiative === CombatPauseType.keepReady) {
-                        data.keepReady.push(combatantData);
-                    }
-
-                    continue;
+                const combatantData = {
+                    id: c.id,
+                    name: c.name,
+                    img: c.img,
+                    active: !paused && c === combat.combatant,
+                    owner: c.isOwner,
+                    defeated: c.isDefeated,
+                    hidden,
+                    initiative: c.initiative,
+                    hasRolled: true,
+                };
+                if (c.initiative === CombatPauseType.wait) data.wait.push(combatantData);
+                else if (c.initiative === CombatPauseType.keepReady) data.keepReady.push(combatantData);
+                else if (!paused) {
+                    const tick = Math.round(c.initiative);
+                    data.ticks[tick - this.minTick]?.combatants.push(combatantData);
                 }
-
-                data.ticks
-                    .find((t) => t.tickNumber == Math.round(c.initiative ?? 0))
-                    ?.combatants.push({
-                        id: c.id,
-                        name: c.name,
-                        img: c.img,
-                        active: c === combat.combatant,
-                        owner: c.isOwner,
-                        defeated: c.isDefeated,
-                        hidden: c.hidden && !c.isOwner,
-                        initiative: c.initiative,
-                        hasRolled: c.initiative !== null,
-                    });
             }
 
             for (const { combatant, virtualTokens } of statusOnCombatants) {

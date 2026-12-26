@@ -23,16 +23,20 @@ export function initializeCombat(config: (typeof CONFIG)["Combat"]) {
     config.documentClass = SplittermondCombat;
 
     registerStatusEventTiming();
+    // Transferred effects can change the actor's status after the effect document hook has run.
+    foundryApi.hooks.on("applyTokenStatusEffect", (token: Token, status: string) => {
+        if (status === foundryApi.defeatedStatusId) updateCombatOrder(token.document.actor, { render: false });
+    });
     const toggle = (effect: FoundryActiveEffect, options: EffectOptions) => {
-        if (effect.statuses.has(foundryApi.defeatedStatusId)) updateCombatOrder(effect, options);
+        if (effect.statuses.has(foundryApi.defeatedStatusId)) updateCombatOrder(effect.actor, options);
     };
     foundryApi.hooks.on("createActiveEffect", toggle);
     foundryApi.hooks.on("deleteActiveEffect", toggle);
     foundryApi.hooks.on(
         "updateActiveEffect",
         (effect: FoundryActiveEffect, changes: object, options: EffectOptions) => {
-            if ("statuses" in changes) updateCombatOrder(effect, options);
-            else if ("disabled" in changes) toggle(effect, options);
+            if ("statuses" in changes) updateCombatOrder(effect.actor, options);
+            else if ("disabled" in changes || "transfer" in changes) toggle(effect, options);
         }
     );
     setTurnMarker(config);
@@ -40,23 +44,23 @@ export function initializeCombat(config: (typeof CONFIG)["Combat"]) {
 
 type EffectOptions = { render?: boolean };
 
-function updateCombatOrder(effect: FoundryActiveEffect, options: EffectOptions = {}) {
-    if (!effect.parent) return;
-    let tokenlessActor: Actor | null = null;
+function updateCombatOrder(actor: Actor | null, options: EffectOptions = {}) {
+    if (!actor) return;
+    let refreshTracker = false;
     for (const combat of foundryApi.combats) {
         if (!(combat instanceof SplittermondCombat)) continue;
         const defeated = combat.defeatedTurns;
         if (!defeated) continue;
         // The tracker writes the flag before the shared effect changes for all linked tokens.
-        const changed = combat.combatants.find((c) => c.actor === effect.parent && defeated.has(c) !== c.isDefeated);
+        const changed = combat.combatants.find((c) => c.actor === actor && defeated.has(c) !== c.isDefeated);
         if (!changed) continue;
-        const previousTick = combat.actingTick;
+        const previousTick = combat.lastActingTick;
         combat.setupTurns();
         void combat.reconcileDefeat(previousTick);
-        if (!changed.token) tokenlessActor = changed.actor;
+        if (!changed.token) refreshTracker = true;
     }
     // Foundry already refreshes the tracker for scene tokens.
-    if (tokenlessActor && options.render !== false) foundryApi.refreshCombatTracker(new Set([tokenlessActor]));
+    if (refreshTracker && options.render !== false) foundryApi.refreshCombatTracker(new Set([actor]));
 }
 
 export function setTurnMarker(config: { fallbackTurnMarker: string }) {

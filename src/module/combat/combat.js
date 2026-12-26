@@ -1,4 +1,4 @@
-import { combatantsAddedHook, CombatPauseType } from "module/combat/index.js";
+import { combatantIsPaused, combatantsAddedHook, CombatPauseType } from "module/combat/index.js";
 import { askUserForTickAddition } from "module/combat/TickAdditionDialog.js";
 import { foundryApi } from "../api/foundryApi";
 import { recordedTickRange, defeatTimeDelta, isRecordedTicks } from "module/combat/recordedTicks";
@@ -47,8 +47,10 @@ export default class SplittermondCombat extends FoundryCombat {
 
     setupTurns() {
         const turns = super.setupTurns();
-        // An effect update can remove the defeated status ID itself. Compare to the last prepared order.
+        // Keep the last acting tick available to every client before the GM's flag write arrives.
         this.defeatedTurns = new Set(turns.filter((c) => c.isDefeated));
+        const tick = this.actingTick;
+        if (tick !== null || !this.started) this.lastActingTick = tick;
         return turns;
     }
 
@@ -59,17 +61,20 @@ export default class SplittermondCombat extends FoundryCombat {
     }
 
     get actingTick() {
-        return this.defeatedTurns?.has(this.combatant) ? null : this.currentTick;
+        const first = this.combatant;
+        if (!Number.isFinite(first?.initiative) || first.isDefeated || combatantIsPaused(first)) return null;
+        return Math.round(first.initiative);
     }
 
-    get #stoppedTick() {
+    get stoppedTick() {
         const tick = this.getFlag("splittermond", "recordedTicks")?.stoppedAt;
         return Number.isSafeInteger(tick) ? tick : this.recordedTicks?.at(-1);
     }
 
     recordCombatTime(updateData, updateOptions) {
         const from = this.#previousTick;
-        const to = this.currentTick;
+        const to = this.actingTick;
+        if (to === null) return 0;
         const delta = recordsCombatTime() ? elapsedCombatSeconds(from, to, CombatPauseType.wait) : 0;
         const previous = this.recordedTicks;
         const range = recordedTickRange(previous, from, to, delta, this.defeatedTurns.size > 0);
@@ -101,24 +106,20 @@ export default class SplittermondCombat extends FoundryCombat {
         const tick = this.actingTick;
         if (previousTick === tick) return;
         if (tick === null) {
+            if (previousTick == null) return;
             // No one is acting. Only a partial return needs a separate stopping point across reloads.
             this.#queueTickWrite((ranges) =>
-                ranges && previousTick !== this.#stoppedTick ? { ranges, stoppedAt: previousTick } : ranges
+                ranges && previousTick !== this.stoppedTick ? { ranges, stoppedAt: previousTick } : ranges
             );
             return;
         }
         if (!recordsCombatTime()) {
-            this.#queueTickWrite((ranges) => ((previousTick ?? this.#stoppedTick) === tick ? ranges : null));
+            this.#queueTickWrite((ranges) => ((previousTick ?? this.stoppedTick) === tick ? ranges : null));
             return;
         }
         // A recovery can arrive before the player's preceding round has been recorded.
         await this.#pendingTickWrite;
-        const delta = defeatTimeDelta(
-            this.recordedTicks,
-            previousTick ?? this.#stoppedTick,
-            tick,
-            CombatPauseType.wait
-        );
+        const delta = defeatTimeDelta(this.recordedTicks, previousTick ?? this.stoppedTick, tick, CombatPauseType.wait);
         if (delta) {
             await advanceWorldTime(delta).catch((error) =>
                 console.error("Splittermond | Failed to reconcile combat time", error)
@@ -210,11 +211,12 @@ export default class SplittermondCombat extends FoundryCombat {
             }
         }
 
-        const previousTick = this.currentTick;
+        const previousTick = this.actingTick;
         await this.combatants.get(id).update({
             initiative: value,
         });
-        if (this.started && updateRound) await this.#updateRound(previousTick);
+        // Rejoining a stopped encounter establishes the active turn without spending ticks.
+        if (this.started && updateRound) await this.#updateRound(previousTick ?? this.actingTick);
     }
 
     async #updateRound(previousTick) {
@@ -232,25 +234,12 @@ export default class SplittermondCombat extends FoundryCombat {
     }
 
     get currentTick() {
-        if (this.turns) {
-            const lowestInitiative = this.turns[0]?.initiative;
-            if (!lowestInitiative || !isFinite(lowestInitiative)) {
-                return 0;
-            }
-            return Math.round(lowestInitiative);
-        } else {
-            return null;
-        }
+        return this.turns ? (this.actingTick ?? this.lastActingTick ?? this.stoppedTick ?? this.round ?? 0) : null;
     }
 
     /** @returns {number} */
     calculateCurrentRound() {
-        const round = Math.floor(this.currentTick ?? 0);
-        if ([CombatPauseType.keepReady, CombatPauseType.wait].includes(round)) {
-            /**@type number*/
-            return this.round; //reuse the last stored round value if all combatants are paused
-        }
-        return Math.max(round, 1); //combat does not like negative round numbers.
+        return Math.max(this.actingTick ?? this.round, 1);
     }
 
     async rollInitiative(ids, { formula = null, updateTurn = true, messageOptions = {} } = {}) {
@@ -292,10 +281,13 @@ export default class SplittermondCombat extends FoundryCombat {
     }
 
     _onUpdateDescendantDocuments(parent, collection, documents, changes, options, userId) {
-        const previousTick = this.actingTick;
+        const previousTick = this.lastActingTick;
         this.setupTurns(); //otherwise the next player is not marked correctly
         super._onUpdateDescendantDocuments(parent, collection, documents, changes, options, userId);
-        if (collection === "combatants" && changes.some((change) => "defeated" in change)) {
+        if (
+            collection === "combatants" &&
+            (this.actingTick === null || changes.some((change) => "defeated" in change))
+        ) {
             void this.reconcileDefeat(previousTick);
         }
     }

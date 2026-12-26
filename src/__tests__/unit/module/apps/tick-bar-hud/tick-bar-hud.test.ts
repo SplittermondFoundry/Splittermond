@@ -147,6 +147,21 @@ describe("TickBarHud", () => {
             expect(tickBarHud.maxTick).to.be.at.least(50); // At least 50, could be more due to +25 buffer
         });
 
+        it("keeps the marker on tick zero while a defeated combatant precedes a waiting one", async () => {
+            const combat = createCombat(sandbox, { isActive: true, started: true });
+            await combat.update({ round: 12 });
+            sandbox.define(combat, "lastActingTick", 0);
+            const defeated = addNewCombatant(sandbox, combat, { initiative: 8, isDefeated: true });
+            const waiting = addNewCombatant(sandbox, combat, { initiative: 10000 });
+            addToCombatTurns(combat, defeated, waiting);
+            sandbox.stub(foundryApi, "combats").get(() => [combat]);
+
+            const data = await new TickBarHud()._prepareContext({ parts: [] });
+
+            expect(data.ticks.filter((tick) => tick.isCurrentTick).map((tick) => tick.tickNumber)).to.deep.equal([0]);
+            expect(data.wait.map((entry) => entry.id)).to.deep.equal([waiting.id]);
+        });
+
         it("should fallback to combat round for min ticks when no combatants", async () => {
             const combat = createCombat(sandbox, {
                 isActive: true,

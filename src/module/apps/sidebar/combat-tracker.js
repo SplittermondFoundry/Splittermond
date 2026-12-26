@@ -57,13 +57,6 @@ export default class SplittermondCombatTracker extends foundry.applications.side
         return renderContext;
     }
 
-    // After a defeat change Foundry can retain a turn index and round from the previous order.
-    get #actingCombatant() {
-        const current = this.viewed?.started ? this.viewed.combatant : null;
-        if (current?.initiative == null || current.isDefeated || combatantIsPaused(current)) return null;
-        return current;
-    }
-
     /**
      *
      * @param {Event} ev
@@ -80,7 +73,7 @@ export default class SplittermondCombatTracker extends foundry.applications.side
         const c = combat.combatants.get(li.dataset.combatantId);
 
         if (combatantIsPaused(c)) {
-            const tick = this.#actingCombatant ? combat.currentTick : combat.round;
+            const tick = combat.currentTick;
             switch (c.initiative) {
                 case CombatPauseType.wait:
                     return combat.setInitiative(c.id, tick);
@@ -132,8 +125,8 @@ export default class SplittermondCombatTracker extends foundry.applications.side
         super._onRender(context, options);
 
         const combat = this.viewed;
-        const acting = this.#actingCombatant;
-        if (acting && combat.currentTick !== combat.round) {
+        const acting = combat?.started && combat.actingTick !== null ? combat.combatant : null;
+        if (combat?.started && combat.currentTick !== combat.round) {
             const title = this.element.querySelector(".encounter-title");
             if (title) title.textContent = foundryApi.format("COMBAT.Round", { round: String(combat.currentTick) });
         }
