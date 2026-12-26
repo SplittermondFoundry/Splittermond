@@ -522,7 +522,7 @@ export function actorTest(context: QuenchBatchContext) {
                     );
                     expect(damageLink, "Sheet has a damage link").to.exist;
                     let message: FoundryChatMessage | undefined;
-                    const hookId = foundryApi.hooks.once("renderChatMessageHTML", (rendered) => {
+                    const hookId = foundryApi.hooks.on("renderChatMessageHTML", (rendered) => {
                         if (rendered.type !== "damageMessage") return;
                         const event = (rendered.system as DamageMessage).damageEvent;
                         if (event.implements.some((part) => part.implementName === attack.name)) message = rendered;
@@ -530,7 +530,6 @@ export function actorTest(context: QuenchBatchContext) {
                     try {
                         damageLink!.dispatchEvent(new MouseEvent("click", { bubbles: true }));
                         await passesEventually(() => expect(message, "rendered damage card").to.exist, 2000);
-                        expect(message!.type).to.equal("damageMessage");
                         const event = (message!.system as DamageMessage).damageEvent;
                         expect(event.formulaToDisplay).to.equal("1W6 + 7");
                         expect(event.ignoreDamageReduction).to.equal(ignoreDamageReduction);

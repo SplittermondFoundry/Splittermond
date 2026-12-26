@@ -2,10 +2,11 @@ import SplittermondActor from "../../actor/actor";
 import { DamageEvent, DamageImplement } from "./DamageEvent";
 import { DamageType } from "../../config/damageTypes";
 import { CostModifier } from "../costs/Cost";
-import { AgentReference } from "../../data/references/AgentReference";
 import { PrimaryCost } from "../costs/PrimaryCost";
 import { CostBase } from "../costs/costTypes";
 import { evaluateEventImmunities, evaluateImplementImmunities, Immunity } from "./immunities";
+
+export type EventReport = Pick<DamageEvent, "causer" | "grazingHitPenalty" | "costBase" | "ignoreDamageReduction">;
 
 export interface UserReporter {
     set target(value: SplittermondActor);
@@ -16,7 +17,7 @@ export interface UserReporter {
 
     set totalDamage(value: CostModifier);
 
-    set event(event: { causer: AgentReference | null; grazingHitPenalty: number; costBase: CostBase });
+    set event(event: EventReport);
 
     set immunity(immunity: Immunity | undefined);
 
@@ -40,7 +41,7 @@ export class NoReporter implements UserReporter {
 
     set totalDamage(__: CostModifier) {}
 
-    set event(__: { causer: AgentReference | null; grazingHitPenalty: number; costBase: CostBase }) {}
+    set event(__: EventReport) {}
 
     set immunity(__: Immunity | undefined) {}
 
