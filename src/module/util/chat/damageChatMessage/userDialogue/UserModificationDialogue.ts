@@ -31,7 +31,7 @@ settings
 
 export class UserModificationDialogue {
     private storedUserAdjustment: CostModifier = CostModifier.zero;
-    private storedCostBase: CostBase = CostBase.create("V");
+    private storedCostBase?: CostBase;
     private costBaseChanged: boolean = false;
     private showNext: boolean = displayDamageDialogue.get() !== "never";
     private cancelled: boolean = false;
@@ -44,9 +44,7 @@ export class UserModificationDialogue {
 
     async getUserAdjustedDamage(userReport: UserReport): Promise<PrimaryCost | "Aborted"> {
         if (!this.showNext) {
-            return this.cancelled
-                ? "Aborted"
-                : this.calculateNewDamage(userReport.totalDamage, this.storedUserAdjustment);
+            return this.cancelled ? "Aborted" : this.calculateNewDamage(userReport, this.storedUserAdjustment);
         }
 
         const userResult = await this.showNextDialog(userReport);
@@ -71,8 +69,7 @@ export class UserModificationDialogue {
     }
 
     private handleUserApplicationAction(userResult: UserAdjustments, userReport: UserReport) {
-        this.storedCostBase = userReport.event.costBase;
-        if (this.storedCostBase.costType !== userResult.costBase) {
+        if (userReport.event.costBase.costType !== userResult.costBase) {
             this.costBaseChanged = true;
         }
 
@@ -80,7 +77,7 @@ export class UserModificationDialogue {
         const adjustmentToStore = userResult.damageAdjustment + userResult.splinterpointBonus;
         const adjustmentToUse = this.storedCostBase.multiply(userResult.damageAdjustment);
         this.storedUserAdjustment = this.storedCostBase.multiply(adjustmentToStore);
-        return this.calculateNewDamage(userReport.totalDamage, adjustmentToUse);
+        return this.calculateNewDamage(userReport, adjustmentToUse);
     }
 
     private async showNextDialog(userReport: UserReport): Promise<UserAdjustments> {
@@ -93,9 +90,10 @@ export class UserModificationDialogue {
         });
     }
 
-    private calculateNewDamage(originalDamage: CostModifier, damageAdjustment: CostModifier): PrimaryCost {
-        const newDamage = originalDamage.add(damageAdjustment);
-        const newVector = this.costBaseChanged ? this.storedCostBase.multiply(newDamage.length) : newDamage;
-        return this.storedCostBase.add(newVector);
+    private calculateNewDamage(userReport: UserReport, damageAdjustment: CostModifier): PrimaryCost {
+        const costBase = this.storedCostBase ?? userReport.event.costBase;
+        const newDamage = userReport.totalDamage.add(damageAdjustment);
+        const newVector = this.costBaseChanged ? costBase.multiply(newDamage.length) : newDamage;
+        return costBase.add(newVector);
     }
 }

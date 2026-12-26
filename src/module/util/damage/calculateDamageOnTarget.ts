@@ -96,14 +96,12 @@ export async function calculateDamageOnTarget(
     const grazingHitPenalty = event.costBase.multiply(event.grazingHitPenalty);
     const damageBeforeReduction = damageBeforeGrazingAndReduction.subtract(grazingHitPenalty);
     const remainingReduction = calculateActualDamageReduction(event, damageReduction, applicableOverriddenReduction);
-    const totalDamage = event.costBase.add(damageBeforeReduction.subtract(remainingReduction)).round();
-    reporter.totalDamage = totalDamage.toModifier(true);
-
     const immunity = evaluateEventImmunities(event, target);
-    if (immunity) {
-        reporter.immunity = immunity;
-        return event.costBase.add(CostModifier.zero);
-    }
+    reporter.immunity = immunity;
+    const totalDamage = immunity
+        ? event.costBase.add(CostModifier.zero)
+        : event.costBase.add(damageBeforeReduction.subtract(remainingReduction)).round();
+    reporter.totalDamage = totalDamage.toModifier(true);
     return totalDamage;
 }
 

@@ -6,6 +6,11 @@ import { evaluateEventImmunities, evaluateImplementImmunities, hooks } from "mod
 import { withActor } from "./fixtures";
 import { DamageEvent, DamageImplement } from "module/util/damage/DamageEvent";
 import { CostBase } from "module/util/costs/costTypes";
+import { foundryApi } from "module/api/foundryApi";
+import { handleLocalChatAction } from "module/util/chat/SplittermondChatCard";
+import { referencesUtils } from "module/data/references/referencesUtils";
+import { AgentReference } from "module/data/references/AgentReference";
+import sinon from "sinon";
 
 declare namespace foundry {
     namespace dice {
@@ -95,6 +100,39 @@ export function DamageProcessingTest(context: QuenchBatchContext) {
                 "fire",
             ]);
         });
+    });
+
+    describe("Damage application", () => {
+        it(
+            "should persist channeled damage from a chat card when the damage dialog is disabled",
+            withActor(async (actor) => {
+                const card = await DamageInitializer.rollFromDamageRoll(
+                    [{ damageRoll: DamageRoll.parse("1d1+2"), damageSource: "Schwert", damageType: "physical" }],
+                    { costBase: CostBase.create("K"), grazingHitPenalty: 0 },
+                    actor
+                );
+                await card.sendToChat();
+                const previousSetting = foundryApi.settings.get("splittermond", "displayDamageDialog");
+                const sandbox = sinon.createSandbox();
+                try {
+                    await foundryApi.settings.set("splittermond", "displayDamageDialog", "never");
+                    sandbox.stub(referencesUtils, "findBestUserActor").returns(AgentReference.initialize(actor));
+                    const applyCost = sandbox.spy(actor, "applyCost");
+
+                    await handleLocalChatAction({ localaction: "applyDamageToSelf" }, card.messageId!);
+                    // The chat action starts the actor update without awaiting it.
+                    await Promise.all(applyCost.returnValues);
+
+                    const health = actor.system.health;
+                    expect(health.channeled.entries.map((entry) => entry.costs)).to.deep.equal([3]);
+                    expect(health.consumed.value).to.equal(0);
+                    expect(health.exhausted.value).to.equal(0);
+                } finally {
+                    sandbox.restore();
+                    await foundryApi.settings.set("splittermond", "displayDamageDialog", previousSetting);
+                }
+            })
+        );
     });
 
     describe("Immunities", () => {
