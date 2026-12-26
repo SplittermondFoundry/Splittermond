@@ -14,6 +14,7 @@ import { passesEventually } from "../util";
 import { createCountingMacro, expectStatusMessages, statusMessages } from "./conditionFixtures";
 import { cleanupInOrder, closeSheets } from "./cleanup";
 import { synchronizeWorldTime, withWorldTime } from "./worldTime.fixtures";
+import { queueWorldTimeChange } from "module/worldTime/service";
 import { pauseWorldTime } from "module/worldTime/settings";
 import Combatant = foundry.documents.Combatant;
 
@@ -555,6 +556,118 @@ export function combatTest(context: QuenchBatchContext) {
             await passesEventually(() => expectHighlighted(first));
             return { combat, first, next, actor, start: foundryApi.time.worldTime };
         }
+
+        async function combatPastDefeatedTurn() {
+            const encounter = await combatAtTicks(7, 8);
+            const { combat, first, next, start } = encounter;
+            toggleDefeated(next.id);
+            await passesEventually(() => expect(tickBar()).to.deep.equal([[first.id, 7]]));
+            await combat.nextTurn(5);
+            await passesEventually(() => expect(tickBar()).to.deep.equal([[first.id, 12]]));
+            expect(foundryApi.time.worldTime - start).to.equal(2.5);
+            return encounter;
+        }
+
+        async function expectElapsedSeconds(start: number, seconds: number) {
+            // A tracker render can finish before the GM's queued clock correction.
+            await queueWorldTimeChange(synchronizeWorldTime);
+            expect(foundryApi.time.worldTime - start).to.equal(seconds);
+        }
+
+        for (const [returning, tick, elapsed] of [
+            ["first", 12, 2.5],
+            ["next", 8, 0.5],
+        ] as const) {
+            it(
+                `keeps time when everyone is defeated until a combatant returns at tick ${tick}`,
+                withWorldTime(async () => {
+                    const encounter = await combatPastDefeatedTurn();
+                    const { first, start } = encounter;
+
+                    toggleDefeated(first.id);
+                    await passesEventually(() => {
+                        expect(first.actor?.effects.size).to.equal(1);
+                        expect(tickBar()).to.be.empty;
+                    });
+                    await expectElapsedSeconds(start, 2.5);
+
+                    toggleDefeated(encounter[returning].id);
+                    await passesEventually(() => expectHighlighted(encounter[returning]));
+                    await expectElapsedSeconds(start, elapsed);
+                })
+            ).timeout(5000);
+        }
+
+        it(
+            "remembers the last acting tick when everyone is defeated during a partial return",
+            withWorldTime(async () => {
+                const { first, next, start } = await combatPastDefeatedTurn();
+                toggleDefeated(next.id);
+                await passesEventually(() => expectHighlighted(next));
+                await expectElapsedSeconds(start, 0.5);
+                toggleDefeated(first.id);
+                await passesEventually(() => expect(tickBar()).to.deep.equal([[next.id, 8]]));
+                toggleDefeated(next.id);
+                await passesEventually(() => expect(tickBar()).to.be.empty);
+
+                toggleDefeated(first.id);
+
+                await passesEventually(() => expectHighlighted(first));
+                await expectElapsedSeconds(start, 2.5);
+            })
+        ).timeout(5000);
+
+        it(
+            "does not charge a second defeat when the preceding recovery occurred with the clock paused",
+            withWorldTime(async () => {
+                const { first, next, start } = await combatPastDefeatedTurn();
+                await pauseWorldTime.set(true);
+                toggleDefeated(next.id);
+                await passesEventually(() => expectHighlighted(next));
+                await expectElapsedSeconds(start, 2.5);
+
+                await pauseWorldTime.set(false);
+                toggleDefeated(next.id);
+                await passesEventually(() => expectHighlighted(first));
+                await expectElapsedSeconds(start, 2.5);
+            })
+        ).timeout(5000);
+
+        it(
+            "preserves the recovery adjustment when a reinforcement rolls a later initiative",
+            withWorldTime(async () => {
+                const { combat, next, start } = await combatPastDefeatedTurn();
+                const { combatant, actor } = await createCombatant("Reinforcement", combat, { npc: true });
+                // Even the highest roll of 1d6 leaves the reinforcement after tick 12.
+                await actor.update({ "system.derivedAttributes.initiative.value": 20 });
+                await combat.rollInitiative(combatant.id);
+                expect(combatant.initiative).to.be.greaterThan(12);
+                expect(combat.currentTick).to.equal(12);
+                expect(foundryApi.time.worldTime - start).to.equal(2.5);
+
+                toggleDefeated(next.id);
+                await passesEventually(() => expectHighlighted(next));
+                await expectElapsedSeconds(start, 0.5);
+            })
+        ).timeout(5000);
+
+        it(
+            "rewinds both counted intervals but skips the free jump between them",
+            withWorldTime(async () => {
+                const { combat, first, next, start } = await combatPastDefeatedTurn();
+                const { combatant: third } = await createCombatant("Third", combat);
+                await combat.setInitiative(third.id, 15);
+                toggleDefeated(first.id);
+                await passesEventually(() => expectHighlighted(third));
+                await combat.nextTurn(3);
+                expect(combat.currentTick).to.equal(18);
+                expect(foundryApi.time.worldTime - start, "ticks 7–12 and 15–18").to.equal(4);
+
+                toggleDefeated(next.id);
+                await passesEventually(() => expectHighlighted(next));
+                await expectElapsedSeconds(start, 0.5);
+            })
+        ).timeout(5000);
 
         it(
             "keeps flags out of a player's round update and rewinds a recovery during the GM's write",

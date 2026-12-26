@@ -15,7 +15,7 @@ import { snapToInteger } from "../../combat/statusEventSchedule";
 import { initMaxWidthTransitionForTickBarHud } from "./tickBarResizing";
 import type { FoundryCombat, FoundryCombatant } from "module/api/foundryTypes";
 import type SplittermondItem from "module/item/item";
-import { combatantIsPaused, CombatPauseType } from "module/combat";
+import { combatantIsPaused, combatantsAddedHook, CombatPauseType } from "module/combat";
 import type SplittermondCombat from "module/combat/combat";
 import type { FoundryActiveEffect } from "module/api/ActiveEffect";
 
@@ -544,7 +544,7 @@ export function initTickBarHud(splittermond: Record<string, unknown>) {
             void tickBarHud.render();
         }
     });
-    foundryApi.hooks.on("splittermond.combatantsAdded", (combat: FoundryCombat) => {
+    combatantsAddedHook.subscribe((combat: SplittermondCombat) => {
         if (combat === tickBarHud.viewed) void tickBarHud.render();
     });
     foundryApi.hooks.on("updateCombatant", renderForActiveCombatant);

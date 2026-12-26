@@ -3,7 +3,6 @@ import sinon from "sinon";
 import SplittermondActor from "module/actor/actor";
 import type { FoundryActiveEffect } from "module/api/ActiveEffect";
 import { foundryApi } from "module/api/foundryApi";
-import TickBarHud from "module/apps/tick-bar-hud/tick-bar-hud";
 import { initializeCombat } from "module/combat";
 import SplittermondCombat from "module/combat/combat";
 
@@ -31,11 +30,9 @@ describe("Combat order after a defeat effect changes", () => {
         sandbox.define(combat, "combatants", combatants);
         sandbox.define(combat, "defeatedTurns", previous);
         const refresh = sandbox.stub(foundryApi, "refreshCombatTracker");
-        const otherView = { viewed: null, render: sandbox.spy() };
-        const hud = sandbox.createStubInstance(TickBarHud);
-        sandbox.define(hud, "viewed", combat);
-        sandbox.stub(foundryApi, "combats").get(() => Object.assign([combat], { apps: [otherView, hud] }));
-        return { actor, combat, combatants, previous, refresh, otherView, hud };
+        const combats = [combat];
+        sandbox.stub(foundryApi, "combats").get(() => combats);
+        return { actor, combat, combatants, previous, refresh, combats };
     }
 
     it("refreshes linked tokens defeated by the effect alone", () => {
@@ -60,8 +57,8 @@ describe("Combat order after a defeat effect changes", () => {
         sinon.assert.notCalled(refresh);
     });
 
-    it("prepares linked tokens once and leaves rendering to the document lifecycle", () => {
-        const { actor, combat, combatants, previous, refresh, otherView, hud } = encounter();
+    it("prepares linked tokens once without requesting a tracker refresh", () => {
+        const { actor, combat, combatants, previous, refresh } = encounter();
         combatants.push({ actor, token: { id: "other" }, isDefeated: false });
         combatants.forEach((c) => previous.add(c));
 
@@ -69,16 +66,21 @@ describe("Combat order after a defeat effect changes", () => {
 
         sinon.assert.calledOnce(combat.setupTurns);
         sinon.assert.notCalled(refresh);
-        sinon.assert.notCalled(otherView.render);
-        sinon.assert.notCalled(hud.render);
     });
 
-    it("requests a tracker refresh for a combatant without a token", () => {
-        const { actor, combatants, previous, refresh } = encounter(false);
+    it("refreshes the tracker once for the same tokenless actor in two encounters", () => {
+        const { actor, combat, combatants, previous, refresh, combats } = encounter(false);
         previous.add(combatants[0]);
+        const other = sandbox.createStubInstance(SplittermondCombat);
+        const otherCombatant = { ...combatants[0] };
+        sandbox.define(other, "combatants", [otherCombatant]);
+        sandbox.define(other, "defeatedTurns", new Set([otherCombatant]));
+        combats.push(other);
 
         onDelete({ parent: actor, statuses: defeated });
 
+        sinon.assert.calledOnce(combat.setupTurns);
+        sinon.assert.calledOnce(other.setupTurns);
         sinon.assert.calledOnceWithExactly(refresh, new Set([actor]));
     });
 

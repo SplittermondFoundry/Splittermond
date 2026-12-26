@@ -1,8 +1,15 @@
 import { expect } from "chai";
-import { recordedTickRange, defeatTimeDelta } from "module/combat/recordedTicks";
+import { recordedTickRange, defeatTimeDelta, isRecordedTicks } from "module/combat/recordedTicks";
 import { CombatPauseType } from "module/combat";
 
 describe("Recorded combat ticks", () => {
+    it("accepts only complete, strictly ordered tick intervals", () => {
+        expect(isRecordedTicks([7, 12, 15, 18])).to.be.true;
+        expect(isRecordedTicks([7, 12, 15])).to.be.false;
+        expect(isRecordedTicks([7, 12, 10, 18])).to.be.false;
+        expect(isRecordedTicks([7, 12.5])).to.be.false;
+    });
+
     it("does not charge a rejoin or establish a range for ordinary movement", () => {
         expect(recordedTickRange(null, 8, 8, 0, true)).to.be.null;
         expect(recordedTickRange(null, 7, 12, 2.5, false)).to.be.null;
@@ -11,6 +18,33 @@ describe("Recorded combat ticks", () => {
     it("combines adjacent steps while a fighter is defeated", () => {
         const first = recordedTickRange(null, -5, 0, 2.5, true);
         expect(recordedTickRange(first, 0, 2, 1, true)).to.deep.equal([-5, 2]);
+    });
+
+    it("does not request another write when catching up while someone else is defeated", () => {
+        const range = [7, 12] as const;
+        expect(recordedTickRange(range, 8, 12, 2, true)).to.equal(range);
+    });
+
+    it("keeps the recorded steps when correcting only skipped ticks", () => {
+        const range = [7, 12] as const;
+        expect(recordedTickRange(range, 15, 13, -1, true)).to.equal(range);
+    });
+
+    it("counts separated steps in both directions without charging the skipped ticks", () => {
+        const steps = recordedTickRange([7, 12], 15, 18, 1.5, true);
+        expect(defeatTimeDelta(steps, 18, 8, CombatPauseType.wait)).to.equal(-3.5);
+        expect(defeatTimeDelta(steps, 8, 18, CombatPauseType.wait)).to.equal(3.5);
+        expect(defeatTimeDelta(steps, 12, 15, CombatPauseType.wait)).to.equal(0);
+    });
+
+    it("joins separated steps when the skipped ticks are later played", () => {
+        const steps = recordedTickRange([7, 12], 15, 18, 1.5, true);
+        expect(recordedTickRange(steps, 9, 16, 3.5, true)).to.deep.equal([7, 18]);
+    });
+
+    it("trims only the part after a manual correction", () => {
+        const steps = recordedTickRange([7, 12], 15, 18, 1.5, true);
+        expect(recordedTickRange(steps, 18, 14, -2, true)).to.deep.equal([7, 12]);
     });
 
     it("drops the old range across unrecorded movement", () => {

@@ -1,6 +1,16 @@
 import { elapsedCombatSeconds } from "module/worldTime/time";
 
-type RecordedTicks = readonly [number, number];
+// Pairs of sorted endpoints. A defeat can skip ticks between two recorded steps.
+type RecordedTicks = readonly number[];
+
+export function isRecordedTicks(value: unknown): value is RecordedTicks {
+    return (
+        Array.isArray(value) &&
+        value.length > 0 &&
+        value.length % 2 === 0 &&
+        value.every((tick, i) => Number.isSafeInteger(tick) && (!i || value[i - 1] < tick))
+    );
+}
 
 export function recordedTickRange(
     previous: RecordedTicks | null,
@@ -12,16 +22,36 @@ export function recordedTickRange(
     if (from === null || to === null) return null;
     if (from === to) return previous;
     if (!seconds) return null;
-    if (previous && from >= previous[0] && from <= previous[1]) {
-        // Keep the previous endpoint during a partial return. An explicit rewind shortens it.
-        if (from < to && to < previous[1]) return previous;
-        return hasDefeated && to > previous[0] ? [previous[0], to] : null;
+    if (!previous) return hasDefeated && to > from ? [from, to] : null;
+    const last = previous[previous.length - 1];
+    if (!hasDefeated && (to < from || to >= last)) return null;
+    if (to < from) {
+        if (to >= last) return previous;
+        const remaining = previous.filter((tick) => tick < to);
+        if (remaining.length % 2) remaining.push(to);
+        return remaining.length ? remaining : null;
     }
-    return hasDefeated && to > from ? [from, to] : null;
+
+    // Merge only the intervals reached by this step, including adjacent ones.
+    let left = 0;
+    while (left < previous.length && previous[left + 1] < from) left += 2;
+    if (previous[left] <= from && to <= previous[left + 1]) return previous;
+    let right = left;
+    while (right < previous.length && previous[right] <= to) right += 2;
+    return [
+        ...previous.slice(0, left),
+        Math.min(from, previous[left] ?? from),
+        Math.max(to, previous[right - 1] ?? to),
+        ...previous.slice(right),
+    ];
 }
 
 export function defeatTimeDelta(range: RecordedTicks | null, from: number | null, to: number | null, pause: number) {
     if (!range || from === null || to === null || from >= pause || to >= pause) return 0;
-    const clamp = (tick: number) => Math.min(range[1], Math.max(range[0], tick));
-    return elapsedCombatSeconds(clamp(from), clamp(to), pause);
+    let seconds = 0;
+    for (let i = 0; i < range.length; i += 2) {
+        const clamp = (tick: number) => Math.min(range[i + 1], Math.max(range[i], tick));
+        seconds += elapsedCombatSeconds(clamp(from), clamp(to), pause);
+    }
+    return seconds;
 }

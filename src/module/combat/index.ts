@@ -3,6 +3,11 @@ import SplittermondCombat from "module/combat/combat";
 import type { FoundryCombatant } from "module/api/foundryTypes";
 import type { FoundryActiveEffect } from "module/api/ActiveEffect";
 import { foundryApi } from "module/api/foundryApi";
+import { documentValidator, registerHook } from "module/hooks";
+
+export const combatantsAddedHook = registerHook("splittermond.combatantsAdded", () => [
+    documentValidator(SplittermondCombat),
+]);
 
 export enum CombatPauseType {
     wait = 10000,
@@ -37,6 +42,7 @@ type EffectOptions = { render?: boolean };
 
 function updateCombatOrder(effect: FoundryActiveEffect, options: EffectOptions = {}) {
     if (!effect.parent) return;
+    let tokenlessActor: Actor | null = null;
     for (const combat of foundryApi.combats) {
         if (!(combat instanceof SplittermondCombat)) continue;
         const defeated = combat.defeatedTurns;
@@ -44,14 +50,13 @@ function updateCombatOrder(effect: FoundryActiveEffect, options: EffectOptions =
         // The tracker writes the flag before the shared effect changes for all linked tokens.
         const changed = combat.combatants.find((c) => c.actor === effect.parent && defeated.has(c) !== c.isDefeated);
         if (!changed) continue;
-        const previousTick = combat.currentTick;
+        const previousTick = combat.actingTick;
         combat.setupTurns();
         void combat.reconcileDefeat(previousTick);
-        // Foundry already refreshes the tracker for scene tokens.
-        if (options.render !== false && !changed.token && changed.actor) {
-            foundryApi.refreshCombatTracker(new Set([changed.actor]));
-        }
+        if (!changed.token) tokenlessActor = changed.actor;
     }
+    // Foundry already refreshes the tracker for scene tokens.
+    if (tokenlessActor && options.render !== false) foundryApi.refreshCombatTracker(new Set([tokenlessActor]));
 }
 
 export function setTurnMarker(config: { fallbackTurnMarker: string }) {
