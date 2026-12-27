@@ -17,6 +17,75 @@ export function tickMalusTest({ describe, it, expect }: QuenchBatchContext) {
         // Document creation, combat updates and awaited chat cleanup share this budget.
         this.timeout(10000);
         it(
+            "charges two simultaneous attack cards once each, including a double click",
+            withReleaseCombat(async (actor, combat, sandbox, messageIds) => {
+                sandbox.stub(foundryApi, "combat").get(() => null);
+                await createTestBow(actor);
+                stubSkillCheck(sandbox, "longrange", 0);
+                const attack = actor.attacks.find((candidate) => candidate.skill.id === "longrange")!;
+                await attack.roll();
+                await attack.roll();
+
+                const results = await Promise.allSettled(
+                    [messageIds[0], messageIds[0], messageIds[1]].map((id) =>
+                        handleChatAction({ action: "advanceToken" }, id)
+                    )
+                );
+
+                expect(results.filter((result) => result.status === "rejected")).to.be.empty;
+                expect(combat.combatants.contents[0].initiative).to.equal(16);
+                for (const id of messageIds) expectReleaseCost(id, 3, true);
+            })
+        );
+
+        const charge = { action: "advanceToken" };
+        const reduce = { action: "castDurationUpdate", multiplicity: "2" };
+        for (const { actions, ticks, degrees } of [
+            { actions: [charge, reduce], ticks: 3, degrees: 6 },
+            { actions: [reduce, charge], ticks: 1, degrees: 0 },
+        ]) {
+            it(
+                `persists a ${ticks}-tick spell release when ${actions[0].action} arrives first`,
+                withReleaseCombat(async (actor, combat, sandbox, messageIds) => {
+                    await createTestSpell(actor, { castDuration: true });
+                    stubSkillCheck(sandbox, "lightmagic", 6);
+                    await rollSpell(actor);
+                    const message = expectReleaseCost(messageIds[0], 3);
+
+                    const results = await Promise.allSettled(
+                        actions.map((action) => handleChatAction(action, message.id))
+                    );
+
+                    expect(results.filter((result) => result.status === "rejected")).to.be.empty;
+                    expect(combat.combatants.contents[0].initiative).to.equal(10 + ticks);
+                    const saved = expectReleaseCost(message.id, 3, true, ticks);
+                    if (!(saved.system instanceof SpellRollMessage)) throw new Error("Expected a spell roll");
+                    expect(saved.system.openDegreesOfSuccess).to.equal(degrees);
+                })
+            );
+        }
+
+        it(
+            "keeps a spell card usable until the combatant has initiative",
+            withReleaseCombat(async (actor, combat, sandbox, messageIds) => {
+                const combatant = combat.combatants.contents[0];
+                await combatant.update({ initiative: null });
+                await createTestSpell(actor, { castDuration: true });
+                stubSkillCheck(sandbox, "lightmagic", 6);
+                await rollSpell(actor);
+
+                await handleChatAction({ action: "advanceToken" }, messageIds[0]);
+                expect(combatant.initiative).to.be.null;
+                expectReleaseCost(messageIds[0], 3);
+
+                await combatant.update({ initiative: 10 });
+                await handleChatAction({ action: "advanceToken" }, messageIds[0]);
+                expect(combatant.initiative).to.equal(13);
+                expectReleaseCost(messageIds[0], 3, true);
+            })
+        );
+
+        it(
             "persists the combined tick malus and charges a ranged release once",
             withReleaseCombat(async (actor, combat, sandbox, messageIds) => {
                 await createTestBow(actor);
@@ -92,7 +161,7 @@ export function tickMalusTest({ describe, it, expect }: QuenchBatchContext) {
         await spell.roll({});
     }
 
-    function expectReleaseCost(messageId: string, expected: number) {
+    function expectReleaseCost(messageId: string, expected: number, used = false, displayed = expected) {
         const message = foundryApi.messages.get(messageId);
         if (!(message instanceof SplittermondChatMessage)) throw new Error("Missing roll chat message");
         const model = message.system;
@@ -100,7 +169,13 @@ export function tickMalusTest({ describe, it, expect }: QuenchBatchContext) {
             throw new Error("Unexpected roll model");
         }
         expect(model.tickCostHandler.baseTickCost).to.equal(expected);
-        expect(model.getData().actions.advanceToken).to.deep.contain({ value: `${expected}` });
+        expect(model.tickCostHandler.used).to.equal(used);
+        expect(model.getData().actions.advanceToken).to.deep.contain({ value: `${displayed}`, disabled: used });
+        const content = document.createElement("div");
+        content.innerHTML = message.content;
+        const button = content.querySelector<HTMLButtonElement>('[data-action="advanceToken"]');
+        expect(button?.disabled, "saved tick button").to.equal(used);
+        expect(button?.textContent.trim().split(/\s/)[0], "saved tick cost").to.equal(`${displayed}`);
         return message;
     }
 

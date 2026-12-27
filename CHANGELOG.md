@@ -2,6 +2,8 @@
 
 ### Fixes
 
+- Angriffs- und Zauberkarten rechnen Ticks auch dann ab, wenn die Spielleitung einen anderen Kampf betrachtet.
+  Ohne eindeutigen Kampfteilnehmer mit Initiative bleibt der Tickbutton benutzbar.
 - Leere Bereiche der Token-Aktionsleiste lassen Mausaktionen auf der darunterliegenden Spielfläche zu.
 - Der Tickzuschlag wird jetzt auch beim Auslösen von Zaubern und Fernkampfangriffen berücksichtigt.
   Zauber ohne verkürzbare Auslösezeit bieten ebenfalls die Tick-Abrechnung an; die Verkürzung bleibt auf zwei Ticks begrenzt.

@@ -18,6 +18,19 @@ describe("TickCostActionHandler", () => {
     });
 
     describe("Consuming ticks", () => {
+        it("keeps the action available after an unsuccessful booking and allows a retry", async () => {
+            const handler = setUpTickActionHandler(sandbox);
+            const addTicks = handler.actorReference.getAgent().addTicks;
+            addTicks.onFirstCall().resolves(false).onSecondCall().resolves(true);
+
+            await handler.useAction({ action: "advanceToken" });
+            expect(handler.renderActions()[0].disabled).to.be.false;
+
+            await handler.useAction({ action: "advanceToken" });
+            expect(handler.renderActions()[0].disabled).to.be.true;
+            sinon.assert.calledTwice(addTicks);
+        });
+
         it("should not render action if its not an option", () => {
             const underTest = setUpTickActionHandler(sandbox);
             underTest.updateSource({ isOption: false });
@@ -27,22 +40,30 @@ describe("TickCostActionHandler", () => {
             expect(actions).to.have.length(0);
         });
 
-        it("should send tick usage to the actor", () => {
+        it("should send tick usage to the actor", async () => {
             const underTest = setUpTickActionHandler(sandbox);
 
-            underTest.useAction({ action: "advanceToken" });
+            await underTest.useAction({ action: "advanceToken" });
 
-            expect(underTest.actorReference.getAgent().addTicks.called).to.be.true;
-            expect(underTest.actorReference.getAgent().addTicks.calledWith(3, "", false)).to.be.true;
+            sinon.assert.calledOnceWithExactly(underTest.actorReference.getAgent().addTicks, 3, {
+                askPlayer: false,
+                requireUniqueCombatant: true,
+            });
         });
 
-        it("should not allow using actions multiple times", () => {
+        it("charges once for simultaneous clicks and marks the action used only after booking", async () => {
             const underTest = setUpTickActionHandler(sandbox);
+            const addTicks = underTest.actorReference.getAgent().addTicks;
+            addTicks.resolves(true);
 
-            underTest.useAction({ action: "advanceToken" });
-            underTest.useAction({ action: "advanceToken" });
+            const first = underTest.useAction({ action: "advanceToken" });
+            const second = underTest.useAction({ action: "advanceToken" });
+            expect(underTest.used).to.be.false;
+            await Promise.all([first, second]);
+            await underTest.useAction({ action: "advanceToken" });
 
-            expect(underTest.actorReference.getAgent().addTicks.calledOnce).to.be.true;
+            expect(underTest.used).to.be.true;
+            sinon.assert.calledOnce(addTicks);
         });
     });
 });

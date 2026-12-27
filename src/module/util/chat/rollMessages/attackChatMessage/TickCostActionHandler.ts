@@ -1,6 +1,6 @@
 import { DataModelSchemaType, fields, SplittermondDataModel } from "module/data/SplittermondDataModel";
-import { ActionHandler, DegreeOfSuccessOptionSuggestion, ValuedAction } from "./interfaces";
-import { configureUseAction } from "../ChatMessageUtils";
+import { ActionHandler, ActionInput, DegreeOfSuccessOptionSuggestion, ValuedAction } from "./interfaces";
+import { configureUseAction, payTickCost } from "../ChatMessageUtils";
 import { NumberDegreeOfSuccessOptionField } from "../NumberDegreeOfSuccessOptionField";
 import { AgentReference } from "module/data/references/AgentReference";
 import { splittermond } from "module/config";
@@ -50,15 +50,12 @@ export class TickCostActionHandler extends SplittermondDataModel<TickCostActionH
 
     public readonly handlesActions = ["advanceToken"] as const;
 
-    useAction(actionData: any): Promise<void> {
+    useAction(actionData: ActionInput): Promise<void> {
         return configureUseAction()
             .withUsed(() => this.used)
             .withIsOptionEvaluator(() => this.isOption)
             .withHandlesActions(this.handlesActions)
-            .whenAllChecksPassed(() => {
-                this.updateSource({ used: true });
-                return this.actorReference.getAgent().addTicks(this.tickCost, "", false);
-            })
+            .whenAllChecksPassed(() => payTickCost(this))
             .useAction(actionData);
     }
 

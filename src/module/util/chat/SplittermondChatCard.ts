@@ -110,6 +110,8 @@ export class SplittermondChatCard extends SplittermondDataModel<SplittermondChat
     }
 }
 
+const pendingTickUpdates = new WeakMap<SplittermondChatMessage, { charging: boolean; done: Promise<void> }>();
+
 /**
  * @param data the dataset that was on the invoked element. Should contain an action to execute.
  * @param messageId the chat card message id
@@ -118,19 +120,35 @@ export async function handleChatAction(data: unknown, messageId: string): Promis
     const chatCard = getChatCard(messageId);
     const isObjectWithAction = data && typeof data === "object" && "action" in data;
 
-    if (isObjectWithAction && canBeKey(data.action)) {
-        await chatCard.system
-            .handleGenericAction({ ...data, action: data.action })
-            .catch((e) => throwNoActionError(chatCard, data, messageId, e));
-        await updateMessage(chatCard);
-    } else {
-        throwNoActionError(chatCard, data, messageId);
+    if (!isObjectWithAction || !canBeKey(data.action)) {
+        return throwNoActionError(chatCard, data, messageId);
+    }
+
+    const action = { ...data, action: data.action };
+    const save = () =>
+        chatCard.system
+            .handleGenericAction(action)
+            .catch((e) => throwNoActionError(chatCard, data, messageId, e))
+            .then(() => updateMessage(chatCard));
+
+    // Finish saving a reduction before charging. Once charging starts, neither a second click
+    // nor a late reduction may overwrite the card with its unpaid state.
+    const charging = data.action === "advanceToken";
+    if (!charging && data.action !== "castDurationUpdate") return save();
+    const pending = pendingTickUpdates.get(chatCard);
+    if (pending?.charging) return pending.done;
+    const done = pending ? pending.done.then(save) : save();
+    pendingTickUpdates.set(chatCard, { charging, done });
+    try {
+        await done;
+    } finally {
+        if (pendingTickUpdates.get(chatCard)?.done === done) pendingTickUpdates.delete(chatCard);
     }
 }
 
 async function updateMessage(chatMessage: SplittermondChatMessage) {
     const content = await render(chatMessage.system);
-    return chatMessage.update({ content, system: chatMessage.system.toObject() }, { diff: false });
+    await chatMessage.update({ content, system: chatMessage.system.toObject() }, { diff: false });
 }
 
 async function render(messageModel: ChatMessageModel) {

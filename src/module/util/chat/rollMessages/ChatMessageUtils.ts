@@ -1,4 +1,5 @@
 import { CheckReport } from "module/check";
+import type { AgentReference } from "module/data/references/AgentReference";
 import { isMember } from "module/util/util";
 
 /**
@@ -25,6 +26,33 @@ export function getRollResultClass(checkReport: CheckReport): string {
 export interface ActionInput<T = string> {
     action: T;
     [key: string]: unknown;
+}
+
+interface TickCostAction {
+    actorReference: AgentReference;
+    tickCost: number;
+    updateSource(data: { used: boolean }): void;
+}
+
+const pendingTickCosts = new WeakSet<TickCostAction>();
+
+export function isPayingTickCost(action: TickCostAction): boolean {
+    return pendingTickCosts.has(action);
+}
+
+export async function payTickCost(action: TickCostAction): Promise<void> {
+    if (isPayingTickCost(action)) return;
+    pendingTickCosts.add(action);
+    try {
+        // The GM processing the card may be viewing a different encounter.
+        const paid = await action.actorReference.getAgent().addTicks(action.tickCost, {
+            askPlayer: false,
+            requireUniqueCombatant: true,
+        });
+        if (paid) action.updateSource({ used: true });
+    } finally {
+        pendingTickCosts.delete(action);
+    }
 }
 
 /**
