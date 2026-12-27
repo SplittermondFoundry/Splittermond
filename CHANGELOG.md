@@ -8,6 +8,7 @@
 - Angsterfüllt erzwingt auf Stufe 0 keine Sicherheitswürfe mehr.
 - Zustände auf Stufe 0 werden auf der Tickleiste ausgeblendet und lösen keine Beschreibungsmeldungen oder Makros mehr aus.
 - Das Abrechnen von Fokuskosten auf Zauber-Chatkarten wartet jetzt auf die abgeschlossene Abbuchung.
+- Ist „Schadensdialog anzeigen“ auf „Nur den ersten“ eingestellt, erhalten auch nach dem Überspringen einzelner Ziele alle weiteren Ziele automatisch den bestätigten Schaden.
 
 ## 14.3.1
 
