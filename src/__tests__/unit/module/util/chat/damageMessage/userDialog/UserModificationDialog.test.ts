@@ -58,7 +58,7 @@ describe("UserModificationDialog", () => {
 
         it("should apply each dialog's own type and adjustment when set to always", async () => {
             asMock(settings.registerString).returnsSetting("always");
-            const dialog = createMockDialog(sandbox, { costBaseChanged: true, costBase: "E" });
+            const dialog = createMockDialog(sandbox, { costBaseChanged: true, costBase: "K" });
             dialog.getUserAdjustments
                 .onSecondCall()
                 .returns(createAdjustments({ wasAdjusted: true, damageAdjustment: -5 }));
@@ -67,7 +67,7 @@ describe("UserModificationDialog", () => {
             const firstAdjustment = await underTest.getUserAdjustedDamage(damageReport(sandbox, "V", 10));
             const secondAdjustment = await underTest.getUserAdjustedDamage(damageReport(sandbox, "V", 4));
 
-            expect(firstAdjustment).to.deep.equal(new Cost(10, 0, false).asPrimaryCost());
+            expect(firstAdjustment).to.deep.equal(new Cost(10, 0, true).asPrimaryCost());
             expect(secondAdjustment).to.deep.equal(new Cost(0, 0, false).asPrimaryCost());
             expect(dialog.render.calledTwice).to.be.true;
         });
