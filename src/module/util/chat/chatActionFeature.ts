@@ -78,6 +78,14 @@ export function chatActionFeature(config: ChatMessageConfig) {
 function bindStatusRemoval(message: FoundryChatMessage, html: HTMLElement) {
     const button = html.querySelector<HTMLButtonElement>(".remove-status");
     if (!button?.dataset.statusId) return;
+
+    const statusActions = button.closest(".status-effect-message > .actions");
+    const damageActions = html.querySelector(".status-effect-message + .damage > .actions");
+    if (statusActions && damageActions) {
+        damageActions.append(button);
+        statusActions.remove();
+    }
+
     const actor = foundryApi.getSpeakerActor(message.speaker);
     const status = actor?.items.get(button.dataset.statusId);
     if (!actor || status?.type !== "statuseffect") {

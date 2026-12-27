@@ -2,6 +2,7 @@ import type { QuenchBatchContext } from "@ethaks/fvtt-quench";
 import { expect } from "chai";
 import type SplittermondActor from "module/actor/actor";
 import { foundryApi } from "module/api/foundryApi";
+import { actorCreator } from "module/data/EntityCreator";
 import { SplittermondChatMessage } from "module/data/SplittermondChatMessage";
 import { DamageMessage } from "module/util/chat/damageChatMessage/DamageMessage";
 import { handleLocalChatAction } from "module/util/chat/SplittermondChatCard";
@@ -17,7 +18,14 @@ import {
     expectStatusMessages as expectMessages,
     statusMessages as messages,
 } from "./conditionFixtures";
-import { withActor, withPlayer, withUnlinkedToken, withWorldTimeClock } from "./fixtures";
+import {
+    createUnlinkedToken,
+    withActor,
+    withPlayer,
+    withScene,
+    withUnlinkedToken,
+    withWorldTimeClock,
+} from "./fixtures";
 import { closeSheetsAfterTest } from "./cleanup";
 import { synchronizeWorldTime, withClockCombat } from "./worldTime.fixtures";
 import { pauseWorldTime } from "module/worldTime/settings";
@@ -35,6 +43,17 @@ function damageCard(actor: Actor, index = 0) {
         throw new Error(`Missing damage card ${index + 1} for ${actor.name}`);
     }
     return message.system;
+}
+
+async function applyWithoutDialog(messageId: string) {
+    const setting = "displayDamageDialog";
+    const previous = foundryApi.settings.get("splittermond", setting);
+    try {
+        await foundryApi.settings.set("splittermond", setting, "never");
+        await handleLocalChatAction({ localaction: "applyConditionDamage" }, messageId);
+    } finally {
+        await foundryApi.settings.set("splittermond", setting, previous);
+    }
 }
 
 function timedBonus(name: string, value: number) {
@@ -914,18 +933,46 @@ export function statusEventTests(this: Mocha.Suite, { it }: QuenchBatchContext) 
                 expect(damageCard(actor).damageEvent.ignoreDamageReduction).to.be.true;
                 await actor.deleteEmbeddedDocuments("Item", [effect.item!.id]);
 
-                const setting = "displayDamageDialog";
-                const previous = foundryApi.settings.get("splittermond", setting);
-                try {
-                    await foundryApi.settings.set("splittermond", setting, "never");
-                    await handleLocalChatAction({ localaction: "applyConditionDamage" }, card.id);
-                } finally {
-                    await foundryApi.settings.set("splittermond", setting, previous);
-                }
+                await applyWithoutDialog(card.id);
 
                 expect(actor.system.health.consumed.value).to.equal(6);
                 expect(foundryApi.collections.actors.get(actor.id)!.system.health.consumed.value).to.equal(0);
             })
+        )
+    );
+
+    it(
+        "tracks damage intervals independently for two unlinked tokens of the same NPC",
+        withWorldTimeClock(
+            withActor(
+                withScene(async (scene, npc: SplittermondActor) => {
+                    const first = await createUnlinkedToken(npc, scene);
+                    const second = await createUnlinkedToken(npc, scene);
+                    for (const [token, interval] of [
+                        [first, 2],
+                        [second, 3],
+                    ] as const) {
+                        await token.actor.createEmbeddedDocuments("Item", [
+                            {
+                                type: "statuseffect",
+                                name: "Pulse",
+                                system: { combatEvent: { interval, repeats: 2 }, damage: { stringInput: "3" } },
+                            },
+                        ]);
+                    }
+
+                    await foundryApi.time.advance(2);
+                    await expectMessages(npc, 3);
+                    const cards = damageMessages(npc);
+                    expect(cards.map((card) => card.speaker.token)).to.deep.equal([first.id, second.id, first.id]);
+                    await applyWithoutDialog(cards[1].id);
+
+                    expect(second.actor.system.health.consumed.value).to.equal(3);
+                    expect(first.actor.system.health.consumed.value).to.equal(0);
+                    expect(npc.system.health.consumed.value).to.equal(0);
+                }),
+                () => actorCreator.createNpc({ type: "npc", name: "Shared NPC", system: {} })
+            )
         )
     );
 
@@ -1082,6 +1129,15 @@ export function statusEventTests(this: Mocha.Suite, { it }: QuenchBatchContext) 
                         expect(card.content).to.include(`${(i + 1) * 15}`);
                         expect(card.content.includes("remove-status")).to.equal(i === condition.times - 1);
                     }
+                    const last = `.chat-message[data-message-id="${cards[condition.times - 1].id}"]`;
+                    await passesEventually(() => {
+                        const message = document.querySelector(last);
+                        expect(message?.querySelectorAll(".actions")).to.have.length(1);
+                        expect(
+                            message?.querySelector('[data-localaction="applyConditionDamage"] + .remove-status'),
+                            "Remove condition follows Apply damage"
+                        ).to.exist;
+                    }, 5000);
                 })
             )
         );

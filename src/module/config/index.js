@@ -312,9 +312,9 @@ splittermond.displayOptions = {
  * @type {ItemSheetPropertyDisplayProperty & {template: "input", placeholderText: label: string}}
  */
 
-function damageProperties({ path = "system", allowNone = false, help } = {}) {
+function damageProperties({ path = "system", allowNone = false, placeholderText } = {}) {
     return [
-        { field: `${path}.damage.stringInput`, label: "splittermond.damage", template: "input", help },
+        { field: `${path}.damage.stringInput`, label: "splittermond.damage", template: "input", placeholderText },
         {
             field: `${path}.damageType`,
             label: "splittermond.damageType",
@@ -493,7 +493,7 @@ splittermond.itemSheetProperties = {
         {
             groupName: "splittermond.damage",
             properties: [
-                ...damageProperties({ help: "splittermond.combatEffect.damageHelp" }),
+                ...damageProperties({ placeholderText: "splittermond.combatEffect.damagePlaceholder" }),
                 { field: "system.features.innateFeatures", label: "splittermond.features", template: "input" },
                 {
                     field: "system.damagePerLevel",

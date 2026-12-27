@@ -176,8 +176,10 @@ Bei mehreren zeitlich begrenzten Effekten eines Zustands endet jeder Bonus für 
 Starttermin zählt beim Anwenden der früheste Beginn der anwendbaren übertragenen Effekte. Der Rhythmus
 bleibt erhalten, wenn ein Bonus hinzukommt, deaktiviert oder wieder aktiviert wird. Das späteste Ende der
 anwendbaren Effekte begrenzt die Ereignisfolge. Intervall und Anzahl der Wiederholungen legt der Zustand fest.
-Fallen das letzte Ereignis und das Ende der Dauer zusammen, genügt die Zustandskarte.
-Wirkt der Zustand danach noch weiter, erscheint „Status Effekt beenden“ erst auf der späteren Ablaufkarte.
+Ist **Beschreibung nach Auslösung anzeigen** aktiviert, erscheint „Status Effekt beenden“ auf der letzten
+Zustandskarte. Endet die Wirkungsdauer mit dieser Auslösung, entfällt die zusätzliche Ablaufkarte.
+Endet sie später, erscheint die Schaltfläche erst auf der Ablaufkarte.
+Eine reine Schadenskarte bietet diese Schaltfläche nicht.
 Bei **Angsterfüllt** erscheint nach
 einer Stunde eine Chatkarte zum Beenden des Zustands, auch außerhalb eines Kampfes.
 
@@ -221,8 +223,8 @@ Erbt ein unverbundenes Token einen Effekt vom Basisakteur, erscheint die gemeins
 über ein sichtbares Token. Bei verknüpften Tokens in mehreren Kämpfen hat der aktive laufende Kampf Vorrang.
 Auch wenn die Chatmeldung fehlschlägt, wird das zugehörige Makro einmal ausgeführt.
 Der Zustand oder sein Effekt merkt sich die Nummer der letzten Auslösung. Beim Zurückstellen der Zeit bleibt sie erhalten,
-damit derselbe Termin beim erneuten Vorstellen nicht noch einmal ausgelöst wird. Die letzte Chatkarte
-erlaubt das Entfernen des Zustands. Abgelaufene Effekte bleiben bis zum Entfernen auf dem Bogen.
+damit derselbe Termin beim erneuten Vorstellen nicht noch einmal ausgelöst wird.
+Abgelaufene Effekte bleiben bis zum Entfernen auf dem Bogen.
 Bereits auf Akteure kopierte ältere Einträge behalten ihre bisherige Konfiguration.
 
 ### NSC Bogen

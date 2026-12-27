@@ -134,7 +134,7 @@ export async function withSocket<R>(fn: (socket: Socket) => Promise<R>): Promise
     }
 }
 
-async function createToken(actor: SplittermondActor, scene: FoundryScene) {
+export async function createUnlinkedToken(actor: SplittermondActor, scene: FoundryScene) {
     return (
         await scene.createEmbeddedDocuments("Token", [
             {
@@ -251,7 +251,7 @@ export function withPlayer<P extends Array<any>, R>(fn: (player: User, ...args: 
 export function withUnlinkedToken<P extends unknown[], R>(fn: (token: TokenDocument, ...args: P) => Promise<R>) {
     return withScene(
         withActor(async (actor, scene, ...args: P) => {
-            const token = await createToken(actor, scene);
+            const token = await createUnlinkedToken(actor, scene);
             try {
                 return await fn(token, ...args);
             } finally {

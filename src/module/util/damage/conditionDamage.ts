@@ -1,5 +1,3 @@
-import { toRollFormula } from "./util";
-
 // Each additive term scales separately. Burning 2 rolls two dice instead of doubling one result.
 const term = /(\d+)([wd][1-9]\d*|GS|HL)?/gi;
 const formula = new RegExp("^" + term.source + "(?:\\s*[+-]\\s*" + term.source + ")*$", "i");
@@ -20,5 +18,5 @@ export function conditionDamageFormula(input: string, healthPoints: number, mult
         });
     }
 
-    return { formula: toRollFormula(scale(true)), healthFormula: hasHealthLevels(input) ? scale(false) : undefined };
+    return { formula: scale(true), healthFormula: hasHealthLevels(input) ? scale(false) : undefined };
 }
