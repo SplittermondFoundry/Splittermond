@@ -6,7 +6,7 @@ import { calculateDamageOnTarget, UserReporter } from "module/util/damage/calcul
 import { Cost, CostModifier } from "module/util/costs/Cost";
 import { expect } from "chai";
 import { AgentReference } from "module/data/references/AgentReference";
-import { CostBase } from "module/util/costs/costTypes";
+import { CostBase, costTypes } from "module/util/costs/costTypes";
 import { Immunity } from "module/util/damage/immunities";
 import { foundryApi } from "module/api/foundryApi";
 
@@ -312,23 +312,25 @@ describe("Damage Application", () => {
             expect(recorder.records[0].appliedDamage.length).to.equal(0);
         });
 
-        it("should report zero applied damage if target is immune", async () => {
-            sandbox
-                .stub(foundryApi.hooks, "call")
-                .withArgs("splittermond.damage.onEventImmunity", sinon.match.any, sinon.match.any, sinon.match.any)
-                .callsFake((_, __, ___, array) => array.push({ name: "MegaImmunity" }));
-            const damageImplement = createDamageImplement(5, 3, "physical");
-            const target = setUpTarget(sandbox, 8, {});
-            const recorder = new MockReporter();
-            const damageEvent = createDamageEvent(sandbox, {
-                implements: [damageImplement],
-                _costBase: consumed,
+        costTypes.forEach((costType) => {
+            it(`should report zero ${costType} damage if the target is immune to the event`, async () => {
+                sandbox
+                    .stub(foundryApi.hooks, "call")
+                    .withArgs("splittermond.damage.onEventImmunity", sinon.match.any, sinon.match.any, sinon.match.any)
+                    .callsFake((_, __, ___, array) => array.push({ name: "MegaImmunity" }));
+                const target = setUpTarget(sandbox, 0, {});
+                const recorder = new MockReporter();
+                const damageEvent = createDamageEvent(sandbox, {
+                    implements: [createDamageImplement(3, 0)],
+                    _costBase: CostBase.create(costType),
+                });
+
+                const damage = await calculateDamageOnTarget(damageEvent, target, recorder);
+
+                expect(damage.isZero()).to.be.true;
+                expect(recorder.immunity?.name).to.equal("MegaImmunity");
+                expect(recorder.totalDamage.length).to.equal(0);
             });
-
-            await calculateDamageOnTarget(damageEvent, target, recorder);
-
-            expect(recorder.immunity?.name).to.equal("MegaImmunity");
-            expect(recorder.totalDamage.length).to.equal(0);
         });
 
         it("should report resistance and weakness", async () => {

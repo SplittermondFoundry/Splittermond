@@ -8,6 +8,8 @@
 - Angsterfüllt erzwingt auf Stufe 0 keine Sicherheitswürfe mehr.
 - Zustände auf Stufe 0 werden auf der Tickleiste ausgeblendet und lösen keine Beschreibungsmeldungen oder Makros mehr aus.
 - Das Abrechnen von Fokuskosten auf Zauber-Chatkarten wartet jetzt auf die abgeschlossene Abbuchung.
+- Kanalisierter Schaden wird jetzt auch bei deaktiviertem Schadensdialog korrekt angerechnet.
+- Bei Immunität gegen den gesamten Treffer weist der Schadensbericht jetzt korrekt 0 Schaden aus.
 
 ## 14.3.1
 
