@@ -63,6 +63,8 @@ export async function importSpell(spellName: string, rawData: string, folder: st
         "Wirkungsbereich",
         "Erfolgsgrade",
     ];
+    // Keep enhancement costs from starting a new "Kosten:" section.
+    rawData = rawData.replace(/ EG \(Kosten: /g, " EG (Kosten ");
     let tokens = rawData.split(new RegExp(`(${sectionLabels.map((sl) => sl + ":").join("|")})`, "gm"));
 
     for (let k = 0; k < tokens.length - 1; k++) {

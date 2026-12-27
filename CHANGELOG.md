@@ -8,6 +8,7 @@
 - Angsterfüllt erzwingt auf Stufe 0 keine Sicherheitswürfe mehr.
 - Zustände auf Stufe 0 werden auf der Tickleiste ausgeblendet und lösen keine Beschreibungsmeldungen oder Makros mehr aus.
 - Das Abrechnen von Fokuskosten auf Zauber-Chatkarten wartet jetzt auf die abgeschlossene Abbuchung.
+- Der Zauberimport erkennt Verstärkungskosten jetzt auch mit Doppelpunkt nach „Kosten“, etwa `2 EG (Kosten: +5V5)`.
 
 ## 14.3.1
 
