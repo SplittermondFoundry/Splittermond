@@ -312,9 +312,9 @@ splittermond.displayOptions = {
  * @type {ItemSheetPropertyDisplayProperty & {template: "input", placeholderText: label: string}}
  */
 
-function damageProperties({ path = "system", allowNone = false } = {}) {
+function damageProperties({ path = "system", allowNone = false, placeholderText } = {}) {
     return [
-        { field: `${path}.damage.stringInput`, label: "splittermond.damage", template: "input" },
+        { field: `${path}.damage.stringInput`, label: "splittermond.damage", template: "input", placeholderText },
         {
             field: `${path}.damageType`,
             label: "splittermond.damageType",
@@ -470,6 +470,7 @@ splittermond.itemSheetProperties = {
                 {
                     field: "system.combatEvent.repeats",
                     label: "splittermond.combatEffect.statusEffect.times",
+                    help: "splittermond.combatEffect.repeatsHelp",
                     template: "input",
                 },
                 {
@@ -486,6 +487,18 @@ splittermond.itemSheetProperties = {
                     field: "system.combatEvent.macroRef.uuid",
                     label: "splittermond.combatEffect.macroRefUuid",
                     template: "input",
+                },
+            ],
+        },
+        {
+            groupName: "splittermond.damage",
+            properties: [
+                ...damageProperties({ placeholderText: "splittermond.combatEffect.damagePlaceholder" }),
+                { field: "system.features.innateFeatures", label: "splittermond.features", template: "input" },
+                {
+                    field: "system.damagePerLevel",
+                    label: "splittermond.combatEffect.damagePerLevel",
+                    template: "bool",
                 },
             ],
         },

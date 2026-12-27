@@ -49,6 +49,12 @@ system:
     source: ""
     modifier: ""
     level: "1"
+    damage:
+        stringInput: "3"
+    damagePerLevel: true
+    damageType: bleeding
+    ignoreDamageReduction: true
+    costType: V
     combatEvent:
         startTick: 0
         interval: "15"

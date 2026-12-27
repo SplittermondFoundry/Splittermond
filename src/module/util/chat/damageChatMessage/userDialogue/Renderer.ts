@@ -39,7 +39,8 @@ export class Renderer {
     get attackerName(): string {
         return (
             this.userModificationRecord.event.causer?.getAgent().name ??
-            foundryApi.localize("splittermond.damageMessage.unknown")
+            (this.userModificationRecord.records[0]?.implementName ||
+                foundryApi.localize("splittermond.damageMessage.unknown"))
         );
     }
 

@@ -162,9 +162,12 @@ vorhanden ist, erzeugt derselbe Ablauf keine zweite Meldung. Wird ein abgelaufen
 erscheint zum neuen Ablaufzeitpunkt wieder eine Meldung.
 
 Jeder **Zustand** kann unter **Kampf-Ereignis** eine Auslösezeit in Ticks, eine Anzahl der Auslösungen
-und ein Makro erhalten. Das funktioniert auch ohne aktiven Effekt. Beispielsweise löst ein Intervall
-von 4 Ticks mit 3 Auslösungen nach 2, 4 und 6 Sekunden Weltzeit aus. Ohne **Beschreibung nach Auslösung
-anzeigen** läuft nur das hinterlegte Makro. Außerhalb eines Kampfes steht dem Makro der Akteur zur
+und ein Makro erhalten. Das funktioniert auch ohne aktiven Effekt. Das Intervall muss mindestens
+1 Tick betragen. Für einen Zustand ohne Intervall bleibt das Feld leer. Ein Intervall von 4 Ticks
+mit 3 Auslösungen löst nach 2, 4 und 6 Sekunden Weltzeit aus. Bei der Anzahl bedeutet `-1` unbegrenzt,
+`0` deaktiviert die Auslösungen und ein leeres Feld erlaubt bis zu 90 Auslösungen.
+Ohne **Beschreibung nach Auslösung anzeigen** bleiben Schaden und Makro aktiv.
+Außerhalb eines Kampfes steht dem Makro der Akteur zur
 Verfügung, ein Kampf-Token kann fehlen. Ein ausdrücklich gesetzter erster Tick zählt außerhalb des
 Kampfes ab der Anwendung. Ein älterer Zustand ohne gespeicherten Zeitbezug beginnt beim ersten Laden
 mit aktiver Spielleitung, sofern kein Kampftermin oder Effektstart vorliegt.
@@ -173,8 +176,10 @@ Bei mehreren zeitlich begrenzten Effekten eines Zustands endet jeder Bonus für 
 Starttermin zählt beim Anwenden der früheste Beginn der anwendbaren übertragenen Effekte. Der Rhythmus
 bleibt erhalten, wenn ein Bonus hinzukommt, deaktiviert oder wieder aktiviert wird. Das späteste Ende der
 anwendbaren Effekte begrenzt die Ereignisfolge. Intervall und Anzahl der Wiederholungen legt der Zustand fest.
-Fallen das letzte Ereignis und das Ende der Dauer zusammen, genügt die Zustandskarte.
-Wirkt der Zustand danach noch weiter, erscheint „Status Effekt beenden“ erst auf der späteren Ablaufkarte.
+Ist **Beschreibung nach Auslösung anzeigen** aktiviert, erscheint „Status Effekt beenden“ auf der letzten
+Zustandskarte. Endet die Wirkungsdauer mit dieser Auslösung, entfällt die zusätzliche Ablaufkarte.
+Endet sie später, erscheint die Schaltfläche erst auf der Ablaufkarte.
+Eine reine Schadenskarte bietet diese Schaltfläche nicht.
 Bei **Angsterfüllt** erscheint nach
 einer Stunde eine Chatkarte zum Beenden des Zustands, auch außerhalb eines Kampfes.
 
@@ -185,7 +190,28 @@ Die Meldungen erscheinen auch außerhalb eines Kampfes, sobald die Weltzeit den 
 Ein Kampfwechsel setzt die Restzeit nicht zurück. Große Zeitschritte lösen alle fälligen Ereignisse in
 zeitlicher Reihenfolge aus. Ändert ein Makro die Wiederholungen oder die Dauer eines Effekts, gilt das
 für die folgenden Termine, auch bei anderen Figuren. Der nächste Zeitschritt wartet mit der Planung,
-bis das Makro fertig ist. Schaden wird weiterhin über die Gruppe abgewickelt.
+bis das Makro fertig ist.
+
+Unter **Eigenschaften → Schaden** lässt sich der Schaden je Intervall eintragen. Das Feld akzeptiert
+Zahlen, Würfel und Gesundheitsstufen, auch zusammen, etwa `3`, `1W6+2` oder `1GS+1W6`.
+`1GS` und `1HL` entsprechen den aktuellen Lebenspunkten einer vollen Gesundheitsstufe.
+Die Zustandsstufe ist eine ganze Zahl ab 0. Stufe 0 deaktiviert den Zustand.
+**Schaden pro Zustandsstufe** skaliert jeden Summanden. Auf Stufe 2 wird aus `1W6+2` also `2W6+4`.
+Schadenstyp, Schadensart und Merkmale wie `Durchdringung 2` funktionieren wie bei Waffen.
+**Schadensreduktion ignorieren** umgeht auch geschützte SR. Resistenzen, Verwundbarkeiten und
+Immunitäten gelten weiterhin. Bei leerem Schadensfeld bleibt es beim bisherigen Kampf-Ereignis.
+
+Die Schadenskarte würfelt beim Auslösen. Erst die Spielleitung oder eine Person mit Besitzerrechten
+wendet den Schaden auf die betroffene Figur an. Die aktuelle Zielauswahl spielt dabei keine Rolle.
+Bei unbegrenzten Wiederholungen fasst ein Zeitsprung mehrere fällige Intervalle mit festem Schaden
+oder Gesundheitsstufen auf einer Karte zusammen. Die Schaltflächen wenden wahlweise ein Intervall
+oder die gesamte angezeigte Anzahl an. Wie bei Waffen bleiben die Schaltflächen wiederverwendbar.
+Würfelwürfe und Makros werden einzeln ausgeführt.
+
+**Blutend** verursacht 3 Punkte Blutungsschaden und **Brennend** 1W6 Feuerschaden pro Zustandsstufe.
+**Sterbend 1**, **Sterbend 2** und **Sterbend 3** kosten jeweils eine Gesundheitsstufe pro Tag,
+Stunde beziehungsweise 15 Ticks, bis der Zustand entfernt wird. Für eine andere Frequenz den
+passenden Eintrag verwenden oder die Auslösezeit anpassen. Blutend und Sterbend ignorieren die SR.
 
 Die erste aktive Spielleitung übernimmt die Chatmeldungen und gegebenenfalls hinterlegte Makros.
 Die Tickleiste zeigt Termine nur für sichtbare Kampfteilnehmer. Bei Bruchteilen eines Ticks erscheint
@@ -197,8 +223,8 @@ Erbt ein unverbundenes Token einen Effekt vom Basisakteur, erscheint die gemeins
 über ein sichtbares Token. Bei verknüpften Tokens in mehreren Kämpfen hat der aktive laufende Kampf Vorrang.
 Auch wenn die Chatmeldung fehlschlägt, wird das zugehörige Makro einmal ausgeführt.
 Der Zustand oder sein Effekt merkt sich die Nummer der letzten Auslösung. Beim Zurückstellen der Zeit bleibt sie erhalten,
-damit derselbe Termin beim erneuten Vorstellen nicht noch einmal ausgelöst wird. Die letzte Chatkarte
-erlaubt das Entfernen des Zustands. Abgelaufene Effekte bleiben bis zum Entfernen auf dem Bogen.
+damit derselbe Termin beim erneuten Vorstellen nicht noch einmal ausgelöst wird.
+Abgelaufene Effekte bleiben bis zum Entfernen auf dem Bogen.
 Bereits auf Akteure kopierte ältere Einträge behalten ihre bisherige Konfiguration.
 
 ### NSC Bogen

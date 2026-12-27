@@ -18,8 +18,11 @@ export function statusEventSchedule({ start, seconds, interval, repeats }: Statu
     if (!interval || interval <= 0 || !Number.isFinite(interval)) return null;
     const period = interval * secondsPerTick();
     const limit = snapToInteger(seconds / period);
-    const times = Math.min(Math.floor(limit), Math.floor(repeats ?? 90));
-    if (!Number.isSafeInteger(times) || times <= 0) return null;
+    const times = Math.min(Math.floor(limit), repeats === -1 ? Infinity : Math.floor(repeats ?? 90));
+    if (times <= 0 || (times !== Infinity && !Number.isSafeInteger(times))) return null;
     const countAt = (time: number) => Math.min(times, Math.max(0, Math.floor(snapToInteger((time - start) / period))));
-    return { first: countAt(previous) + 1, last: countAt(now), times, interval, period, endsAtExpiry: times === limit };
+    const first = countAt(previous) + 1;
+    const last = countAt(now);
+    if (!Number.isSafeInteger(first) || !Number.isSafeInteger(last)) return null;
+    return { first, last, times, interval, period, endsAtExpiry: Number.isFinite(limit) && times === limit };
 }

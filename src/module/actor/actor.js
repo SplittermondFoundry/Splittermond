@@ -426,6 +426,10 @@ export default class SplittermondActor extends Actor {
         return tokensForBar(this, currentTick);
     }
 
+    get healthPointsPerLevel() {
+        return this.derivedValues.healthpoints.value;
+    }
+
     get healthNbrLevels() {
         const nbrLevelMods = this.modifier.getForId("actor.woundmalus.nbrLevels").getModifiers();
         if (nbrLevelMods.length > 1) {
@@ -456,7 +460,7 @@ export default class SplittermondActor extends Actor {
     _prepareHealthFocus() {
         const data = this.system;
         const healthNbrLevels = this.healthNbrLevels;
-        const healthpointsPerLevel = this.derivedValues.healthpoints.value.calculateSync();
+        const healthpointsPerLevel = this.healthPointsPerLevel.calculateSync();
         const focuspoints = this.derivedValues.focuspoints.value.calculateSync();
         const healthStatPoints = healthpointsPerLevel * healthNbrLevels;
         const statPointsByType = { health: healthStatPoints, focus: focuspoints };

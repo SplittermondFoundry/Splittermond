@@ -6,6 +6,7 @@ import { DamageFeature, DamageFeatureSchema } from "../../damage/DamageFeature";
 import { damageHandlers } from "./damageApplicationHandlers";
 import { ChatMessageModel } from "module/data/SplittermondChatMessage";
 import { TEMPLATE_BASE_PATH } from "module/data/SplittermondApplication";
+import { AgentReference } from "module/data/references/AgentReference";
 
 function DamageMessageSchema() {
     return {
@@ -14,6 +15,13 @@ function DamageMessageSchema() {
             { required: true, nullable: false }
         ),
         damageEvent: new fields.EmbeddedDataField(DamageEvent, { required: true, nullable: false }),
+        condition: new fields.SchemaField(
+            {
+                target: new fields.EmbeddedDataField(AgentReference, { required: true, nullable: false }),
+                occurrences: new fields.NumberField({ required: true, nullable: false, initial: 1 }),
+            },
+            { required: false, nullable: true, initial: null }
+        ),
     };
 }
 
@@ -22,10 +30,15 @@ type DamageMessageType = DataModelSchemaType<typeof DamageMessageSchema>;
 export class DamageMessage extends SplittermondDataModel<DamageMessageType> implements ChatMessageModel {
     static defineSchema = DamageMessageSchema;
 
-    static initialize(damageEvent: DamageEvent, featuresToDisplay: DamageFeature[] = []): DamageMessage {
+    static initialize(
+        damageEvent: DamageEvent,
+        featuresToDisplay: DamageFeature[] = [],
+        condition?: DamageMessageType["condition"]
+    ): DamageMessage {
         return new DamageMessage({
             damageEvent,
             featuresToDisplay,
+            condition: condition ? { target: condition.target, occurrences: condition.occurrences } : null,
         });
     }
 
@@ -34,15 +47,21 @@ export class DamageMessage extends SplittermondDataModel<DamageMessageType> impl
     }
 
     getData(): DamageMessageData {
-        const actions = [
-            this.renderApplyDamageToTargetAction(),
-            this.renderApplyDamageToUserTargetAction(),
-            this.renderApplyDamageToSelfAction(),
-        ].filter((action) => action !== null);
+        const occurrences = this.condition?.occurrences ?? 1;
+        const actions = this.condition
+            ? this.renderConditionActions(this.condition.target, occurrences)
+            : [
+                  this.renderApplyDamageToTargetAction(),
+                  this.renderApplyDamageToUserTargetAction(),
+                  this.renderApplyDamageToSelfAction(),
+              ].filter((action) => action !== null);
         return {
             features: this.renderFeaturesToDisplay(),
-            formulaToDisplay: this.damageEvent.formulaToDisplay,
-            total: this.damageEvent.totalDamage(),
+            formulaToDisplay:
+                occurrences > 1
+                    ? `${occurrences} × ${this.damageEvent.formulaToDisplay}`
+                    : this.damageEvent.formulaToDisplay,
+            total: occurrences * this.damageEvent.totalDamage(),
             source: this.getPrincipalDamageComponent().implementName,
             tooltip: this.damageEvent.tooltip,
             actions: actions,
@@ -55,6 +74,28 @@ export class DamageMessage extends SplittermondDataModel<DamageMessageType> impl
 
     private renderFeaturesToDisplay() {
         return this.featuresToDisplay.sort((a, b) => b.value - a.value).slice(0, 4);
+    }
+
+    private renderConditionActions(target: AgentReference, occurrences: number) {
+        const actor = target.getAgent().name;
+        const action = {
+            classes: "splittermond-chat-action",
+            data: { localAction: "applyConditionDamage" },
+            icon: "fa-heart-broken",
+            name: foundryApi.format("splittermond.chatCard.damageMessage.applyToCharacter", { actor }),
+        };
+        if (occurrences === 1) return [action];
+        return [
+            { ...action, name: foundryApi.format("splittermond.chatCard.damageMessage.applyOnce", { actor }) },
+            {
+                ...action,
+                data: { localAction: "applyAllConditionDamage" },
+                name: foundryApi.format("splittermond.chatCard.damageMessage.applyAll", {
+                    actor,
+                    count: String(occurrences),
+                }),
+            },
+        ];
     }
 
     private renderApplyDamageToTargetAction() {
@@ -97,6 +138,14 @@ export class DamageMessage extends SplittermondDataModel<DamageMessageType> impl
     }
 
     handleGenericAction(data: { action: string }): Promise<void> {
+        if (this.condition) {
+            if (data.action !== "applyConditionDamage" && data.action !== "applyAllConditionDamage")
+                return Promise.reject();
+            const count = data.action === "applyAllConditionDamage" ? this.condition.occurrences : 1;
+            return damageHandlers
+                .applyConditionDamage(this.damageEvent, this.condition.target, count)
+                .catch(reportError);
+        }
         if (data.action === "applyDamageToTargets") {
             return damageHandlers.applyDamageToTargets(this.damageEvent).catch(reportError);
         } else if (data.action === "applyDamageToSelf") {

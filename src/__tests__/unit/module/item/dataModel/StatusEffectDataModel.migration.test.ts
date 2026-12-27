@@ -1,5 +1,9 @@
 import { expect } from "chai";
-import { from14_2_6_migrateCombatEvent, from14_3_1_normalizeStatusEffectLevel } from "module/item/dataModel/migrations";
+import {
+    from14_2_6_migrateCombatEvent,
+    from14_3_1_normalizeStatusEffectLevel,
+    from14_3_1_normalizeStatusEffectInterval,
+} from "module/item/dataModel/migrations";
 import { StatusEffectDataModel } from "module/item/dataModel/StatusEffectDataModel";
 
 describe("StatusEffect level schema", () => {
@@ -17,6 +21,11 @@ describe("StatusEffect level migration (from 14.3.1)", () => {
         expect(from14_3_1_normalizeStatusEffectLevel({ level: null })).to.deep.equal({ level: 1 });
     });
 
+    it("keeps only whole, non-negative levels on older conditions", () => {
+        expect(from14_3_1_normalizeStatusEffectLevel({ level: -1 })).to.deep.equal({ level: 0 });
+        expect(from14_3_1_normalizeStatusEffectLevel({ level: "2.5" })).to.deep.equal({ level: 2 });
+    });
+
     [0, 1, 2].forEach((level) => {
         it(`preserves level ${level}`, () => {
             expect(from14_3_1_normalizeStatusEffectLevel({ level })).to.deep.equal({ level });
@@ -31,6 +40,30 @@ describe("StatusEffect level migration (from 14.3.1)", () => {
 
     it("leaves an undefined level for schema defaulting", () => {
         expect(from14_3_1_normalizeStatusEffectLevel({ level: undefined })).to.deep.equal({ level: undefined });
+    });
+});
+
+describe("StatusEffect interval migration (from 14.3.1)", () => {
+    for (const [interval, expected] of [
+        [0, null],
+        [null, null],
+        ["0.25", 1],
+        [1, 1],
+        [1.5, 1.5],
+    ] as const) {
+        it(`migrates interval ${interval} to ${expected}`, () => {
+            const source = { combatEvent: { interval, repeats: 4 } };
+            expect(from14_3_1_normalizeStatusEffectInterval(source)).to.deep.equal({
+                combatEvent: { interval: expected, repeats: 4 },
+            });
+        });
+    }
+
+    it("leaves partial updates without an interval alone", () => {
+        expect(from14_3_1_normalizeStatusEffectInterval({ level: 2 })).to.deep.equal({ level: 2 });
+        expect(from14_3_1_normalizeStatusEffectInterval({ combatEvent: { repeats: -1 } })).to.deep.equal({
+            combatEvent: { repeats: -1 },
+        });
     });
 });
 

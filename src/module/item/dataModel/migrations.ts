@@ -294,9 +294,19 @@ export function from14_3_0_migratePositionalSkillSelectors(source: unknown) {
 }
 
 export function from14_3_1_normalizeStatusEffectLevel(source: unknown) {
-    if (hasKey(source, "level") && source.level === null) {
-        source.level = 1;
-    }
+    if (!hasKey(source, "level")) return source;
+    if (source.level === null) source.level = 1;
+    const level = Number(source.level);
+    if (Number.isFinite(level) && (level < 0 || !Number.isInteger(level)))
+        source.level = Math.max(0, Math.trunc(level));
+    return source;
+}
+
+export function from14_3_1_normalizeStatusEffectInterval(source: unknown) {
+    if (!hasKey(source, "combatEvent") || !hasKey(source.combatEvent, "interval")) return source;
+    const interval = Number(source.combatEvent.interval);
+    // Older compendium entries use zero for a condition without a timer.
+    if (interval < 1) source.combatEvent.interval = interval > 0 ? 1 : null;
     return source;
 }
 

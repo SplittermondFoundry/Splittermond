@@ -43,6 +43,7 @@ declare class SplittermondActor extends Actor {
     system: CharacterDataModel | NpcDataModel;
 
     public readonly skills: Record<SplittermondSkill, Skill>;
+    get healthPointsPerLevel(): ValueBundle;
     public readonly attacks: Attack[];
     public spells: SplittermondSpellItem[];
 

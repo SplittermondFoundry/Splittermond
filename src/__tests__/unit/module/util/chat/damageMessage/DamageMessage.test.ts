@@ -15,6 +15,28 @@ describe("Damage Message", () => {
     });
     afterEach(() => sandbox.restore());
 
+    it("only offers the affected character on a condition card", () => {
+        const event = createDamageEvent(sandbox);
+        const card = DamageMessage.initialize(event, [], { target: event.causer!, occurrences: 1 });
+
+        expect(card.getData().actions.map((action) => action.data.localAction)).to.deep.equal(["applyConditionDamage"]);
+    });
+
+    it("uses the stored count and target when applying one or all intervals", async () => {
+        const event = createDamageEvent(sandbox, { implements: [createDamageImplement(3, 0)] });
+        const card = DamageMessage.initialize(event, [], { target: event.causer!, occurrences: 4 });
+        const apply = sandbox.stub(damageHandlers, "applyConditionDamage").resolves();
+        const { actions, total } = card.getData();
+        expect(total).to.equal(12);
+
+        for (const action of actions) await card.handleGenericAction({ action: action.data.localAction });
+
+        expect(apply.args.map(([, target, count]) => [target, count])).to.deep.equal([
+            [event.causer, 1],
+            [event.causer, 4],
+        ]);
+    });
+
     it("should display at most 4 features", () => {
         const damageEvent = createDamageEvent(sandbox, { implements: [createDamageImplement(5, 0)] });
         const features = [

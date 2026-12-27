@@ -83,6 +83,10 @@
             "damageMessage": {
                 "applyToTargets": "Apply to targets",
                 "applyToSelf": "Apply to self",
+                "applyToCharacter": "Apply damage to {actor}",
+                "applyOnce": "Apply one interval to {actor}",
+                "applyAll": "Apply all {count} intervals to {actor}",
+                "notOwner": "You cannot apply damage to this character.",
                 "applyToUserTargets": "Apply to {user}'s targets",
                 "noActorFound": "Found no actor to route damage to",
                 "noUserFound": "No user found for {actor}",
@@ -359,6 +363,12 @@
             "macroRef": "Macro",
             "macroRefUuid": "Macro UUID",
             "postDescription": "Show description after trigger",
+            "damagePlaceholder": "1d6 or 1HL",
+            "damagePerLevel": "Damage per condition level",
+            "repeatsHelp": "Enter -1 for unlimited triggers or 0 for none.",
+            "invalidDamage": "Invalid condition damage. Use numbers, dice or health levels, e.g. 3, 1d6+2 or 1HL.",
+            "invalidLevel": "Enter a whole condition level of 0 or higher. Level 0 disables the condition.",
+            "invalidInterval": "The interval must be at least 1 tick. Leave the field blank for a condition without an interval.",
             "statusEffectActivated": {
                 "subtitle": "in tick {onTick} ({activationNo} of {maxActivation})",
                 "elapsed": "after {onTick} ticks ({activationNo} of {maxActivation})",

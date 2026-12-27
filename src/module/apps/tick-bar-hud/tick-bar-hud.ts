@@ -9,7 +9,7 @@ import {
     SplittermondApplication,
     TEMPLATE_BASE_PATH,
 } from "../../data/SplittermondApplication";
-import type { VirtualToken } from "../../combat/VirtualToken";
+import { statusTitle, type VirtualToken } from "../../combat/VirtualToken";
 import { snapToInteger } from "../../combat/statusEventSchedule";
 import { initMaxWidthTransitionForTickBarHud } from "./tickBarResizing";
 import type { FoundryCombat, FoundryCombatant } from "module/api/foundryTypes";
@@ -138,7 +138,7 @@ export default class TickBarHud extends SplittermondApplication {
             for (const token of statusOnCombatants.flatMap(({ virtualTokens }) => virtualTokens)) {
                 const next = markerTick(token, token.completed ?? 0);
                 if (next > limit) continue;
-                const last = markerTick(token, token.times - 1);
+                const last = Number.isFinite(token.times) ? markerTick(token, token.times - 1) : next;
                 this.maxTick = Math.max(this.maxTick, Math.min(last + 25, limit));
             }
             for (let tickNumber = this.minTick; tickNumber <= this.maxTick; tickNumber++) {
@@ -206,7 +206,7 @@ export default class TickBarHud extends SplittermondApplication {
                             img: token.img || combatant.img,
                             description: token.description,
                             name: token.statusId
-                                ? `${combatant.name} - ${token.name} ${token.level}${occurrence}`
+                                ? `${combatant.name} - ${statusTitle(token)}${occurrence}`
                                 : `${combatant.name} - ${token.name}`,
                         });
                     }

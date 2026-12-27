@@ -1,0 +1,47 @@
+name: Sterbend 2
+type: statuseffect
+flags: {}
+img: icons/svg/skull.svg
+effects: []
+_id: x8n4QviYsEFbZ3hg
+_stats:
+    coreVersion: "13.342"
+    systemId: null
+    systemVersion: null
+    createdTime: null
+    modifiedTime: null
+    lastModifiedBy: null
+    compendiumSource: null
+    duplicateSource: null
+    exportSource: null
+ownership:
+    default: 0
+    nTPzNCzfwxAgnkMw: 3
+system:
+    description: >-
+        <p>Der Abenteurer kann durch Heilkunde und Heilungsmagie geheilt werden.
+        Nat&uuml;rliche Heilung ist ausgeschlossen. Er verliert jede Stunde
+        eine volle Gesundheitsstufe.</p>
+
+        <p>Der Abenteurer kann aus verschiedenen Quellen und Stufen gleichzeitig an
+        diesem Zustand leiden.&nbsp;</p>
+    source: ""
+    modifier: ""
+    level: 2
+    damage:
+        stringInput: "1GS"
+    damagePerLevel: false
+    damageType: physical
+    ignoreDamageReduction: true
+    costType: V
+    combatEvent:
+        startTick: null
+        interval: 7200
+        repeats: -1
+        macroRef:
+            name: null
+            uuid: null
+        postDescription: true
+folder: null
+sort: 0
+_key: "!items!x8n4QviYsEFbZ3hg"

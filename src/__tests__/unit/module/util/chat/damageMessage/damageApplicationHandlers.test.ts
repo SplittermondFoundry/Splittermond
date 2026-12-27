@@ -19,6 +19,67 @@ describe("damageApplicationHandlers", () => {
     });
     afterEach(() => sandbox.restore());
 
+    it("deducts damage reduction per interval before offering the combined damage", async () => {
+        const target = createAgentReference(sandbox, 1);
+        const actor = target.getAgent();
+        Object.defineProperty(actor, "isOwner", { value: true });
+        Object.defineProperty(actor, "damageReduction", { value: { calculate: async () => 2 } });
+        const event = createDamageEvent(sandbox, { implements: [createDamageImplement(5, 1)] });
+        const dialog = mockDialog(sandbox, "Aborted");
+
+        await damageHandlers.applyConditionDamage(event, target, 4);
+
+        const [report] = dialog.getUserAdjustedDamage.firstCall.args;
+        expect(report.totalDamage.length).to.equal(16);
+        expect(report.damageReduction.length).to.equal(8);
+        expect(report.overriddenReduction.length).to.equal(4);
+    });
+
+    it("reports all ignored reduction for grouped condition damage even when the target is immune", async () => {
+        const target = createAgentReference(sandbox, 1);
+        Object.defineProperty(target.getAgent(), "isOwner", { value: true });
+        sandbox.stub(target.getAgent(), "damageReduction").get(() => ({ calculate: async () => 10 }));
+        const event = createDamageEvent(sandbox);
+        event.updateSource({ ignoreDamageReduction: true });
+        sandbox
+            .stub(foundryApi.hooks, "call")
+            .withArgs("splittermond.damage.onEventImmunity", sinon.match.any, sinon.match.any, sinon.match.any)
+            .callsFake((_, __, ___, immunities) => immunities.push({ name: "Betäubungsimmunität" }));
+        const dialog = mockDialog(sandbox, "Aborted");
+
+        await damageHandlers.applyConditionDamage(event, target, 4);
+
+        const [report] = dialog.getUserAdjustedDamage.firstCall.args;
+        expect(report.records[0].immunity?.name).to.equal("Betäubungsimmunität");
+        expect(report.totalDamage.length).to.equal(0);
+        expect(report.damageReduction.length).to.equal(40);
+        expect(report.overriddenReduction.length).to.equal(40);
+    });
+
+    it("does not redirect a deleted condition target to the selected actor", async () => {
+        const target = sandbox.createStubInstance(AgentReference);
+        target.getAgent.throws();
+        const warn = sandbox.stub(foundryApi, "warnUser");
+        const dialog = sandbox.stub(UserModificationDialogue, "create");
+
+        await damageHandlers.applyConditionDamage(createDamageEvent(sandbox), target);
+
+        sinon.assert.calledWith(warn, "splittermond.chatCard.damageMessage.noActorFound");
+        sinon.assert.notCalled(dialog);
+    });
+
+    it("requires ownership before opening the condition damage dialog", async () => {
+        const target = createAgentReference(sandbox, 1);
+        Object.defineProperty(target.getAgent(), "isOwner", { value: false });
+        const warn = sandbox.stub(foundryApi, "warnUser");
+        const dialog = sandbox.stub(UserModificationDialogue, "create");
+
+        await damageHandlers.applyConditionDamage(createDamageEvent(sandbox), target);
+
+        sinon.assert.calledWith(warn, "splittermond.chatCard.damageMessage.notOwner");
+        sinon.assert.notCalled(dialog);
+    });
+
     describe("applyDamageToTargets", () => {
         for (const [ignoreDamageReduction, ignored] of [
             [false, 0],

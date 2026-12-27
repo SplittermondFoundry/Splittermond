@@ -46,7 +46,7 @@ export function registerStatusEventTiming() {
             changes["system.combatEvent.worldTimeStart"] = null;
             return;
         }
-        const startTick = tick === undefined ? null : Number(tick);
+        const startTick = tick == null || tick === "" ? null : Number(tick);
         if (period === previous.interval && (tick === undefined || startTick === previous.startTick)) return;
         changes["system.combatEvent.worldTimeStart"] = clockStart(currentTick(item), period, startTick);
     });

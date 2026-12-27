@@ -2,7 +2,12 @@ import SplittermondItemEffectsSheet from "./item-effects-sheet";
 import { foundryApi } from "module/api/foundryApi";
 import { isMacro } from "module/api/Macro";
 import type { ApplicationFormConfiguration } from "module/api/Application";
-import type { StatusEffectDataModelType } from "module/item/dataModel/StatusEffectDataModel";
+import {
+    isStatusEffectInterval,
+    isStatusEffectLevel,
+    type StatusEffectDataModelType,
+} from "module/item/dataModel/StatusEffectDataModel";
+import { isConditionDamage } from "module/util/damage/conditionDamage";
 
 interface MacroDropPayload {
     type: string;
@@ -40,8 +45,26 @@ export default class StatusEffectItemSheet extends SplittermondItemEffectsSheet 
         });
     }
 
+    override _prepareSubmitData(
+        event: SubmitEvent,
+        form: HTMLFormElement,
+        formData: { object: Record<string, unknown> },
+        updateObject: object = {}
+    ) {
+        // An unchecked box would submit null and restore the default of true.
+        const description = form.querySelector<HTMLInputElement>('[name="system.combatEvent.postDescription"]');
+        if (description) formData.object[description.name] = description.checked;
+        return super._prepareSubmitData(event, form, formData, updateObject);
+    }
+
     protected async _onSubmitForm(formConfig: ApplicationFormConfiguration, event: Event | SubmitEvent): Promise<void> {
         const form = isFormElement(event.currentTarget) ? event.currentTarget : null;
+        const error = form && this.#validationError(form);
+        if (error) {
+            event.preventDefault();
+            foundryApi.warnUser(error);
+            return;
+        }
         const system = this.item.system as Partial<StatusEffectDataModelType>;
         const previousUuid = system.combatEvent?.macroRef?.uuid ?? null;
         const submittedUuid = form ? this.#readField(form, MACRO_UUID_FIELD) : null;
@@ -53,6 +76,17 @@ export default class StatusEffectItemSheet extends SplittermondItemEffectsSheet 
         const resolvedName = isMacro(macro) ? macro.name : null;
         await super._onSubmitForm(formConfig, event);
         await this.item.update({ [MACRO_NAME_FIELD]: resolvedName });
+    }
+
+    #validationError(form: HTMLFormElement) {
+        const level = this.#readField(form, "system.level");
+        if (level && !isStatusEffectLevel(Number(level))) return "splittermond.combatEffect.invalidLevel";
+        const interval = this.#readField(form, "system.combatEvent.interval").trim();
+        if (interval && !isStatusEffectInterval(Number(interval))) return "splittermond.combatEffect.invalidInterval";
+        if (!isConditionDamage(this.#readField(form, "system.damage.stringInput").trim())) {
+            return "splittermond.combatEffect.invalidDamage";
+        }
+        return null;
     }
 
     #readField(form: HTMLFormElement, name: string): string {

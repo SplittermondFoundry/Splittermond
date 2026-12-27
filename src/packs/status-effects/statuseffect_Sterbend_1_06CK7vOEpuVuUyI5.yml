@@ -1,4 +1,4 @@
-name: Sterbend
+name: Sterbend 1
 type: statuseffect
 flags: {}
 img: icons/svg/skull.svg
@@ -19,25 +19,25 @@ ownership:
     nTPzNCzfwxAgnkMw: 3
 system:
     description: >-
-        <p>Der Abenteurer kann nicht durch nat&uuml;rliche Heilung, jedoch Heilkunde
-        und Heilungsmagie, geheilt werden. Er verliert eine volle Gesundheitsstufe
-        je Stufenabh&auml;ngige Intervalle:</p>
-
-        <p><strong>Stufe 1</strong>: ein Tag</p>
-
-        <p><strong>Stufe 2</strong>: eine Stunde</p>
-
-        <p><strong>Stufe 3</strong>: 15 Ticks</p>
+        <p>Der Abenteurer kann durch Heilkunde und Heilungsmagie geheilt werden.
+        Nat&uuml;rliche Heilung ist ausgeschlossen. Er verliert jeden Tag
+        eine volle Gesundheitsstufe.</p>
 
         <p>Der Abenteurer kann aus verschiedenen Quellen und Stufen gleichzeitig an
         diesem Zustand leiden.&nbsp;</p>
     source: ""
     modifier: ""
-    level: "1"
+    level: 1
+    damage:
+        stringInput: "1GS"
+    damagePerLevel: false
+    damageType: physical
+    ignoreDamageReduction: true
+    costType: V
     combatEvent:
-        startTick: 0
-        interval: 0
-        repeats: 0
+        startTick: null
+        interval: 172800
+        repeats: -1
         macroRef:
             name: null
             uuid: null
