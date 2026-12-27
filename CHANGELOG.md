@@ -10,6 +10,7 @@
 - Das Abrechnen von Fokuskosten auf Zauber-Chatkarten wartet jetzt auf die abgeschlossene Abbuchung.
 - Kanalisierter Schaden wird jetzt auch bei deaktiviertem Schadensdialog korrekt angerechnet.
 - Bei Immunität gegen den gesamten Treffer weist der Schadensbericht jetzt korrekt 0 Schaden aus.
+- Werden im Schadensdialog Schadensart und Schadenshöhe zusammen geändert, wird der Schaden für jedes Ziel korrekt angerechnet.
 
 ## 14.3.1
 
