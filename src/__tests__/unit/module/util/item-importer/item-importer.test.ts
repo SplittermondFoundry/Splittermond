@@ -72,7 +72,12 @@ describe("ItemImporter", () => {
                 sandbox.stub(ItemImporter, "_skillDialog").returns(Promise.resolve("fightmagic"));
             });
 
-            [Machtexplosion, Maskerade, Stahlhaut].forEach((resource) => {
+            const stahlhautWithColon = {
+                testname: "Stahlhaut with a colon after Kosten in the enhancement",
+                input: Stahlhaut.input.replace("(Kosten ", "(Kosten: "),
+                expected: Stahlhaut.expected,
+            };
+            [Machtexplosion, Maskerade, Stahlhaut, stahlhautWithColon].forEach((resource) => {
                 it(`should import spell '${resource.testname}'`, async () => {
                     const text = resource.input;
 
