@@ -59,8 +59,7 @@ export class UserModificationDialogue {
                 this.showNext = displayDamageDialogue.get() === "always";
                 return this.handleUserApplicationAction(userResult, userReport);
             case "skip":
-                this.showNext = true;
-                return this.handleUserCancelAction();
+                return "Aborted";
         }
     }
 
