@@ -5,6 +5,10 @@
         </div>
         <div class="bar-with-value">
             <div class="bar bar-focus">
+                {{#if editable}}
+                <input class="resource-slider" type="range" min="0" value="{{system.focus.available.value}}"
+                       aria-label="{{localize 'splittermond.resourceSlider.focus'}}" disabled>
+                {{/if}}
                 <div class="available" style="width: {{system.focus.available.percentage}}%"></div>
                 <div class="channeled" style="width: {{system.focus.channeled.percentage}}%"></div>
                 <div class="exhausted" style="width: {{system.focus.exhausted.percentage}}%"></div>
@@ -87,6 +91,10 @@
         </div>
         <div class="bar-with-value bar-with-value-health">
             <div class="bar bar-health">
+                {{#if editable}}
+                <input class="resource-slider" type="range" min="0" value="{{system.health.total.value}}"
+                       aria-label="{{localize 'splittermond.resourceSlider.health'}}" disabled>
+                {{/if}}
                 <div class="available" style="width: {{system.health.available.percentage}}%"></div>
                 <div class="channeled" style="width: {{system.health.channeled.percentage}}%"></div>
                 <div class="exhausted" style="width: {{system.health.exhausted.percentage}}%"></div>
