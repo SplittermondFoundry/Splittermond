@@ -12,7 +12,7 @@ import { Cost, CostModifier } from "module/util/costs/Cost";
 import SplittermondActor from "module/actor/actor";
 import { AgentReference } from "module/data/references/AgentReference";
 import { PrimaryCost } from "module/util/costs/PrimaryCost";
-import { CostBase, costTypes } from "module/util/costs/costTypes";
+import { CostBase, CostType, costTypes } from "module/util/costs/costTypes";
 
 describe("UserModificationDialog", () => {
     let sandbox: SinonSandbox;
@@ -56,22 +56,19 @@ describe("UserModificationDialog", () => {
             expect(dialog.render.calledOnce).to.be.true;
         });
 
-        it("should always display if setting set to always", async () => {
+        it("should apply each dialog's own type and adjustment when set to always", async () => {
             asMock(settings.registerString).returnsSetting("always");
-            sandbox.createStubInstance(DamageReportDialog);
-            const dialog = createMockDialog(sandbox, { wasAdjusted: true, damageAdjustment: -5 });
+            const dialog = createMockDialog(sandbox, { costBaseChanged: true, costBase: "K" });
+            dialog.getUserAdjustments
+                .onSecondCall()
+                .returns(createAdjustments({ wasAdjusted: true, damageAdjustment: -5 }));
             const underTest = UserModificationDialogue.create();
-            const damage = new Cost(0, 10, false, true);
 
-            const firstAdjustment = await underTest.getUserAdjustedDamage(
-                createUserReport(sandbox, { totalDamage: damage.asModifier() })
-            );
-            const secondAdjustment = await underTest.getUserAdjustedDamage(
-                createUserReport(sandbox, { totalDamage: damage.asModifier() })
-            );
+            const firstAdjustment = await underTest.getUserAdjustedDamage(damageReport(sandbox, "V", 10));
+            const secondAdjustment = await underTest.getUserAdjustedDamage(damageReport(sandbox, "V", 4));
 
-            expect(firstAdjustment).to.deep.equal(new Cost(0, 5, false).asPrimaryCost());
-            expect(secondAdjustment).to.deep.equal(new Cost(0, 5, false).asPrimaryCost());
+            expect(firstAdjustment).to.deep.equal(new Cost(10, 0, true).asPrimaryCost());
+            expect(secondAdjustment).to.deep.equal(new Cost(0, 0, false).asPrimaryCost());
             expect(dialog.render.calledTwice).to.be.true;
         });
 
@@ -114,19 +111,46 @@ describe("UserModificationDialog", () => {
             expect(firstAdjustment).to.deep.equal(new Cost(0, 20, false, true).asPrimaryCost());
         });
 
-        it("should reuse the selected cost base for subsequent targets when set to once", async () => {
+        for (const { from, to, first, second, adjustment, expected } of [
+            { from: "V", to: "E", first: 10, second: 7, adjustment: 0, expected: [10, 7] },
+            { from: "V", to: "E", first: 6, second: 4, adjustment: -3, expected: [3, 1] },
+            { from: "E", to: "K", first: 3, second: 0, adjustment: -1, expected: [2, 0] },
+            { from: "K", to: "V", first: 3, second: 1, adjustment: 2, expected: [5, 3] },
+        ] as const) {
+            it(`should apply the change from ${from}${first} to ${to}${expected[0]} relative to each target when set to once`, async () => {
+                asMock(settings.registerString).returnsSetting("once");
+                const dialog = createMockDialog(sandbox, {
+                    costBaseChanged: true,
+                    costBase: to,
+                    wasAdjusted: adjustment !== 0,
+                    damageAdjustment: adjustment,
+                });
+                const underTest = UserModificationDialogue.create();
+                const selectedBase = CostBase.create(to);
+
+                const firstAdjustment = await underTest.getUserAdjustedDamage(damageReport(sandbox, from, first));
+                const secondAdjustment = await underTest.getUserAdjustedDamage(damageReport(sandbox, from, second));
+
+                expect([firstAdjustment, secondAdjustment]).to.deep.equal(
+                    expected.map((amount) => selectedBase.add(selectedBase.multiply(amount)))
+                );
+                expect(dialog.render.calledOnce).to.be.true;
+            });
+        }
+
+        it("should allow reducing damage to zero while changing its type", async () => {
             asMock(settings.registerString).returnsSetting("once");
-            const dialog = createMockDialog(sandbox, { costBaseChanged: true, costBase: "E" });
+            createMockDialog(sandbox, {
+                costBaseChanged: true,
+                costBase: "E",
+                wasAdjusted: true,
+                damageAdjustment: -6,
+            });
             const underTest = UserModificationDialogue.create();
-            const firstTarget = createUserReport(sandbox, { totalDamage: new Cost(0, 10, false, true).asModifier() });
-            const secondTarget = createUserReport(sandbox, { totalDamage: new Cost(0, 7, false, true).asModifier() });
 
-            const firstAdjustment = await underTest.getUserAdjustedDamage(firstTarget);
-            const secondAdjustment = await underTest.getUserAdjustedDamage(secondTarget);
+            const adjusted = await underTest.getUserAdjustedDamage(damageReport(sandbox, "V", 6));
 
-            expect(firstAdjustment).to.deep.equal(new Cost(10, 0, false, true).asPrimaryCost());
-            expect(secondAdjustment).to.deep.equal(new Cost(7, 0, false, true).asPrimaryCost());
-            expect(dialog.render.calledOnce).to.be.true;
+            expect(adjusted).to.deep.equal(new Cost(0, 0, false).asPrimaryCost());
         });
 
         it("should skip one user adjustment if user skipped", async () => {
@@ -146,7 +170,7 @@ describe("UserModificationDialog", () => {
         });
 
         it("should apply reductions from splinterpoint usage only once", async () => {
-            sandbox.createStubInstance(DamageReportDialog);
+            asMock(settings.registerString).returnsSetting("once");
             createMockDialog(sandbox, {
                 wasAdjusted: true,
                 damageAdjustment: -5,
@@ -170,6 +194,12 @@ describe("UserModificationDialog", () => {
 });
 
 type ReportProps = Partial<Omit<UserReport, "event">> & { event?: Partial<UserReport["event"]> };
+
+function damageReport(sandbox: SinonSandbox, type: CostType, amount: number) {
+    const costBase = CostBase.create(type);
+    const damage = costBase.add(costBase.multiply(amount));
+    return createUserReport(sandbox, { event: { costBase }, totalDamage: damage.toModifier(true) });
+}
 
 function createUserReport(sandbox: SinonSandbox, props: ReportProps = {}): UserReport {
     const totalDamage = props.totalDamage ?? new Cost(0, 10, false, true).asModifier();
@@ -196,11 +226,17 @@ function createMockDialog(sandbox: SinonSandbox, props: UserAdjustmentProps = {}
         dialog.render.callsFake(() => {
             return new Promise((resolve) => {
                 resolve(dialog);
-                listener(null as any /*Creating an actual event fails without notice. */);
+                listener(new Event("close"));
             });
         });
     });
-    dialog.getUserAdjustments.returns({
+    dialog.getUserAdjustments.returns(createAdjustments(props));
+    sandbox.stub(DamageReportDialog, "create").resolves(dialog);
+    return dialog;
+}
+
+function createAdjustments(props: UserAdjustmentProps): UserAdjustments {
+    return {
         costBase: props.costBase ?? "V",
         costBaseChanged: props.costBaseChanged ?? false,
         damageAdjustment: props.damageAdjustment ?? 0,
@@ -208,7 +244,5 @@ function createMockDialog(sandbox: SinonSandbox, props: UserAdjustmentProps = {}
         selectedAction: props.selectedAction ?? "apply",
         splinterpointBonus: props.splinterpointBonus ?? 0,
         usedSplinterpointBonus: props.usedSplinterpointBonus ?? false,
-    });
-    sandbox.stub(DamageReportDialog, "create").resolves(dialog);
-    return dialog;
+    };
 }

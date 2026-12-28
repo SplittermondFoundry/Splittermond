@@ -32,7 +32,6 @@ settings
 export class UserModificationDialogue {
     private storedUserAdjustment: CostModifier = CostModifier.zero;
     private storedCostBase?: CostBase;
-    private costBaseChanged: boolean = false;
     private showNext: boolean = displayDamageDialogue.get() !== "never";
     private cancelled: boolean = false;
 
@@ -69,10 +68,6 @@ export class UserModificationDialogue {
     }
 
     private handleUserApplicationAction(userResult: UserAdjustments, userReport: UserReport) {
-        if (userReport.event.costBase.costType !== userResult.costBase) {
-            this.costBaseChanged = true;
-        }
-
         this.storedCostBase = CostBase.create(userResult.costBase);
         const adjustmentToStore = userResult.damageAdjustment + userResult.splinterpointBonus;
         const adjustmentToUse = this.storedCostBase.multiply(userResult.damageAdjustment);
@@ -92,8 +87,10 @@ export class UserModificationDialogue {
 
     private calculateNewDamage(userReport: UserReport, damageAdjustment: CostModifier): PrimaryCost {
         const costBase = this.storedCostBase ?? userReport.event.costBase;
-        const newDamage = userReport.totalDamage.add(damageAdjustment);
-        const newVector = this.costBaseChanged ? costBase.multiply(newDamage.length) : newDamage;
-        return costBase.add(newVector);
+        const damage =
+            costBase.costType === userReport.event.costBase.costType
+                ? userReport.totalDamage
+                : costBase.multiply(userReport.totalDamage.length);
+        return costBase.add(damage.add(damageAdjustment));
     }
 }
