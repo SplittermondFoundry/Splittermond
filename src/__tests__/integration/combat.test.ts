@@ -788,9 +788,16 @@ export function combatTest(context: QuenchBatchContext) {
         ).timeout(5000);
 
         async function combatAfterPartialReturn() {
-            const { combat, first, next, start } = await combatAtTicks(7, 8);
+            const combat = await createActiveCombat();
+            // A cleared initiative must not leave the first-created participant at the head of the turns.
             const { combatant: third } = await createCombatant("Third", combat);
+            const { combatant: next } = await createCombatant("Next", combat);
+            const { combatant: first } = await createCombatant("First", combat);
+            await combat.setInitiative(first.id, 7);
+            await combat.setInitiative(next.id, 8);
             await combat.setInitiative(third.id, 20);
+            await passesEventually(() => expectHighlighted(first));
+            const start = foundryApi.time.worldTime;
             toggleDefeated(next.id);
             await passesEventually(() => expect(next.isDefeated).to.be.true);
             toggleDefeated(third.id);

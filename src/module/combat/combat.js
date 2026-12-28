@@ -147,6 +147,9 @@ export default class SplittermondCombat extends FoundryCombat {
         return 0;
     }
     _sortCombatants(a, b) {
+        if (a.initiative == null) return b.initiative == null ? 0 : 1;
+        if (b.initiative == null) return -1;
+
         let iniA = parseFloat(a.initiative);
         let iniB = parseFloat(b.initiative);
 

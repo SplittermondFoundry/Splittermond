@@ -1,10 +1,23 @@
 import { afterEach, beforeEach, describe, it } from "mocha";
+import { expect } from "chai";
 import sinon from "sinon";
 import SplittermondActor from "module/actor/actor";
 import type { FoundryActiveEffect } from "module/api/ActiveEffect";
 import { foundryApi } from "module/api/foundryApi";
 import { initializeCombat } from "module/combat";
 import SplittermondCombat from "module/combat/combat";
+
+describe("Combat order after clearing initiative", () => {
+    it("keeps tick zero ahead of unrolled combatants in either input order", () => {
+        const cleared = { initiative: null };
+        const rolled = { initiative: 0 };
+        const combat = SplittermondCombat.prototype;
+
+        expect(combat._sortCombatants(cleared, rolled)).to.be.greaterThan(0);
+        expect(combat._sortCombatants(rolled, cleared)).to.be.lessThan(0);
+        expect(combat._sortCombatants(cleared, { initiative: null })).to.equal(0);
+    });
+});
 
 describe("Combat order after a defeat effect changes", () => {
     const sandbox = sinon.createSandbox();
