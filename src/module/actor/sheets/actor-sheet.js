@@ -13,6 +13,7 @@ import { closestData } from "module/data/ClosestDataMixin.js";
 import { SplittermondBaseActorSheet, TEMPLATE_BASE_PATH } from "module/data/SplittermondApplication";
 import { TooltipConfigurer } from "module/actor/sheets/TooltipConfigurer.js";
 import { HoverStateTracker } from "module/actor/sheets/HoverStateTracker.ts";
+import { activateResourceSliders } from "module/actor/sheets/resourceSliders";
 import { SplittermondActiveEffectCreationDialog } from "module/activeEffect/sheets/SplittermondActiveEffectCreationDialog.ts";
 import { SplittermondActiveEffect } from "module/activeEffect/index.ts";
 import { buildEffectCardContext, showInDefaultView } from "module/activeEffect/effectCardContext";
@@ -676,6 +677,13 @@ export default class SplittermondActorSheet extends SplittermondBaseActorSheet {
         this._tooltipConfigurer.configureTooltips();
         this._hoverStateTracker.trackHoverState(this);
         this._hoverStateTracker.restoreHoverState(this);
+        if (context.editable) {
+            const { focus, focusBar } = this.actor.system;
+            activateResourceSliders(this.element, this.actor, {
+                capacity: focusBar.max,
+                channeled: focus.channeled.value,
+            });
+        }
 
         // Track overlay state changes
         const overlayElements = this.element.querySelectorAll("#health, #focus");

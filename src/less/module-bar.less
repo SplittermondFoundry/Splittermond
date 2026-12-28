@@ -55,6 +55,48 @@
     > div {
         box-shadow: 0 0 5px inset rgba(0, 0, 0, 0.3);
     }
+
+    // Align the native thumb with the existing value badge, including at both ends.
+    input.resource-slider {
+        position: absolute;
+        z-index: 3;
+        top: 50%;
+        left: -10px;
+        margin: -10px 0 0;
+        padding: 0;
+        border: 0;
+        max-width: none;
+        height: 20px;
+        appearance: none;
+        opacity: 0;
+        pointer-events: none;
+
+        .thumb() {
+            appearance: none;
+            width: 20px;
+            height: 20px;
+            pointer-events: auto;
+            cursor: grab;
+        }
+
+        &:enabled::-webkit-slider-thumb {
+            .thumb();
+        }
+
+        &:enabled::-moz-range-thumb {
+            .thumb();
+        }
+
+        &:focus-visible ~ .value {
+            outline: 2px solid var(--color-text-secondary);
+        }
+
+        &.preview ~ .channeled,
+        &.preview ~ .exhausted,
+        &.preview ~ .bonus {
+            display: none;
+        }
+    }
 }
 
 .bar-health {
@@ -157,7 +199,32 @@
         .small-sheet-header();
     }
     gap: @paddingSmall;
+}
 
+.focus-allocation .focus-split {
+    --input-height: 0;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    align-items: center;
+    justify-items: center;
+
+    // Foundry gives inline buttons a different minimum height in dialogs than on sheets.
+    button.button-inline {
+        min-height: 1.5rem;
+    }
+
+    input[type="number"] {
+        appearance: textfield;
+
+        &::-webkit-inner-spin-button,
+        &::-webkit-outer-spin-button {
+            appearance: none;
+        }
+    }
+}
+
+.health-focus-data,
+.focus-allocation .focus-split {
     label {
         text-align: center;
     }
@@ -176,7 +243,9 @@
             width: 50px;
         }
     }
+}
 
+.health-focus-data {
     .bonus-data .value span {
         font-size: (@fontSizeNormal + 4px);
         padding-top: 3px;

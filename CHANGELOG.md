@@ -1,5 +1,9 @@
 ## Unreleased
 
+### Features
+
+- Auf SC- und NSC-Bögen lassen sich die Zahlen auf den Lebenspunkte- und Fokusleisten ziehen. Bei Lebenspunkten ändert sich der normale Schaden. Beim Fokus lässt sich vor der Bestätigung festlegen, wie viele Punkte davon verzehrt sind.
+
 ### Fixes
 
 - Leere Bereiche der Token-Aktionsleiste lassen Mausaktionen auf der darunterliegenden Spielfläche zu.
