@@ -187,21 +187,16 @@ export function combatTest(context: QuenchBatchContext) {
     });
 
     describe("Combat tracker and tick bar", () => {
-        function toggleDefeated(id: string) {
+        function clickCombatantControl(id: string, action: "toggleDefeated" | "togglePause") {
             const button = document.querySelector<HTMLButtonElement>(
-                `#combat .combatant[data-combatant-id="${id}"] [data-action="toggleDefeated"]`
+                `#combat .combatant[data-combatant-id="${id}"] [data-action="${action}"]`
             );
-            if (!button) throw new Error(`Missing defeat control for combatant ${id}`);
+            if (!button) throw new Error(`Missing ${action} control for combatant ${id}`);
             button.click();
         }
 
-        function rejoin(id: string) {
-            const button = document.querySelector<HTMLButtonElement>(
-                `#combat .combatant[data-combatant-id="${id}"] [data-action="togglePause"]`
-            );
-            if (!button) throw new Error("Missing rejoin control");
-            button.click();
-        }
+        const toggleDefeated = (id: string) => clickCombatantControl(id, "toggleDefeated");
+        const rejoin = (id: string) => clickCombatantControl(id, "togglePause");
 
         function trackerOrder() {
             return Array.from(
@@ -775,6 +770,32 @@ export function combatTest(context: QuenchBatchContext) {
         ).timeout(5000);
 
         it(
+            "does not rewind the same ticks twice when the first returning combatant rerolls",
+            withWorldTime(async () => {
+                const { combat, first, next, start } = await combatAtTicks(7, 8);
+                const { combatant: third } = await createCombatant("Third", combat);
+                await combat.setInitiative(third.id, 20);
+                toggleDefeated(next.id);
+                await passesEventually(() => expect(next.isDefeated).to.be.true);
+                toggleDefeated(third.id);
+                await passesEventually(() => expect(tickBar()).to.deep.equal([[first.id, 7]]));
+                await combat.nextTurn(18);
+                await expectElapsedSeconds(start, 9);
+                toggleDefeated(third.id);
+                await passesEventually(() => expectHighlighted(third));
+                await expectElapsedSeconds(start, 6.5);
+
+                await combat.rollInitiative(third.id);
+                expect(combat.currentTick).to.be.greaterThan(20);
+                await expectElapsedSeconds(start, 6.5);
+                toggleDefeated(next.id);
+
+                await passesEventually(() => expectHighlighted(next));
+                await expectElapsedSeconds(start, 0.5);
+            })
+        ).timeout(5000);
+
+        it(
             "preserves the recovery adjustment when a reinforcement rolls a later initiative",
             withWorldTime(async () => {
                 const { combat, next, start } = await combatPastDefeatedTurn();
@@ -1032,20 +1053,16 @@ export function combatTest(context: QuenchBatchContext) {
         ).timeout(5000);
 
         it("displays the restored earlier tick without rolling back the stored round", async () => {
-            const combat = await createActiveCombat();
-            const { combatant: first } = await createCombatant("First", combat);
-            const { combatant: returning, token } = await createCombatant("Returning", combat);
-            await combat.setInitiative(first.id, 7);
-            await combat.setInitiative(returning.id, 8);
+            const { combat, first, next: returning, actor } = await combatAtTicks(7, 8);
             await passesEventually(() => expect(trackerOrder()).to.deep.equal([first.id, returning.id]));
             toggleDefeated(returning.id);
-            await passesEventually(() => expect(token.actor.effects.size).to.equal(1));
+            await passesEventually(() => expect(actor.effects.size).to.equal(1));
             await combat.nextTurn(5);
             await passesEventually(() => expectTrackerTick(12));
 
             toggleDefeated(returning.id);
             await passesEventually(() => {
-                expect(token.actor.effects.size).to.equal(0);
+                expect(actor.effects.size).to.equal(0);
                 expect(combat.currentTick).to.equal(8);
                 expect(combat.round).to.equal(12);
                 expect(tickBar()).to.deep.equal([

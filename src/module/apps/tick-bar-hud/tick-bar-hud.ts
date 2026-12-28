@@ -160,10 +160,8 @@ export default class TickBarHud extends SplittermondApplication {
                     img: c.img,
                     active: !paused && c === combat.combatant,
                     owner: c.isOwner,
-                    defeated: c.isDefeated,
                     hidden,
                     initiative: c.initiative,
-                    hasRolled: true,
                 };
                 if (c.initiative === CombatPauseType.wait) data.wait.push(combatantData);
                 else if (c.initiative === CombatPauseType.keepReady) data.keepReady.push(combatantData);

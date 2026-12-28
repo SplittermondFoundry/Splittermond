@@ -1,5 +1,5 @@
 import { expect } from "chai";
-import { recordedTickRange, defeatTimeDelta, isRecordedTicks } from "module/combat/recordedTicks";
+import { recordedTickRange, defeatTimeDelta, isRecordedTicks, skipRecordedTicks } from "module/combat/recordedTicks";
 import { CombatPauseType } from "module/combat";
 
 describe("Recorded combat ticks", () => {
@@ -40,6 +40,26 @@ describe("Recorded combat ticks", () => {
     it("joins separated steps when the skipped ticks are later played", () => {
         const steps = recordedTickRange([7, 12], 15, 18, 1.5, true);
         expect(recordedTickRange(steps, 9, 16, 3.5, true)).to.deep.equal([7, 18]);
+    });
+
+    it("leaves both sides of a reroll available for later defeat changes", () => {
+        const steps = skipRecordedTicks([7, 25], 20, 23);
+        expect(steps).to.deep.equal([7, 20, 23, 25]);
+        expect(defeatTimeDelta(steps, 23, 8, CombatPauseType.wait)).to.equal(-6);
+        expect(defeatTimeDelta(steps, 23, 25, CombatPauseType.wait)).to.equal(1);
+    });
+
+    it("removes only the overlapping sections of separate steps, including tick zero", () => {
+        const steps = skipRecordedTicks([-5, 2, 4, 6, 8, 12], 0, 10);
+        expect(steps).to.deep.equal([-5, 0, 10, 12]);
+        expect(skipRecordedTicks(steps, -5, 12)).to.be.null;
+    });
+
+    it("avoids a flag write when a reroll skips no recorded ticks", () => {
+        const steps = [7, 12, 15, 18] as const;
+        expect(skipRecordedTicks(steps, 8, 8)).to.equal(steps);
+        expect(skipRecordedTicks(steps, 12, 15)).to.equal(steps);
+        expect(skipRecordedTicks(steps, 18, 25)).to.equal(steps);
     });
 
     it("trims only the part after a manual correction", () => {

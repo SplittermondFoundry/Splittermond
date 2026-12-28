@@ -46,6 +46,26 @@ export function recordedTickRange(
     ];
 }
 
+// A reroll after a rewind skips part of the old timeline without paying for it again.
+export function skipRecordedTicks(previous: RecordedTicks | null, from: number, to: number): RecordedTicks | null {
+    if (!previous || from >= to) return previous;
+    const remaining: number[] = [];
+    let changed = false;
+    for (let i = 0; i < previous.length; i += 2) {
+        const start = previous[i];
+        const end = previous[i + 1];
+        if (end <= from || start >= to) {
+            remaining.push(start, end);
+            continue;
+        }
+        changed = true;
+        if (start < from) remaining.push(start, from);
+        if (end > to) remaining.push(to, end);
+    }
+    if (!changed) return previous;
+    return remaining.length ? remaining : null;
+}
+
 export function defeatTimeDelta(range: RecordedTicks | null, from: number | null, to: number | null, pause: number) {
     if (!range || from === null || to === null || from >= pause || to >= pause) return 0;
     let seconds = 0;
