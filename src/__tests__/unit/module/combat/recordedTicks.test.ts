@@ -4,6 +4,7 @@ import {
     defeatTimeDelta,
     freeTurnChange,
     isRecordedTicks,
+    roundTickChange,
     skipRecordedTicks,
 } from "module/combat/recordedTicks";
 import { CombatPauseType } from "module/combat";
@@ -104,6 +105,27 @@ describe("Recorded combat ticks", () => {
         const partial = recordedTickRange([7, 12], 8, 9, 0.5, false);
         expect(partial).to.deep.equal([7, 12]);
         expect(recordedTickRange(partial, 9, 12, 1.5, false)).to.be.null;
+    });
+
+    it("keeps the open interval when a step within it is undone", () => {
+        const range = [7, 12] as const;
+        const advanced = recordedTickRange(range, 8, 9, 0.5, false);
+        expect(recordedTickRange(advanced, 9, 8, -0.5, false)).to.equal(range);
+        expect(recordedTickRange(range, 9, 8, -0.5, true)).to.equal(range);
+    });
+
+    it("keeps the paid endpoint on a corrected step and releases it on catching up", () => {
+        const range = [7, 25] as const;
+        expect(roundTickChange(range, 25, { to: 21, delta: 0.5, defeated: true })).to.be.undefined;
+        expect(roundTickChange(range, 25, { to: 20, delta: -0.5, defeated: true })).to.be.undefined;
+        expect(roundTickChange(range, 25, { to: 25, delta: 2.5, defeated: true })).to.equal(range);
+    });
+
+    it("distinguishes a free reroll from a step with the clock paused", () => {
+        const range = [7, 25] as const;
+        const step = { to: 23, delta: 0, defeated: true };
+        expect(roundTickChange(range, undefined, { ...step, rerollFrom: 20 })).to.deep.equal([7, 20, 23, 25]);
+        expect(roundTickChange(range, undefined, step)).to.be.null;
     });
 
     it("shortens the recorded interval when the GM corrects an initiative", () => {

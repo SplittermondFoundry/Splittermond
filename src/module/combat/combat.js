@@ -1,9 +1,9 @@
 import { combatantIsPaused, combatantsAddedHook, CombatPauseType } from "module/combat/index.js";
 import { askUserForTickAddition } from "module/combat/TickAdditionDialog.js";
 import { foundryApi } from "../api/foundryApi";
-import { recordedTickRange, defeatTimeDelta, freeTurnChange, isRecordedTicks } from "module/combat/recordedTicks";
+import { roundTickChange, defeatTimeDelta, freeTurnChange, isRecordedTicks } from "module/combat/recordedTicks";
 import { FoundryCombat } from "module/api/Combat";
-import { elapsedCombatSeconds, secondsPerTick } from "module/worldTime/time";
+import { elapsedCombatSeconds } from "module/worldTime/time";
 import { recordsCombatTime } from "module/worldTime/settings";
 import { isFirstActiveGM } from "module/util/foundryUserUtils";
 import { advanceWorldTime, queueWorldTimeChange } from "module/worldTime/service";
@@ -84,14 +84,11 @@ export default class SplittermondCombat extends FoundryCombat {
         const to = this.actingTick;
         if (!this.#roundStep || to === null) return 0;
         const { from = null, rerollFrom } = this.#roundStep;
+        if (from === to) return 0;
         const delta = recordsCombatTime() ? elapsedCombatSeconds(from, to, CombatPauseType.wait) : 0;
-        const previous = this.recordedTicks;
-        const paid = this.#paidThrough;
-        const range =
-            rerollFrom == null
-                ? recordedTickRange(previous, from, to, delta, this.defeatedTurns.size > 0)
-                : freeTurnChange(previous, rerollFrom, to, paid);
-        if (range !== undefined && (range !== previous || (paid != null && to >= paid))) {
+        const step = { to, delta, rerollFrom, defeated: this.defeatedTurns.size > 0 };
+        const range = roundTickChange(this.recordedTicks, this.#paidThrough, step);
+        if (range !== undefined) {
             if (foundryApi.currentUser.isGM) updateData[recordedTicksFlag] = range;
             else {
                 updateOptions.splittermondRecordTicks = true;
@@ -102,14 +99,8 @@ export default class SplittermondCombat extends FoundryCombat {
     }
 
     recordPlayerTicks(delta, rerollFrom) {
-        const to = this.currentTick;
-        if (delta === 0 && Number.isSafeInteger(rerollFrom)) {
-            this.#queueTickWrite((previous) => freeTurnChange(previous, rerollFrom, to, this.#paidThrough));
-            return;
-        }
-        const from = delta ? to - delta / secondsPerTick() : null;
-        const defeated = this.defeatedTurns.size > 0;
-        this.#queueTickWrite((previous) => recordedTickRange(previous, from, to, delta, defeated));
+        const step = { to: this.currentTick, delta, rerollFrom, defeated: this.defeatedTurns.size > 0 };
+        this.#queueTickWrite((previous) => roundTickChange(previous, this.#paidThrough, step));
     }
 
     #queueTickWrite(change) {
@@ -121,7 +112,7 @@ export default class SplittermondCombat extends FoundryCombat {
         }).catch((error) => console.error("Splittermond | Failed to record combat ticks", error));
     }
 
-    async reconcileTurnChange(previousTick, { skipTicks = false } = {}) {
+    async reconcileTurnChange(previousTick, { skipTicks = false, defeatedAt } = {}) {
         if (!this.started || !this.isActive || !this.combatant) return;
         if (!isFirstActiveGM(foundryApi.currentUser, foundryApi.users)) return;
         const tick = this.actingTick;
@@ -134,12 +125,13 @@ export default class SplittermondCombat extends FoundryCombat {
             );
             return;
         }
-        // Direct edits and removals can skip ticks without a round update.
+        // A combined edit skips only the part before the acting combatant's defeat.
         if (skipTicks) {
-            if (previousTick != null) {
-                this.#queueTickWrite((ranges) => freeTurnChange(ranges, previousTick, tick, this.#paidThrough));
+            const end = Math.min(tick, defeatedAt ?? tick);
+            if (previousTick != null && (end === tick || end > previousTick)) {
+                this.#queueTickWrite((ranges) => freeTurnChange(ranges, previousTick, end, this.#paidThrough));
             }
-            return;
+            if (end === tick) return;
         }
         if (!recordsCombatTime()) {
             this.#queueTickWrite((ranges) => ((previousTick ?? this.stoppedTick) === tick ? ranges : null));
@@ -335,13 +327,16 @@ export default class SplittermondCombat extends FoundryCombat {
     _onUpdateDescendantDocuments(parent, collection, documents, changes, options, userId) {
         const previousTick = this.lastActingTick ?? this.stoppedTick;
         const wasDefeated = this.defeatedTurns;
+        const previous = this.combatant;
         this.setupTurns(); //otherwise the next player is not marked correctly
         super._onUpdateDescendantDocuments(parent, collection, documents, changes, options, userId);
         if (collection !== "combatants") return;
         const edited = !options.splittermondRoundStep && changes.some((change) => "initiative" in change);
         const recovered = wasDefeated?.has(this.combatant) && !this.combatant.isDefeated;
         if (edited || this.actingTick === null || changes.some((change) => "defeated" in change)) {
-            void this.reconcileTurnChange(previousTick, { skipTicks: edited && !recovered });
+            const defeated = previous?.isDefeated && !wasDefeated?.has(previous);
+            const defeatedAt = defeated && previous.initiative != null ? Math.round(previous.initiative) : undefined;
+            void this.reconcileTurnChange(previousTick, { skipTicks: edited && !recovered, defeatedAt });
         }
     }
 }

@@ -860,15 +860,14 @@ export function combatTest(context: QuenchBatchContext) {
                 await passesEventually(() => expectHighlighted(next));
                 await expectElapsedSeconds(start, 0.5);
 
-                await combat.rollInitiative(next.id);
-                const tick = combat.currentTick!;
-                expect(tick).to.be.within(-7, -2);
+                await combat.rollInitiative(next.id, { formula: "1d1 + 4" });
+                expect(combat.currentTick).to.equal(-4);
                 await expectElapsedSeconds(start, 0.5);
 
                 toggleDefeated(next.id);
 
                 await passesEventually(() => expectHighlighted(first));
-                await expectElapsedSeconds(start, 0.5 + (10 - tick) / 2);
+                await expectElapsedSeconds(start, 7.5);
             })
         ).timeout(5000);
 
@@ -877,8 +876,8 @@ export function combatTest(context: QuenchBatchContext) {
             withWorldTime(async () => {
                 const { combat, next, third, start } = await combatAfterPartialReturn();
 
-                await combat.rollInitiative(third.id);
-                expect(combat.currentTick).to.be.greaterThan(20);
+                await combat.rollInitiative(third.id, { formula: "1d1 + 2" });
+                expect(combat.currentTick).to.equal(23);
                 await expectElapsedSeconds(start, 6.5);
                 toggleDefeated(next.id);
 
@@ -915,6 +914,41 @@ export function combatTest(context: QuenchBatchContext) {
             await expectElapsedSeconds(start, 9);
             return { ...encounter, third };
         }
+
+        it(
+            "restores the full elapsed time on defeat after correcting a returning combatant's step",
+            withWorldTime(async () => {
+                const { combat, first, next, start } = await combatPastDefeatedTurn();
+                toggleDefeated(next.id);
+                await passesEventually(() => expectHighlighted(next));
+                await expectElapsedSeconds(start, 0.5);
+
+                await combat.setInitiative(next.id, 9);
+                await expectElapsedSeconds(start, 1);
+                await combat.setInitiative(next.id, 8);
+                await expectElapsedSeconds(start, 0.5);
+                toggleDefeated(next.id);
+
+                await passesEventually(() => expectHighlighted(first));
+                await expectElapsedSeconds(start, 2.5);
+            })
+        ).timeout(5000);
+
+        it(
+            "refunds the full paid interval after correcting a step during a free rewind",
+            withWorldTime(async () => {
+                const { combat, next, third, start } = await combatAfterFreeRewind();
+
+                await combat.setInitiative(third.id, 21);
+                await expectElapsedSeconds(start, 9.5);
+                await combat.setInitiative(third.id, 20);
+                await expectElapsedSeconds(start, 9);
+                toggleDefeated(next.id);
+
+                await passesEventually(() => expectHighlighted(next));
+                await expectElapsedSeconds(start, 0.5);
+            })
+        ).timeout(5000);
 
         it(
             "preserves paid ticks when a direct initiative edit is undone before a recovery",
@@ -1238,6 +1272,33 @@ export function combatTest(context: QuenchBatchContext) {
                     await expectElapsedSeconds(start, seconds);
                 })
             ).timeout(5000);
+        }
+
+        for (const [initiative, seconds] of [
+            [7, 2.5],
+            [9, 2],
+        ] as const) {
+            for (const save of ["together", "separately"]) {
+                it(
+                    `accounts for defeat and an edit to tick ${initiative} saved ${save}`,
+                    withWorldTime(async () => {
+                        const { combat, first, next, start } = await combatAtTicks(7, 8);
+                        await next.update({ defeated: true });
+                        await combat.nextTurn(5);
+                        await next.update({ defeated: false });
+                        await expectElapsedSeconds(start, 0.5);
+
+                        if (save === "together") await next.update({ initiative, defeated: true });
+                        else {
+                            await next.update({ initiative });
+                            await next.update({ defeated: true });
+                        }
+
+                        await passesEventually(() => expectHighlighted(first));
+                        await expectElapsedSeconds(start, seconds);
+                    })
+                ).timeout(5000);
+            }
         }
 
         it(

@@ -1,4 +1,4 @@
-import { elapsedCombatSeconds } from "module/worldTime/time";
+import { elapsedCombatSeconds, secondsPerTick } from "module/worldTime/time";
 
 // Pairs of sorted endpoints. A defeat can skip ticks between two recorded steps.
 type RecordedTicks = readonly number[];
@@ -10,6 +10,22 @@ export function isRecordedTicks(value: unknown): value is RecordedTicks {
         value.length % 2 === 0 &&
         value.every((tick, i) => Number.isSafeInteger(tick) && (!i || value[i - 1] < tick))
     );
+}
+
+// Both clients use the accepted time delta. An undefined result leaves the entire flag intact.
+export function roundTickChange(
+    previous: RecordedTicks | null,
+    paidThrough: number | undefined,
+    step: { to: number; delta: number; defeated: boolean; rerollFrom?: number }
+) {
+    const { to, delta, defeated, rerollFrom } = step;
+    const from = delta ? to - delta / secondsPerTick() : null;
+    const ranges =
+        !delta && rerollFrom != null && Number.isSafeInteger(rerollFrom)
+            ? freeTurnChange(previous, rerollFrom, to, paidThrough)
+            : recordedTickRange(previous, from, to, delta, defeated);
+    if (ranges === previous && (paidThrough == null || to < paidThrough)) return;
+    return ranges;
 }
 
 export function recordedTickRange(
@@ -24,6 +40,8 @@ export function recordedTickRange(
     if (!seconds) return null;
     if (!previous) return hasDefeated && to > from ? [from, to] : null;
     const last = previous[previous.length - 1];
+    // Undoing a step during a partial return must not cancel the ticks still ahead.
+    if (to < from && from < last) return previous;
     if (!hasDefeated && (to < from || to >= last)) return null;
     if (to < from) {
         if (to >= last) return previous;
