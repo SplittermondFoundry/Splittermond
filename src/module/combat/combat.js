@@ -72,9 +72,9 @@ export default class SplittermondCombat extends FoundryCombat {
     }
 
     recordCombatTime(updateData, updateOptions) {
-        const { from = null, rerollFrom } = this.#roundStep ?? {};
         const to = this.actingTick;
-        if (to === null) return 0;
+        if (!this.#roundStep || to === null) return 0;
+        const { from = null, rerollFrom } = this.#roundStep;
         const delta = recordsCombatTime() ? elapsedCombatSeconds(from, to, CombatPauseType.wait) : 0;
         const previous = this.recordedTicks;
         const range =

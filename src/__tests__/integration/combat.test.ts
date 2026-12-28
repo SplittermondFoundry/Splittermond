@@ -571,6 +571,24 @@ export function combatTest(context: QuenchBatchContext) {
             expect(foundryApi.time.worldTime - start).to.equal(seconds);
         }
 
+        // Previous Turn delegates to Previous Round in Splittermond.
+        for (const action of ["previousTurn", "nextRound"] as const) {
+            it(
+                `preserves the recovery adjustment after ${action} without a tick change`,
+                withWorldTime(async () => {
+                    const { combat, next, start } = await combatPastDefeatedTurn();
+
+                    await combat[action]();
+                    expect(combat.currentTick).to.equal(12);
+                    await expectElapsedSeconds(start, 2.5);
+                    toggleDefeated(next.id);
+
+                    await passesEventually(() => expectHighlighted(next));
+                    await expectElapsedSeconds(start, 0.5);
+                })
+            ).timeout(5000);
+        }
+
         for (const [returning, tick, elapsed] of [
             ["first", 12, 2.5],
             ["next", 8, 0.5],

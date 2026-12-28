@@ -3,9 +3,7 @@ export interface TickBarHudCombatant {
     name: string;
     img: string;
     active: boolean;
-    owner: boolean;
     hidden: boolean;
-    initiative: number;
 }
 
 export interface TickBarHudStatusEffect {
