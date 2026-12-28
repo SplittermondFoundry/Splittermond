@@ -31,8 +31,9 @@
 - Zustände auf Stufe 0 werden auf der Tickleiste ausgeblendet und lösen keine Beschreibungsmeldungen oder Makros mehr aus.
 - Das Abrechnen von Fokuskosten auf Zauber-Chatkarten wartet jetzt auf die abgeschlossene Abbuchung.
 - Nach dem Setzen oder Aufheben von „Besiegt“ zeigen Kampftracker und Tickleiste sofort die richtige Reihenfolge, die handelnde Figur und den aktuellen Tick an. Das gilt auch für mehrere Tokens desselben Akteurs und für Effekte von Ausrüstung.
-- Initiativewürfe im laufenden Kampf zählen ab dem Tick vor dem Wurf. Auch bei mehreren gleichzeitigen Würfen springt der Kampf dadurch nicht mehr zurück.
+- Initiativewürfe im laufenden Kampf zählen ab dem Tick vor dem Wurf. Auch bei mehreren gleichzeitigen Würfen springt der Kampf dadurch nicht mehr zurück. Vorgegebene Wurfformeln und die Sichtbarkeit der Chatnachricht werden berücksichtigt.
 - Kehrt eine besiegte Figur auf einem früheren Tick zurück, korrigiert die Weltzeit nur tatsächlich gezählte Ticks. Beim Ausscheiden, Wiedereinstieg oder Ändern der Initiative übersprungene Ticks werden nicht doppelt abgezogen. Die Korrektur bleibt nach dem Neuladen und bei einem Rundenwechsel ohne Tickänderung erhalten. Wird bei pausierter Uhr weitergespielt, zählen nur die seit dem Fortsetzen der Uhr erfassten Ticks.
+  Das gilt auch beim gleichzeitigen Ändern von Initiative und „Besiegt“, beim Zurücksetzen der Initiative im Teilnehmerdialog und beim Einstieg einer neuen Figur mit festem Tick während eines Halts.
 - Solange niemand handeln kann, bleibt die Uhr stehen. Der letzte Tick bleibt auch nach dem Neuladen erhalten, selbst wenn alle Initiativen einzeln gelöscht wurden. Spieler können ihre Figuren selbst vorrücken oder bereithalten.
 - Die Tickleiste folgt dem Wechsel zwischen Kämpfen derselben Szene und zeigt neue Teilnehmer mit vorgegebenem Tick sofort an.
 - „Abwarten“ und „Bereithalten“ zeigen nur sichtbare, nicht besiegte Figuren. Der Wiedereinstieg erfolgt auch bei einer verborgenen handelnden Figur auf dem aktuellen Tick.

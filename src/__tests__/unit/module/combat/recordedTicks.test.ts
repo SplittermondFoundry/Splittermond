@@ -1,5 +1,11 @@
 import { expect } from "chai";
-import { recordedTickRange, defeatTimeDelta, isRecordedTicks, skipRecordedTicks } from "module/combat/recordedTicks";
+import {
+    recordedTickRange,
+    defeatTimeDelta,
+    freeTurnChange,
+    isRecordedTicks,
+    skipRecordedTicks,
+} from "module/combat/recordedTicks";
 import { CombatPauseType } from "module/combat";
 
 describe("Recorded combat ticks", () => {
@@ -40,6 +46,21 @@ describe("Recorded combat ticks", () => {
     it("joins separated steps when the skipped ticks are later played", () => {
         const steps = recordedTickRange([7, 12], 15, 18, 1.5, true);
         expect(recordedTickRange(steps, 9, 16, 3.5, true)).to.deep.equal([7, 18]);
+    });
+
+    it("preserves the paid endpoint across free edits and skips only the part beyond it", () => {
+        const ranges = [7, 25];
+        expect(freeTurnChange(ranges, 20, 12)).to.deep.equal({ ranges, paidThrough: 20 });
+        expect(freeTurnChange(ranges, 12, 17, 20)).to.be.undefined;
+        expect(freeTurnChange(ranges, 17, 20, 20)).to.equal(ranges);
+        expect(freeTurnChange(ranges, 17, 23, 20)).to.deep.equal([7, 20, 23, 25]);
+    });
+
+    it("only keeps an endpoint when moving back through paid ticks, including tick zero", () => {
+        const ranges = [-4, 0, 3, 5];
+        expect(freeTurnChange(ranges, 3, 0)).to.be.undefined;
+        expect(freeTurnChange(ranges, 0, -2)).to.deep.equal({ ranges, paidThrough: 0 });
+        expect(freeTurnChange(ranges, -2, 4, 0)).to.deep.equal([-4, 0, 4, 5]);
     });
 
     it("leaves both sides of a reroll available for later defeat changes", () => {

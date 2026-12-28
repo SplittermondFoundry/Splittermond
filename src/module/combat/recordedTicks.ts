@@ -46,6 +46,18 @@ export function recordedTickRange(
     ];
 }
 
+// A direct edit can move the acting tick back without refunding any time.
+// Keep the paid endpoint until play catches up or a recovery actually refunds it.
+export function freeTurnChange(ranges: RecordedTicks | null, from: number, to: number, paidThrough?: number) {
+    if (!ranges || from === to) return;
+    const paid = paidThrough ?? from;
+    if (to >= paid) return skipRecordedTicks(ranges, paid, to);
+    if (paidThrough === undefined && ranges.some((start, i) => i % 2 === 0 && start < from && ranges[i + 1] > to)) {
+        return { ranges, paidThrough: from };
+    }
+    return undefined;
+}
+
 // A free turn change after a rewind can skip part of the old timeline.
 export function skipRecordedTicks(previous: RecordedTicks | null, from: number, to: number): RecordedTicks | null {
     if (!previous || from >= to) return previous;

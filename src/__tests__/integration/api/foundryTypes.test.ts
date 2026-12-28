@@ -713,6 +713,8 @@ export function foundryTypeDeclarationsTest(context: QuenchBatchContext) {
             "getFlag",
             "updateSource",
             "startCombat",
+            "resetAll",
+            "rollInitiative",
             "nextRound",
             "setupTurns",
         ].forEach((property) => {

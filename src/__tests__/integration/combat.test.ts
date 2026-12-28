@@ -7,6 +7,7 @@ import type { SplittermondActiveEffect } from "module/activeEffect/SplittermondA
 import sinon, { type SinonSandbox } from "sinon";
 import type { FoundryCombatant, FoundryScene } from "module/api/foundryTypes";
 import { foundryApi } from "module/api/foundryApi";
+import { FoundryCombat } from "module/api/Combat";
 import { deleteActorMessages, deleteTestCombats, useScene, withActor } from "./fixtures";
 import { actorCreator } from "module/data/EntityCreator";
 import { expect } from "chai";
@@ -88,7 +89,12 @@ export function combatTest(context: QuenchBatchContext) {
         return tokenDocument;
     }
 
-    async function addToken(combat: SplittermondCombat, actor: SplittermondActor, actorLink: boolean) {
+    async function addToken(
+        combat: SplittermondCombat,
+        actor: SplittermondActor,
+        actorLink: boolean,
+        initiative: number | null = null
+    ) {
         const tokenDocument = await createToken(actor, actorLink);
         const combatants = await combat.createEmbeddedDocuments("Combatant", [
             {
@@ -96,6 +102,7 @@ export function combatTest(context: QuenchBatchContext) {
                 actorId: actor.id,
                 sceneId: scene.id,
                 tokenId: tokenDocument.id,
+                initiative,
                 defeated: false,
                 group: null,
             },
@@ -186,46 +193,73 @@ export function combatTest(context: QuenchBatchContext) {
         });
     });
 
+    function clickCombatantControl(id: string, action: "toggleDefeated" | "togglePause") {
+        const button = document.querySelector<HTMLButtonElement>(
+            `#combat .combatant[data-combatant-id="${id}"] [data-action="${action}"]`
+        );
+        if (!button) throw new Error(`Missing ${action} control for combatant ${id}`);
+        button.click();
+    }
+
+    const toggleDefeated = (id: string) => clickCombatantControl(id, "toggleDefeated");
+    const rejoin = (id: string) => clickCombatantControl(id, "togglePause");
+
+    function trackerOrder() {
+        return Array.from(
+            document.querySelectorAll<HTMLElement>("#combat .combatant"),
+            (row) => row.dataset.combatantId
+        );
+    }
+
+    function expectTrackerTick(tick: number) {
+        const title = document.querySelector("#combat .encounter-title")?.textContent?.trim();
+        expect(title).to.equal(foundryApi.format("COMBAT.Round", { round: String(tick) }));
+    }
+
+    function tickBar() {
+        return Array.from(document.querySelectorAll<HTMLElement>("#tick-bar-hud [data-combatant-id]"), (entry) => [
+            entry.dataset.combatantId,
+            Number(entry.closest<HTMLElement>("[data-tick]")?.dataset.tick),
+        ]);
+    }
+
+    function expectHighlighted(combatant: FoundryCombatant) {
+        for (const selector of ["#combat .combatant.active", "#tick-bar-hud .active[data-combatant-id]"]) {
+            expect(
+                Array.from(document.querySelectorAll<HTMLElement>(selector), (e) => e.dataset.combatantId),
+                selector
+            ).to.deep.equal([combatant.id]);
+        }
+    }
+
+    async function combatAtTicks(firstTick: number, nextTick: number) {
+        const combat = await createActiveCombat();
+        const { combatant: first } = await createCombatant("First", combat);
+        const { combatant: next, actor } = await createCombatant("Next", combat);
+        await combat.setInitiative(first.id, firstTick);
+        await combat.setInitiative(next.id, nextTick);
+        await passesEventually(() => expectHighlighted(first));
+        return { combat, first, next, actor, start: foundryApi.time.worldTime };
+    }
+
+    async function combatPastDefeatedTurn(tick = 7, steps = 5) {
+        const encounter = await combatAtTicks(tick, tick + 1);
+        const { combat, first, next, start } = encounter;
+        toggleDefeated(next.id);
+        await passesEventually(() => expect(tickBar()).to.deep.equal([[first.id, tick]]));
+        await combat.nextTurn(steps);
+        await passesEventually(() => expect(tickBar()).to.deep.equal([[first.id, tick + steps]]));
+        expect(foundryApi.time.worldTime - start).to.equal(steps / 2);
+        return encounter;
+    }
+
+    async function expectElapsedSeconds(start: number, seconds: number) {
+        // A tracker render can finish before the GM's queued clock correction.
+        await queueWorldTimeChange(synchronizeWorldTime);
+        expect(foundryApi.time.worldTime - start).to.equal(seconds);
+    }
+
     describe("Combat tracker and tick bar", () => {
-        function clickCombatantControl(id: string, action: "toggleDefeated" | "togglePause") {
-            const button = document.querySelector<HTMLButtonElement>(
-                `#combat .combatant[data-combatant-id="${id}"] [data-action="${action}"]`
-            );
-            if (!button) throw new Error(`Missing ${action} control for combatant ${id}`);
-            button.click();
-        }
-
-        const toggleDefeated = (id: string) => clickCombatantControl(id, "toggleDefeated");
-        const rejoin = (id: string) => clickCombatantControl(id, "togglePause");
-
-        function trackerOrder() {
-            return Array.from(
-                document.querySelectorAll<HTMLElement>("#combat .combatant"),
-                (row) => row.dataset.combatantId
-            );
-        }
-
-        function expectTrackerTick(tick: number) {
-            const title = document.querySelector("#combat .encounter-title")?.textContent?.trim();
-            expect(title).to.equal(foundryApi.format("COMBAT.Round", { round: String(tick) }));
-        }
-
-        function tickBar() {
-            return Array.from(document.querySelectorAll<HTMLElement>("#tick-bar-hud [data-combatant-id]"), (entry) => [
-                entry.dataset.combatantId,
-                Number(entry.closest<HTMLElement>("[data-tick]")?.dataset.tick),
-            ]);
-        }
-
-        function expectHighlighted(combatant: FoundryCombatant) {
-            for (const selector of ["#combat .combatant.active", "#tick-bar-hud .active[data-combatant-id]"]) {
-                expect(
-                    Array.from(document.querySelectorAll<HTMLElement>(selector), (e) => e.dataset.combatantId),
-                    selector
-                ).to.deep.equal([combatant.id]);
-            }
-        }
-
         for (const initiatives of [[10], [10, 11]]) {
             it(`refreshes the tick bar once when adding combatants at ${initiatives.join(" and ")}`, async () => {
                 const combat = await createActiveCombat();
@@ -479,7 +513,9 @@ export function combatTest(context: QuenchBatchContext) {
                 });
             });
         }
+    });
 
+    describe("Combat time and initiative", () => {
         it(
             "counts the same ticks only once after unmarking defeated",
             withWorldTime(async () => {
@@ -544,33 +580,6 @@ export function combatTest(context: QuenchBatchContext) {
             })
         ).timeout(10000);
 
-        async function combatAtTicks(firstTick: number, nextTick: number) {
-            const combat = await createActiveCombat();
-            const { combatant: first } = await createCombatant("First", combat);
-            const { combatant: next, actor } = await createCombatant("Next", combat);
-            await combat.setInitiative(first.id, firstTick);
-            await combat.setInitiative(next.id, nextTick);
-            await passesEventually(() => expectHighlighted(first));
-            return { combat, first, next, actor, start: foundryApi.time.worldTime };
-        }
-
-        async function combatPastDefeatedTurn(tick = 7, steps = 5) {
-            const encounter = await combatAtTicks(tick, tick + 1);
-            const { combat, first, next, start } = encounter;
-            toggleDefeated(next.id);
-            await passesEventually(() => expect(tickBar()).to.deep.equal([[first.id, tick]]));
-            await combat.nextTurn(steps);
-            await passesEventually(() => expect(tickBar()).to.deep.equal([[first.id, tick + steps]]));
-            expect(foundryApi.time.worldTime - start).to.equal(steps / 2);
-            return encounter;
-        }
-
-        async function expectElapsedSeconds(start: number, seconds: number) {
-            // A tracker render can finish before the GM's queued clock correction.
-            await queueWorldTimeChange(synchronizeWorldTime);
-            expect(foundryApi.time.worldTime - start).to.equal(seconds);
-        }
-
         // Previous Turn delegates to Previous Round in Splittermond.
         for (const action of ["previousTurn", "nextRound"] as const) {
             it(
@@ -625,7 +634,10 @@ export function combatTest(context: QuenchBatchContext) {
                 await expectElapsedSeconds(start, 0);
                 expect(combat.round).to.equal(7);
                 expect(new SplittermondCombat(combat.toObject()).currentTick).to.equal(12);
-                await combat.resetAll();
+                const reset = sandbox.spy(FoundryCombat.prototype, "resetAll");
+                const options = { updateTurn: false };
+                expect(await combat.resetAll(options)).to.equal(combat);
+                sinon.assert.calledOnceWithExactly(reset, options);
                 expect(combat.stoppedTick).to.be.undefined;
             })
         );
@@ -745,6 +757,36 @@ export function combatTest(context: QuenchBatchContext) {
         ).timeout(5000);
 
         it(
+            "passes initiative options to Foundry and applies the supplied formula from the acting tick",
+            withWorldTime(async () => {
+                const { combat, first, start } = await combatAtTicks(7, 25);
+                const roll = sandbox.spy(FoundryCombat.prototype, "rollInitiative");
+                const options = {
+                    formula: "1d1 + 10",
+                    updateTurn: false,
+                    messageMode: "self",
+                    messageOptions: { flavor: "Test initiative" },
+                };
+
+                expect(await combat.rollInitiative(first.id, options)).to.equal(combat);
+
+                sinon.assert.calledOnceWithExactly(roll, first.id, options);
+                expect(first.initiative).to.equal(18);
+                expect(
+                    foundryApi.messages.some(
+                        (m) =>
+                            m.speaker.actor === first.actorId &&
+                            m.rolls[0]?.total === 11 &&
+                            m.whisper.length === 1 &&
+                            m.whisper[0] === foundryApi.currentUser.id
+                    ),
+                    "self-only initiative roll"
+                ).to.be.true;
+                await expectElapsedSeconds(start, 0);
+            })
+        );
+
+        it(
             "uses the tick before the roll for both a reinforcement and a reroll in the same batch",
             withWorldTime(async () => {
                 const { combat, first, next, start } = await combatAtTicks(45, 53);
@@ -790,7 +832,7 @@ export function combatTest(context: QuenchBatchContext) {
         async function combatAfterPartialReturn() {
             const combat = await createActiveCombat();
             // A cleared initiative must not leave the first-created participant at the head of the turns.
-            const { combatant: third } = await createCombatant("Third", combat);
+            const { combatant: third, actor } = await createCombatant("Third", combat);
             const { combatant: next } = await createCombatant("Next", combat);
             const { combatant: first } = await createCombatant("First", combat);
             await combat.setInitiative(first.id, 7);
@@ -807,7 +849,7 @@ export function combatTest(context: QuenchBatchContext) {
             toggleDefeated(third.id);
             await passesEventually(() => expectHighlighted(third));
             await expectElapsedSeconds(start, 6.5);
-            return { combat, first, next, third, start };
+            return { combat, first, next, third, actor, start };
         }
 
         it(
@@ -830,20 +872,30 @@ export function combatTest(context: QuenchBatchContext) {
             })
         ).timeout(5000);
 
-        for (const action of ["rerolls", "clears initiative", "leaves combat", "edits initiative directly"] as const) {
+        it(
+            "excludes the reroll of the first returning combatant from the second recovery",
+            withWorldTime(async () => {
+                const { combat, next, third, start } = await combatAfterPartialReturn();
+
+                await combat.rollInitiative(third.id);
+                expect(combat.currentTick).to.be.greaterThan(20);
+                await expectElapsedSeconds(start, 6.5);
+                toggleDefeated(next.id);
+
+                await passesEventually(() => expectHighlighted(next));
+                await expectElapsedSeconds(start, 0.5);
+            })
+        ).timeout(5000);
+
+        for (const action of ["clears initiative", "leaves combat", "edits initiative directly"] as const) {
             it(
                 `does not rewind the same ticks twice when the first returning combatant ${action}`,
                 withWorldTime(async () => {
                     const { combat, next, third, start } = await combatAfterPartialReturn();
 
-                    if (action === "rerolls") {
-                        await combat.rollInitiative(third.id);
-                        expect(combat.currentTick).to.be.greaterThan(20);
-                    } else {
-                        if (action === "leaves combat") await combat.deleteEmbeddedDocuments("Combatant", [third.id]);
-                        else await third.update({ initiative: action === "clears initiative" ? null : 27 });
-                        expect(combat.currentTick).to.equal(25);
-                    }
+                    if (action === "leaves combat") await combat.deleteEmbeddedDocuments("Combatant", [third.id]);
+                    else await third.update({ initiative: action === "clears initiative" ? null : 27 });
+                    expect(combat.currentTick).to.equal(25);
                     await expectElapsedSeconds(start, 6.5);
                     toggleDefeated(next.id);
 
@@ -853,21 +905,73 @@ export function combatTest(context: QuenchBatchContext) {
             ).timeout(5000);
         }
 
-        for (const action of ["waits", "clears initiative"] as const) {
+        async function combatAfterFreeRewind() {
+            const encounter = await combatPastDefeatedTurn(7, 18);
+            const { combat, start } = encounter;
+            const { combatant: third } = await createCombatant("Third", combat);
+            await third.update({ initiative: 27 });
+            await third.update({ initiative: 20 });
+            await passesEventually(() => expectHighlighted(third));
+            await expectElapsedSeconds(start, 9);
+            return { ...encounter, third };
+        }
+
+        it(
+            "preserves paid ticks when a direct initiative edit is undone before a recovery",
+            withWorldTime(async () => {
+                const { combat, next, third, start } = await combatAfterFreeRewind();
+
+                await third.update({ initiative: 27 });
+                expect(combat.currentTick).to.equal(25);
+                await expectElapsedSeconds(start, 9);
+                toggleDefeated(next.id);
+
+                await passesEventually(() => expectHighlighted(next));
+                await expectElapsedSeconds(start, 0.5);
+            })
+        ).timeout(5000);
+
+        it(
+            "does not charge paid ticks again when a defeat undoes a free rewind",
+            withWorldTime(async () => {
+                const { first, third, start } = await combatAfterFreeRewind();
+
+                toggleDefeated(third.id);
+
+                await passesEventually(() => expectHighlighted(first));
+                await expectElapsedSeconds(start, 9);
+            })
+        ).timeout(5000);
+
+        it(
+            "refunds from the paid tick just once when another combatant returns during a free rewind",
+            withWorldTime(async () => {
+                const { next, third, start } = await combatAfterFreeRewind();
+
+                toggleDefeated(next.id);
+                await passesEventually(() => expectHighlighted(next));
+                await expectElapsedSeconds(start, 0.5);
+                toggleDefeated(next.id);
+
+                await passesEventually(() => expectHighlighted(third));
+                await expectElapsedSeconds(start, 6.5);
+            })
+        ).timeout(5000);
+
+        for (const action of ["waiting", "clearing initiative", "adding a reinforcement"] as const) {
             it(
-                `excludes the free step when the last active combatant ${action} and rejoins later`,
+                `excludes the free step when combat resumes at a later tick after ${action}`,
                 withWorldTime(async () => {
-                    const { combat, first, next, third, start } = await combatAfterPartialReturn();
+                    const { combat, first, next, third, actor, start } = await combatAfterPartialReturn();
                     toggleDefeated(first.id);
                     await passesEventually(() => expect(tickBar()).to.deep.equal([[third.id, 20]]));
 
-                    if (action === "waits") {
-                        await combat.setInitiative(third.id, CombatPauseType.wait);
-                        await combat.setInitiative(third.id, 24);
-                    } else {
-                        await third.update({ initiative: null });
-                        await third.update({ initiative: 24 });
-                    }
+                    if (action === "clearing initiative") await third.update({ initiative: null });
+                    else await combat.setInitiative(third.id, CombatPauseType.wait);
+
+                    if (action === "adding a reinforcement") await addToken(combat, actor, false, 24);
+                    else if (action === "waiting") await combat.setInitiative(third.id, 24);
+                    else await third.update({ initiative: 24 });
                     expect(combat.currentTick).to.equal(24);
                     await expectElapsedSeconds(start, 6.5);
                     toggleDefeated(next.id);
@@ -1046,7 +1150,9 @@ export function combatTest(context: QuenchBatchContext) {
                 });
             })
         ).timeout(5000);
+    });
 
+    describe("Defeated status and effects", () => {
         it(
             "updates turns and time when an equipped weapon transfers a defeat effect",
             withWorldTime(async () => {
@@ -1113,22 +1219,26 @@ export function combatTest(context: QuenchBatchContext) {
             ).timeout(5000);
         }
 
-        it(
-            "corrects a change of the combatant flag without an actor effect",
-            withWorldTime(async () => {
-                const { combat, next: returning, start } = await combatAtTicks(7, 8);
-                await returning.update({ defeated: true });
-                await combat.nextTurn(5);
-                expect(foundryApi.time.worldTime - start).to.equal(2.5);
+        for (const [action, updates, seconds] of [
+            ["only the defeated flag", [{ defeated: false }], 0.5],
+            ["initiative and recovery together", [{ initiative: 9, defeated: false }], 1],
+            ["initiative and recovery separately", [{ initiative: 9 }, { defeated: false }], 1],
+        ] as const) {
+            it(
+                `corrects time without an actor effect when saving ${action}`,
+                withWorldTime(async () => {
+                    const { combat, next, start } = await combatAtTicks(7, 8);
+                    await next.update({ defeated: true });
+                    await combat.nextTurn(5);
+                    await expectElapsedSeconds(start, 2.5);
 
-                await returning.update({ defeated: false });
+                    for (const update of updates) await next.update(update);
 
-                await passesEventually(() => {
-                    expectHighlighted(returning);
-                    expect(foundryApi.time.worldTime - start).to.equal(0.5);
-                });
-            })
-        ).timeout(5000);
+                    await passesEventually(() => expectHighlighted(next));
+                    await expectElapsedSeconds(start, seconds);
+                })
+            ).timeout(5000);
+        }
 
         it(
             "restores a negative tick after the clock reached zero",
