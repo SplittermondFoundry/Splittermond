@@ -244,6 +244,7 @@ export default class SplittermondCombat extends FoundryCombat {
 
     async rollInitiative(ids, { formula = null, updateTurn = true, messageOptions = {} } = {}) {
         return queueWorldTimeChange(async () => {
+            // Foundry reorders turns using the raw rolls, so all rolls need the tick from before the update.
             const previousTick = this.currentTick;
             await super.rollInitiative(ids, {
                 formulaToDisplay: formula,
@@ -252,11 +253,9 @@ export default class SplittermondCombat extends FoundryCombat {
             });
 
             if (this.started) {
-                let tick = this.currentTick;
                 for (const id of Array.isArray(ids) ? ids : [ids]) {
-                    let combatant = this.combatants.get(id);
-                    // Establishing initiative changes the order, but does not consume adventure time.
-                    await this.applyInitiative(combatant.id, Math.max(combatant.initiative + tick, tick), false, false);
+                    const roll = this.combatants.get(id).initiative;
+                    await this.applyInitiative(id, previousTick + Math.max(0, roll), false, false);
                 }
                 return this.#updateRound(previousTick === this.currentTick ? previousTick : null);
             }

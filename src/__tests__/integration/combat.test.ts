@@ -715,6 +715,33 @@ export function combatTest(context: QuenchBatchContext) {
         ).timeout(5000);
 
         it(
+            "uses the tick before the roll for both a reinforcement and a reroll in the same batch",
+            withWorldTime(async () => {
+                const { combat, first, next, start } = await combatAtTicks(45, 53);
+                const { combatant: reinforcement, actor } = await createCombatant("Reinforcement", combat, {
+                    npc: true,
+                });
+                await actor.update({ "system.derivedAttributes.initiative.value": 22 });
+
+                await combat.rollInitiative([reinforcement.id, next.id]);
+
+                expect(combat.currentTick).to.equal(45);
+                for (const rolled of [reinforcement, next]) {
+                    expect(
+                        foundryApi.messages.some(
+                            (message) =>
+                                message.speaker.actor === rolled.actorId &&
+                                message.rolls.some((roll) => 45 + roll.total === rolled.initiative)
+                        ),
+                        `tick 45 plus the initiative roll for ${rolled.name}`
+                    ).to.equal(true);
+                }
+                await passesEventually(() => expectHighlighted(first));
+                await expectElapsedSeconds(start, 0);
+            })
+        );
+
+        it(
             "preserves the recovery adjustment when a reinforcement rolls a later initiative",
             withWorldTime(async () => {
                 const { combat, next, start } = await combatPastDefeatedTurn();
