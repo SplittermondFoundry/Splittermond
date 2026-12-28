@@ -19,32 +19,27 @@ export function roundTickChange(
     step: { to: number; delta: number; defeated: boolean; rerollFrom?: number }
 ) {
     const { to, delta, defeated, rerollFrom } = step;
-    const from = delta ? to - delta / secondsPerTick() : null;
-    const ranges =
-        !delta && rerollFrom != null && Number.isSafeInteger(rerollFrom)
-            ? freeTurnChange(previous, rerollFrom, to, paidThrough)
-            : recordedTickRange(previous, from, to, delta, defeated);
+    if (!delta) {
+        if (rerollFrom == null || !Number.isSafeInteger(rerollFrom)) return previous ? null : undefined;
+        return freeTurnChange(previous, rerollFrom, to, paidThrough);
+    }
+    const ranges = recordedTickRange(previous, to - delta / secondsPerTick(), to, defeated);
     if (ranges === previous && (paidThrough == null || to < paidThrough)) return;
     return ranges;
 }
 
 export function recordedTickRange(
     previous: RecordedTicks | null,
-    from: number | null,
-    to: number | null,
-    seconds: number,
+    from: number,
+    to: number,
     hasDefeated: boolean
 ): RecordedTicks | null {
-    if (from === null || to === null) return null;
-    if (from === to) return previous;
-    if (!seconds) return null;
     if (!previous) return hasDefeated && to > from ? [from, to] : null;
     const last = previous[previous.length - 1];
-    // Undoing a step during a partial return must not cancel the ticks still ahead.
-    if (to < from && from < last) return previous;
-    if (!hasDefeated && (to < from || to >= last)) return null;
+    // Keep a recovered interval at its endpoint so the move handing off the turn can still be undone.
+    if (!hasDefeated && Math.max(from, to) > last) return null;
     if (to < from) {
-        if (to >= last) return previous;
+        if (!hasDefeated || from < last || to >= last) return previous;
         const remaining = previous.filter((tick) => tick < to);
         if (remaining.length % 2) remaining.push(to);
         return remaining.length ? remaining : null;
@@ -69,7 +64,10 @@ export function recordedTickRange(
 export function freeTurnChange(ranges: RecordedTicks | null, from: number, to: number, paidThrough?: number) {
     if (!ranges || from === to) return;
     const paid = paidThrough ?? from;
-    if (to >= paid) return skipRecordedTicks(ranges, paid, to);
+    if (to >= paid) {
+        const remaining = skipRecordedTicks(ranges, paid, to);
+        return remaining === ranges && paidThrough === undefined ? undefined : remaining;
+    }
     if (paidThrough === undefined && ranges.some((start, i) => i % 2 === 0 && start < from && ranges[i + 1] > to)) {
         return { ranges, paidThrough: from };
     }

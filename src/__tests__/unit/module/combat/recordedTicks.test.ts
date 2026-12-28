@@ -17,36 +17,35 @@ describe("Recorded combat ticks", () => {
         expect(isRecordedTicks([7, 12.5])).to.be.false;
     });
 
-    it("does not charge a rejoin or establish a range for ordinary movement", () => {
-        expect(recordedTickRange(null, 8, 8, 0, true)).to.be.null;
-        expect(recordedTickRange(null, 7, 12, 2.5, false)).to.be.null;
+    it("does not establish a range for ordinary movement", () => {
+        expect(recordedTickRange(null, 7, 12, false)).to.be.null;
     });
 
     it("combines adjacent steps while a fighter is defeated", () => {
-        const first = recordedTickRange(null, -5, 0, 2.5, true);
-        expect(recordedTickRange(first, 0, 2, 1, true)).to.deep.equal([-5, 2]);
+        const first = recordedTickRange(null, -5, 0, true);
+        expect(recordedTickRange(first, 0, 2, true)).to.deep.equal([-5, 2]);
     });
 
     it("does not request another write when catching up while someone else is defeated", () => {
         const range = [7, 12] as const;
-        expect(recordedTickRange(range, 8, 12, 2, true)).to.equal(range);
+        expect(recordedTickRange(range, 8, 12, true)).to.equal(range);
     });
 
     it("keeps the recorded steps when correcting only skipped ticks", () => {
         const range = [7, 12] as const;
-        expect(recordedTickRange(range, 15, 13, -1, true)).to.equal(range);
+        expect(recordedTickRange(range, 15, 13, true)).to.equal(range);
     });
 
     it("counts separated steps in both directions without charging the skipped ticks", () => {
-        const steps = recordedTickRange([7, 12], 15, 18, 1.5, true);
+        const steps = recordedTickRange([7, 12], 15, 18, true);
         expect(defeatTimeDelta(steps, 18, 8, CombatPauseType.wait)).to.equal(-3.5);
         expect(defeatTimeDelta(steps, 8, 18, CombatPauseType.wait)).to.equal(3.5);
         expect(defeatTimeDelta(steps, 12, 15, CombatPauseType.wait)).to.equal(0);
     });
 
     it("joins separated steps when the skipped ticks are later played", () => {
-        const steps = recordedTickRange([7, 12], 15, 18, 1.5, true);
-        expect(recordedTickRange(steps, 9, 16, 3.5, true)).to.deep.equal([7, 18]);
+        const steps = recordedTickRange([7, 12], 15, 18, true);
+        expect(recordedTickRange(steps, 9, 16, true)).to.deep.equal([7, 18]);
     });
 
     it("preserves the paid endpoint across free edits and skips only the part beyond it", () => {
@@ -85,33 +84,43 @@ describe("Recorded combat ticks", () => {
     });
 
     it("trims only the part after a manual correction", () => {
-        const steps = recordedTickRange([7, 12], 15, 18, 1.5, true);
-        expect(recordedTickRange(steps, 18, 14, -2, true)).to.deep.equal([7, 12]);
+        const steps = recordedTickRange([7, 12], 15, 18, true);
+        expect(recordedTickRange(steps, 18, 14, true)).to.deep.equal([7, 12]);
     });
 
     it("drops the old range across unrecorded movement", () => {
-        const paused = recordedTickRange([7, 9], 9, 12, 0, true);
+        const paused = roundTickChange([7, 9], undefined, { to: 12, delta: 0, defeated: true });
         expect(paused).to.be.null;
-        expect(recordedTickRange(paused, 12, 13, 0.5, true)).to.deep.equal([12, 13]);
+        expect(recordedTickRange(null, 12, 13, true)).to.deep.equal([12, 13]);
     });
 
-    it("clears the recorded range on a player step without elapsed time but keeps it on a rejoin", () => {
+    it("preserves the flag on an unchanged reroll and skips redundant writes", () => {
         const range = [7, 12] as const;
-        expect(recordedTickRange(range, 8, 8, 0, true)).to.equal(range);
-        expect(recordedTickRange(range, null, 12, 0, true)).to.be.null;
+        const step = { to: 8, delta: 0, defeated: true };
+        expect(roundTickChange(range, undefined, { ...step, rerollFrom: 8 })).to.be.undefined;
+        expect(roundTickChange(range, undefined, { ...step, to: 14, rerollFrom: 12 })).to.be.undefined;
+        expect(roundTickChange(null, undefined, step)).to.be.undefined;
     });
 
-    it("keeps the previous endpoint during a partial return and clears it when caught up", () => {
-        const partial = recordedTickRange([7, 12], 8, 9, 0.5, false);
+    it("keeps the previous endpoint until play advances beyond it", () => {
+        const partial = recordedTickRange([7, 12], 8, 9, false);
         expect(partial).to.deep.equal([7, 12]);
-        expect(recordedTickRange(partial, 9, 12, 1.5, false)).to.be.null;
+        const caughtUp = recordedTickRange(partial, 9, 12, false);
+        expect(caughtUp).to.equal(partial);
+        expect(recordedTickRange(caughtUp, 12, 13, false)).to.be.null;
+    });
+
+    it("allows an immediate correction at the previous endpoint without charging skipped ticks", () => {
+        const corrected = recordedTickRange([7, 8, 10, 12], 12, 10, false);
+        expect(defeatTimeDelta(corrected, 10, 12, CombatPauseType.wait)).to.equal(1);
+        expect(defeatTimeDelta(corrected, 8, 10, CombatPauseType.wait)).to.equal(0);
     });
 
     it("keeps the open interval when a step within it is undone", () => {
         const range = [7, 12] as const;
-        const advanced = recordedTickRange(range, 8, 9, 0.5, false);
-        expect(recordedTickRange(advanced, 9, 8, -0.5, false)).to.equal(range);
-        expect(recordedTickRange(range, 9, 8, -0.5, true)).to.equal(range);
+        const advanced = recordedTickRange(range, 8, 9, false);
+        expect(recordedTickRange(advanced, 9, 8, false)).to.equal(range);
+        expect(recordedTickRange(range, 9, 8, true)).to.equal(range);
     });
 
     it("keeps the paid endpoint on a corrected step and releases it on catching up", () => {
@@ -129,8 +138,8 @@ describe("Recorded combat ticks", () => {
     });
 
     it("shortens the recorded interval when the GM corrects an initiative", () => {
-        expect(recordedTickRange([7, 12], 12, 10, -1, true)).to.deep.equal([7, 10]);
-        expect(recordedTickRange([7, 12], 12, 6, -3, true)).to.be.null;
+        expect(recordedTickRange([7, 12], 12, 10, true)).to.deep.equal([7, 10]);
+        expect(recordedTickRange([7, 12], 12, 6, true)).to.be.null;
     });
 
     it("limits both directions to ticks that were actually counted", () => {

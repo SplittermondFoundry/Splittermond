@@ -10,6 +10,11 @@ import { advanceWorldTime, queueWorldTimeChange } from "module/worldTime/service
 
 const recordedTicksFlag = "flags.splittermond.recordedTicks";
 
+function initiativeTick(combatant) {
+    if (!Number.isFinite(combatant?.initiative) || combatantIsPaused(combatant)) return null;
+    return Math.round(combatant.initiative);
+}
+
 /**
  * @param {SplittermondCombat} instance
  * @param {{round:number,turn:number}} updateData
@@ -66,8 +71,7 @@ export default class SplittermondCombat extends FoundryCombat {
 
     get actingTick() {
         const first = this.combatant;
-        if (!Number.isFinite(first?.initiative) || first.isDefeated || combatantIsPaused(first)) return null;
-        return Math.round(first.initiative);
+        return first?.isDefeated ? null : initiativeTick(first);
     }
 
     get stoppedTick() {
@@ -114,15 +118,21 @@ export default class SplittermondCombat extends FoundryCombat {
 
     async reconcileTurnChange(previousTick, { skipTicks = false, defeatedAt } = {}) {
         if (!this.started || !this.isActive || !this.combatant) return;
-        if (!isFirstActiveGM(foundryApi.currentUser, foundryApi.users)) return;
         const tick = this.actingTick;
         if (previousTick === tick) return;
+        // All clients need the edited tick immediately if the last acting combatant was defeated.
+        if (tick === null && skipTicks && defeatedAt != null) this.lastActingTick = defeatedAt;
+        if (!isFirstActiveGM(foundryApi.currentUser, foundryApi.users)) return;
         if (tick === null) {
             if (previousTick == null) return;
-            // After a free turn change or on a negative tick the stored round can differ from the last acting tick.
-            this.#queueTickWrite((ranges) =>
-                previousTick !== (this.stoppedTick ?? this.round) ? { ranges, stoppedAt: previousTick } : undefined
-            );
+            const stoppedAt = this.lastActingTick ?? previousTick;
+            this.#queueTickWrite((ranges) => {
+                if (stoppedAt === previousTick && stoppedAt === (this.stoppedTick ?? this.round)) return;
+                const change = freeTurnChange(ranges, previousTick, stoppedAt, this.#paidThrough);
+                if (change === undefined) return { ranges, stoppedAt };
+                if (change?.ranges) return { ...change, stoppedAt };
+                return { ranges: change, stoppedAt, paidThrough: null };
+            });
             return;
         }
         // A combined edit skips only the part before the acting combatant's defeat.
@@ -334,8 +344,7 @@ export default class SplittermondCombat extends FoundryCombat {
         const edited = !options.splittermondRoundStep && changes.some((change) => "initiative" in change);
         const recovered = wasDefeated?.has(this.combatant) && !this.combatant.isDefeated;
         if (edited || this.actingTick === null || changes.some((change) => "defeated" in change)) {
-            const defeated = previous?.isDefeated && !wasDefeated?.has(previous);
-            const defeatedAt = defeated && previous.initiative != null ? Math.round(previous.initiative) : undefined;
+            const defeatedAt = previous?.isDefeated && !wasDefeated?.has(previous) ? initiativeTick(previous) : null;
             void this.reconcileTurnChange(previousTick, { skipTicks: edited && !recovered, defeatedAt });
         }
     }

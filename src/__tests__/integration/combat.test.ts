@@ -915,24 +915,30 @@ export function combatTest(context: QuenchBatchContext) {
             return { ...encounter, third };
         }
 
-        it(
-            "restores the full elapsed time on defeat after correcting a returning combatant's step",
-            withWorldTime(async () => {
-                const { combat, first, next, start } = await combatPastDefeatedTurn();
-                toggleDefeated(next.id);
-                await passesEventually(() => expectHighlighted(next));
-                await expectElapsedSeconds(start, 0.5);
+        for (const [tick, elapsed] of [
+            [9, 1],
+            [11, 2],
+            [13, 2.5],
+        ]) {
+            it(
+                `restores the elapsed time on defeat after correcting a move from tick 8 to ${tick}`,
+                withWorldTime(async () => {
+                    const { combat, first, next, start } = await combatPastDefeatedTurn();
+                    toggleDefeated(next.id);
+                    await passesEventually(() => expectHighlighted(next));
+                    await expectElapsedSeconds(start, 0.5);
 
-                await combat.setInitiative(next.id, 9);
-                await expectElapsedSeconds(start, 1);
-                await combat.setInitiative(next.id, 8);
-                await expectElapsedSeconds(start, 0.5);
-                toggleDefeated(next.id);
+                    await combat.setInitiative(next.id, tick);
+                    await expectElapsedSeconds(start, elapsed);
+                    await combat.setInitiative(next.id, 8);
+                    await expectElapsedSeconds(start, 0.5);
+                    toggleDefeated(next.id);
 
-                await passesEventually(() => expectHighlighted(first));
-                await expectElapsedSeconds(start, 2.5);
-            })
-        ).timeout(5000);
+                    await passesEventually(() => expectHighlighted(first));
+                    await expectElapsedSeconds(start, 2.5);
+                })
+            ).timeout(5000);
+        }
 
         it(
             "refunds the full paid interval after correcting a step during a free rewind",
@@ -1253,6 +1259,14 @@ export function combatTest(context: QuenchBatchContext) {
             ).timeout(5000);
         }
 
+        async function combatPastFlagDefeat() {
+            const encounter = await combatAtTicks(7, 8);
+            await encounter.next.update({ defeated: true });
+            await encounter.combat.nextTurn(5);
+            await expectElapsedSeconds(encounter.start, 2.5);
+            return encounter;
+        }
+
         for (const [action, updates, seconds] of [
             ["only the defeated flag", [{ defeated: false }], 0.5],
             ["initiative and recovery together", [{ initiative: 9, defeated: false }], 1],
@@ -1261,10 +1275,7 @@ export function combatTest(context: QuenchBatchContext) {
             it(
                 `corrects time without an actor effect when saving ${action}`,
                 withWorldTime(async () => {
-                    const { combat, next, start } = await combatAtTicks(7, 8);
-                    await next.update({ defeated: true });
-                    await combat.nextTurn(5);
-                    await expectElapsedSeconds(start, 2.5);
+                    const { next, start } = await combatPastFlagDefeat();
 
                     for (const update of updates) await next.update(update);
 
@@ -1274,19 +1285,20 @@ export function combatTest(context: QuenchBatchContext) {
             ).timeout(5000);
         }
 
-        for (const [initiative, seconds] of [
-            [7, 2.5],
-            [9, 2],
+        for (const [initiative, seconds, lastActive] of [
+            [7, 2.5, false],
+            [9, 2, false],
+            [7, 2.5, true],
+            [9, 2, true],
         ] as const) {
             for (const save of ["together", "separately"]) {
                 it(
-                    `accounts for defeat and an edit to tick ${initiative} saved ${save}`,
+                    `accounts for defeat and an edit to tick ${initiative} saved ${save}${lastActive ? " when combat stops" : ""}`,
                     withWorldTime(async () => {
-                        const { combat, first, next, start } = await combatAtTicks(7, 8);
-                        await next.update({ defeated: true });
-                        await combat.nextTurn(5);
+                        const { combat, first, next, start } = await combatPastFlagDefeat();
                         await next.update({ defeated: false });
                         await expectElapsedSeconds(start, 0.5);
+                        if (lastActive) await first.update({ defeated: true });
 
                         if (save === "together") await next.update({ initiative, defeated: true });
                         else {
@@ -1294,6 +1306,13 @@ export function combatTest(context: QuenchBatchContext) {
                             await next.update({ defeated: true });
                         }
 
+                        if (lastActive) {
+                            await expectElapsedSeconds(start, 0.5);
+                            expect(combat.currentTick).to.equal(initiative);
+                            expect(new SplittermondCombat(combat.toObject()).currentTick).to.equal(initiative);
+                            await passesEventually(() => expectTrackerTick(initiative));
+                            await first.update({ defeated: false });
+                        }
                         await passesEventually(() => expectHighlighted(first));
                         await expectElapsedSeconds(start, seconds);
                     })
