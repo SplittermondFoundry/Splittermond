@@ -107,9 +107,9 @@ export default class SplittermondCombat extends FoundryCombat {
         if (previousTick === tick) return;
         if (tick === null) {
             if (previousTick == null) return;
-            // No one is acting. Only a partial return needs a separate stopping point across reloads.
+            // After a free turn change or on a negative tick the stored round can differ from the last acting tick.
             this.#queueTickWrite((ranges) =>
-                ranges && previousTick !== this.stoppedTick ? { ranges, stoppedAt: previousTick } : ranges
+                previousTick !== (this.stoppedTick ?? this.round) ? { ranges, stoppedAt: previousTick } : ranges
             );
             return;
         }
@@ -164,7 +164,7 @@ export default class SplittermondCombat extends FoundryCombat {
     async resetAll() {
         await super.resetAll();
         const update = { round: 0 };
-        if (this.recordedTicks) update[recordedTicksFlag] = null;
+        if (this.stoppedTick != null) update[recordedTicksFlag] = null;
         return this.update(update, { turnEvents: false });
     }
 
@@ -257,7 +257,8 @@ export default class SplittermondCombat extends FoundryCombat {
                     const roll = this.combatants.get(id).initiative;
                     await this.applyInitiative(id, previousTick + Math.max(0, roll), false, false);
                 }
-                return this.#updateRound(previousTick === this.currentTick ? previousTick : null);
+                // A reroll can change the acting tick without spending ticks or clearing earlier steps.
+                return this.#updateRound(this.actingTick);
             }
         });
     }

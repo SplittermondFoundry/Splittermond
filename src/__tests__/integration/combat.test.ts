@@ -601,6 +601,23 @@ export function combatTest(context: QuenchBatchContext) {
         }
 
         it(
+            "restores the stopped tick after a free turn change without recording elapsed time",
+            withWorldTime(async () => {
+                const { combat, first, next, start } = await combatAtTicks(7, 12);
+                toggleDefeated(first.id);
+                await passesEventually(() => expectHighlighted(next));
+
+                await combat.setInitiative(next.id, CombatPauseType.wait);
+
+                await expectElapsedSeconds(start, 0);
+                expect(combat.round).to.equal(7);
+                expect(new SplittermondCombat(combat.toObject()).currentTick).to.equal(12);
+                await combat.resetAll();
+                expect(combat.stoppedTick).to.be.undefined;
+            })
+        );
+
+        it(
             "keeps the last acting tick when the only survivor gets ready and rejoins",
             withWorldTime(async () => {
                 const { combat, first, next, start } = await combatPastDefeatedTurn();
@@ -740,6 +757,22 @@ export function combatTest(context: QuenchBatchContext) {
                 await expectElapsedSeconds(start, 0);
             })
         );
+
+        it(
+            "preserves the recovery adjustment when the acting combatant rerolls to a later tick",
+            withWorldTime(async () => {
+                const { combat, first, next, start } = await combatPastDefeatedTurn();
+
+                // A default character rolls 8 - 1d6, so the active tick always changes.
+                await combat.rollInitiative(first.id);
+                expect(combat.currentTick).to.be.greaterThan(12);
+                await expectElapsedSeconds(start, 2.5);
+                toggleDefeated(next.id);
+
+                await passesEventually(() => expectHighlighted(next));
+                await expectElapsedSeconds(start, 0.5);
+            })
+        ).timeout(5000);
 
         it(
             "preserves the recovery adjustment when a reinforcement rolls a later initiative",
