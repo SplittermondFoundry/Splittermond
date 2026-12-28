@@ -32,8 +32,8 @@
 - Das Abrechnen von Fokuskosten auf Zauber-Chatkarten wartet jetzt auf die abgeschlossene Abbuchung.
 - Nach dem Setzen oder Aufheben von „Besiegt“ zeigen Kampftracker und Tickleiste sofort die richtige Reihenfolge, die handelnde Figur und den aktuellen Tick an. Das gilt auch für mehrere Tokens desselben Akteurs und für Effekte von Ausrüstung.
 - Initiativewürfe im laufenden Kampf zählen ab dem Tick vor dem Wurf. Auch bei mehreren gleichzeitigen Würfen springt der Kampf dadurch nicht mehr zurück.
-- Kehrt eine besiegte Figur auf einem früheren Tick zurück, korrigiert die Weltzeit nur tatsächlich gezählte Ticks. Die Korrektur bleibt auch nach dem Neuladen oder einem Rundenwechsel ohne Tickänderung erhalten. Verlässt eine Figur den Kampf, würfelt sie ihre Initiative neu oder wird diese gelöscht, zieht die Uhr bei der nächsten Rückkehr keine Ticks doppelt ab. Wird bei pausierter Uhr weitergespielt, zählen für die Korrektur nur die seit dem Fortsetzen der Uhr erfassten Ticks.
-- Solange nur besiegte, abwartende oder bereitgehaltene Figuren im Kampf sind, bleibt die Uhr stehen. Der letzte Tick bleibt auch nach dem Neuladen erhalten. Spieler können ihre Figuren selbst vorrücken oder bereithalten.
+- Kehrt eine besiegte Figur auf einem früheren Tick zurück, korrigiert die Weltzeit nur tatsächlich gezählte Ticks. Beim Ausscheiden, Wiedereinstieg oder Ändern der Initiative übersprungene Ticks werden nicht doppelt abgezogen. Die Korrektur bleibt nach dem Neuladen und bei einem Rundenwechsel ohne Tickänderung erhalten. Wird bei pausierter Uhr weitergespielt, zählen nur die seit dem Fortsetzen der Uhr erfassten Ticks.
+- Solange niemand handeln kann, bleibt die Uhr stehen. Der letzte Tick bleibt auch nach dem Neuladen erhalten, selbst wenn alle Initiativen einzeln gelöscht wurden. Spieler können ihre Figuren selbst vorrücken oder bereithalten.
 - Die Tickleiste folgt dem Wechsel zwischen Kämpfen derselben Szene und zeigt neue Teilnehmer mit vorgegebenem Tick sofort an.
 - „Abwarten“ und „Bereithalten“ zeigen nur sichtbare, nicht besiegte Figuren. Der Wiedereinstieg erfolgt auch bei einer verborgenen handelnden Figur auf dem aktuellen Tick.
 

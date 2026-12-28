@@ -111,7 +111,7 @@ export default class SplittermondCombat extends FoundryCombat {
     }
 
     async reconcileTurnChange(previousTick, { skipTicks = false } = {}) {
-        if (!this.started || !this.isActive || this.combatant?.initiative == null) return;
+        if (!this.started || !this.isActive || !this.combatant) return;
         if (!isFirstActiveGM(foundryApi.currentUser, foundryApi.users)) return;
         const tick = this.actingTick;
         if (previousTick === tick) return;
@@ -123,9 +123,11 @@ export default class SplittermondCombat extends FoundryCombat {
             );
             return;
         }
-        // Removing the acting combatant or clearing initiative skips the next ticks for free, like a reroll.
+        // Direct edits and removals can skip ticks without a round update.
         if (skipTicks) {
-            if (previousTick != null) this.#queueTickWrite((ranges) => skipRecordedTicks(ranges, previousTick, tick));
+            if (previousTick != null && previousTick < tick) {
+                this.#queueTickWrite((ranges) => skipRecordedTicks(ranges, previousTick, tick));
+            }
             return;
         }
         if (!recordsCombatTime()) {
@@ -230,10 +232,9 @@ export default class SplittermondCombat extends FoundryCombat {
         }
 
         const previousTick = this.actingTick;
-        await this.combatants.get(id).update({
-            initiative: value,
-        });
-        // Rejoining a stopped encounter establishes the active turn without spending ticks.
+        // A rejoin skips ticks for free. Ordinary steps and rolls account for their ticks in the round update.
+        const rejoining = previousTick === null && updateRound;
+        await this.combatants.get(id).update({ initiative: value }, { splittermondRoundStep: !rejoining });
         if (this.started && updateRound) await this.#updateRound({ from: previousTick ?? this.actingTick });
     }
 
@@ -262,21 +263,29 @@ export default class SplittermondCombat extends FoundryCombat {
 
     async rollInitiative(ids, { formula = null, updateTurn = true, messageOptions = {} } = {}) {
         return queueWorldTimeChange(async () => {
+            const rollOptions = { formulaToDisplay: formula, updateTurn, messageOptions };
+            if (!this.started) return super.rollInitiative(ids, rollOptions);
+
             // Foundry reorders turns using the raw rolls, so all rolls need the tick from before the update.
             const previousTick = this.currentTick;
-            await super.rollInitiative(ids, {
-                formulaToDisplay: formula,
-                updateTurn: updateTurn,
-                messageOptions: messageOptions,
-            });
-
-            if (this.started) {
-                for (const id of Array.isArray(ids) ? ids : [ids]) {
-                    const roll = this.combatants.get(id).initiative;
-                    await this.applyInitiative(id, previousTick + Math.max(0, roll), false, false);
+            const rolling = Array.isArray(ids) ? ids : [ids];
+            // The GM must ignore interim raw rolls, including rolls made by another client.
+            const hook = foundryApi.hooks.on("preUpdateCombatant", (combatant, changes, options) => {
+                if (combatant.combat === this && rolling.includes(combatant.id) && "initiative" in changes) {
+                    options.splittermondRoundStep = true;
                 }
-                return this.#updateRound({ rerollFrom: previousTick });
+            });
+            try {
+                await super.rollInitiative(ids, rollOptions);
+            } finally {
+                foundryApi.hooks.off("preUpdateCombatant", hook);
             }
+
+            for (const id of rolling) {
+                const roll = this.combatants.get(id).initiative;
+                await this.applyInitiative(id, previousTick + Math.max(0, roll), false, false);
+            }
+            return this.#updateRound({ rerollFrom: previousTick });
         });
     }
 
@@ -304,13 +313,13 @@ export default class SplittermondCombat extends FoundryCombat {
     }
 
     _onUpdateDescendantDocuments(parent, collection, documents, changes, options, userId) {
-        const previousTick = this.lastActingTick;
+        const previousTick = this.lastActingTick ?? this.stoppedTick;
         this.setupTurns(); //otherwise the next player is not marked correctly
         super._onUpdateDescendantDocuments(parent, collection, documents, changes, options, userId);
         if (collection !== "combatants") return;
-        const cleared = changes.some((change) => change.initiative === null);
-        if (cleared || this.actingTick === null || changes.some((change) => "defeated" in change)) {
-            void this.reconcileTurnChange(previousTick, { skipTicks: cleared });
+        const skipTicks = !options.splittermondRoundStep && changes.some((change) => "initiative" in change);
+        if (skipTicks || this.actingTick === null || changes.some((change) => "defeated" in change)) {
+            void this.reconcileTurnChange(previousTick, { skipTicks });
         }
     }
 }

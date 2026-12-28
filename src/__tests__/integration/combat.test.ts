@@ -554,14 +554,14 @@ export function combatTest(context: QuenchBatchContext) {
             return { combat, first, next, actor, start: foundryApi.time.worldTime };
         }
 
-        async function combatPastDefeatedTurn() {
-            const encounter = await combatAtTicks(7, 8);
+        async function combatPastDefeatedTurn(tick = 7, steps = 5) {
+            const encounter = await combatAtTicks(tick, tick + 1);
             const { combat, first, next, start } = encounter;
             toggleDefeated(next.id);
-            await passesEventually(() => expect(tickBar()).to.deep.equal([[first.id, 7]]));
-            await combat.nextTurn(5);
-            await passesEventually(() => expect(tickBar()).to.deep.equal([[first.id, 12]]));
-            expect(foundryApi.time.worldTime - start).to.equal(2.5);
+            await passesEventually(() => expect(tickBar()).to.deep.equal([[first.id, tick]]));
+            await combat.nextTurn(steps);
+            await passesEventually(() => expect(tickBar()).to.deep.equal([[first.id, tick + steps]]));
+            expect(foundryApi.time.worldTime - start).to.equal(steps / 2);
             return encounter;
         }
 
@@ -810,7 +810,27 @@ export function combatTest(context: QuenchBatchContext) {
             return { combat, first, next, third, start };
         }
 
-        for (const action of ["rerolls", "clears initiative", "leaves combat"] as const) {
+        it(
+            "excludes only the final step of a reroll from a negative tick",
+            withWorldTime(async () => {
+                const { combat, first, next, start } = await combatPastDefeatedTurn(-10, 20);
+                toggleDefeated(next.id);
+                await passesEventually(() => expectHighlighted(next));
+                await expectElapsedSeconds(start, 0.5);
+
+                await combat.rollInitiative(next.id);
+                const tick = combat.currentTick!;
+                expect(tick).to.be.within(-7, -2);
+                await expectElapsedSeconds(start, 0.5);
+
+                toggleDefeated(next.id);
+
+                await passesEventually(() => expectHighlighted(first));
+                await expectElapsedSeconds(start, 0.5 + (10 - tick) / 2);
+            })
+        ).timeout(5000);
+
+        for (const action of ["rerolls", "clears initiative", "leaves combat", "edits initiative directly"] as const) {
             it(
                 `does not rewind the same ticks twice when the first returning combatant ${action}`,
                 withWorldTime(async () => {
@@ -820,8 +840,8 @@ export function combatTest(context: QuenchBatchContext) {
                         await combat.rollInitiative(third.id);
                         expect(combat.currentTick).to.be.greaterThan(20);
                     } else {
-                        if (action === "clears initiative") await third.update({ initiative: null });
-                        else await combat.deleteEmbeddedDocuments("Combatant", [third.id]);
+                        if (action === "leaves combat") await combat.deleteEmbeddedDocuments("Combatant", [third.id]);
+                        else await third.update({ initiative: action === "clears initiative" ? null : 27 });
                         expect(combat.currentTick).to.equal(25);
                     }
                     await expectElapsedSeconds(start, 6.5);
@@ -832,6 +852,48 @@ export function combatTest(context: QuenchBatchContext) {
                 })
             ).timeout(5000);
         }
+
+        for (const action of ["waits", "clears initiative"] as const) {
+            it(
+                `excludes the free step when the last active combatant ${action} and rejoins later`,
+                withWorldTime(async () => {
+                    const { combat, first, next, third, start } = await combatAfterPartialReturn();
+                    toggleDefeated(first.id);
+                    await passesEventually(() => expect(tickBar()).to.deep.equal([[third.id, 20]]));
+
+                    if (action === "waits") {
+                        await combat.setInitiative(third.id, CombatPauseType.wait);
+                        await combat.setInitiative(third.id, 24);
+                    } else {
+                        await third.update({ initiative: null });
+                        await third.update({ initiative: 24 });
+                    }
+                    expect(combat.currentTick).to.equal(24);
+                    await expectElapsedSeconds(start, 6.5);
+                    toggleDefeated(next.id);
+
+                    await passesEventually(() => expectHighlighted(next));
+                    await expectElapsedSeconds(start, 0.5);
+                })
+            ).timeout(5000);
+        }
+
+        it(
+            "restores the last acting tick after clearing all initiatives individually",
+            withWorldTime(async () => {
+                const { combat, first, next, start } = await combatAtTicks(7, 12);
+                await first.update({ initiative: null });
+                expect(combat.currentTick).to.equal(12);
+
+                await next.update({ initiative: null });
+
+                await expectElapsedSeconds(start, 0);
+                expect(combat.currentTick).to.equal(12);
+                expect(new SplittermondCombat(combat.toObject()).currentTick).to.equal(12);
+                await combat.resetAll();
+                expect(combat.stoppedTick).to.be.undefined;
+            })
+        );
 
         it(
             "keeps the recovered tick across reload when the last active combatant leaves",
@@ -1108,26 +1170,26 @@ export function combatTest(context: QuenchBatchContext) {
             })
         ).timeout(5000);
 
-        it("displays the restored earlier tick without rolling back the stored round", async () => {
-            const { combat, first, next: returning, actor } = await combatAtTicks(7, 8);
-            await passesEventually(() => expect(trackerOrder()).to.deep.equal([first.id, returning.id]));
-            toggleDefeated(returning.id);
-            await passesEventually(() => expect(actor.effects.size).to.equal(1));
-            await combat.nextTurn(5);
-            await passesEventually(() => expectTrackerTick(12));
+        it(
+            "displays the restored earlier tick without rolling back the stored round",
+            withWorldTime(async () => {
+                const { combat, first, next: returning, actor, start } = await combatPastDefeatedTurn();
+                await passesEventually(() => expectTrackerTick(12));
 
-            toggleDefeated(returning.id);
-            await passesEventually(() => {
-                expect(actor.effects.size).to.equal(0);
-                expect(combat.currentTick).to.equal(8);
-                expect(combat.round).to.equal(12);
-                expect(tickBar()).to.deep.equal([
-                    [returning.id, 8],
-                    [first.id, 12],
-                ]);
-                expectTrackerTick(8);
-            });
-        });
+                toggleDefeated(returning.id);
+                await passesEventually(() => {
+                    expect(actor.effects.size).to.equal(0);
+                    expect(combat.currentTick).to.equal(8);
+                    expect(combat.round).to.equal(12);
+                    expect(tickBar()).to.deep.equal([
+                        [returning.id, 8],
+                        [first.id, 12],
+                    ]);
+                    expectTrackerTick(8);
+                });
+                await expectElapsedSeconds(start, 0.5);
+            })
+        );
 
         it("restores a tokenless combatant on a shared tick even when its position does not change", async () => {
             const combat = await createActiveCombat();
