@@ -787,27 +787,58 @@ export function combatTest(context: QuenchBatchContext) {
             })
         ).timeout(5000);
 
+        async function combatAfterPartialReturn() {
+            const { combat, first, next, start } = await combatAtTicks(7, 8);
+            const { combatant: third } = await createCombatant("Third", combat);
+            await combat.setInitiative(third.id, 20);
+            toggleDefeated(next.id);
+            await passesEventually(() => expect(next.isDefeated).to.be.true);
+            toggleDefeated(third.id);
+            await passesEventually(() => expect(tickBar()).to.deep.equal([[first.id, 7]]));
+            await combat.nextTurn(18);
+            await expectElapsedSeconds(start, 9);
+            toggleDefeated(third.id);
+            await passesEventually(() => expectHighlighted(third));
+            await expectElapsedSeconds(start, 6.5);
+            return { combat, first, next, third, start };
+        }
+
+        for (const action of ["rerolls", "clears initiative", "leaves combat"] as const) {
+            it(
+                `does not rewind the same ticks twice when the first returning combatant ${action}`,
+                withWorldTime(async () => {
+                    const { combat, next, third, start } = await combatAfterPartialReturn();
+
+                    if (action === "rerolls") {
+                        await combat.rollInitiative(third.id);
+                        expect(combat.currentTick).to.be.greaterThan(20);
+                    } else {
+                        if (action === "clears initiative") await third.update({ initiative: null });
+                        else await combat.deleteEmbeddedDocuments("Combatant", [third.id]);
+                        expect(combat.currentTick).to.equal(25);
+                    }
+                    await expectElapsedSeconds(start, 6.5);
+                    toggleDefeated(next.id);
+
+                    await passesEventually(() => expectHighlighted(next));
+                    await expectElapsedSeconds(start, 0.5);
+                })
+            ).timeout(5000);
+        }
+
         it(
-            "does not rewind the same ticks twice when the first returning combatant rerolls",
+            "keeps the recovered tick across reload when the last active combatant leaves",
             withWorldTime(async () => {
-                const { combat, first, next, start } = await combatAtTicks(7, 8);
-                const { combatant: third } = await createCombatant("Third", combat);
-                await combat.setInitiative(third.id, 20);
-                toggleDefeated(next.id);
-                await passesEventually(() => expect(next.isDefeated).to.be.true);
-                toggleDefeated(third.id);
-                await passesEventually(() => expect(tickBar()).to.deep.equal([[first.id, 7]]));
-                await combat.nextTurn(18);
-                await expectElapsedSeconds(start, 9);
-                toggleDefeated(third.id);
-                await passesEventually(() => expectHighlighted(third));
-                await expectElapsedSeconds(start, 6.5);
+                const { combat, first, next, third, start } = await combatAfterPartialReturn();
+                toggleDefeated(first.id);
+                await passesEventually(() => expect(tickBar()).to.deep.equal([[third.id, 20]]));
 
-                await combat.rollInitiative(third.id);
-                expect(combat.currentTick).to.be.greaterThan(20);
-                await expectElapsedSeconds(start, 6.5);
-                toggleDefeated(next.id);
+                await combat.deleteEmbeddedDocuments("Combatant", [third.id]);
 
+                await expectElapsedSeconds(start, 6.5);
+                expect(combat.currentTick).to.equal(20);
+                expect(new SplittermondCombat(combat.toObject()).currentTick).to.equal(20);
+                toggleDefeated(next.id);
                 await passesEventually(() => expectHighlighted(next));
                 await expectElapsedSeconds(start, 0.5);
             })

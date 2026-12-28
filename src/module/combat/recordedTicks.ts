@@ -46,7 +46,7 @@ export function recordedTickRange(
     ];
 }
 
-// A reroll after a rewind skips part of the old timeline without paying for it again.
+// A free turn change after a rewind can skip part of the old timeline.
 export function skipRecordedTicks(previous: RecordedTicks | null, from: number, to: number): RecordedTicks | null {
     if (!previous || from >= to) return previous;
     const remaining: number[] = [];

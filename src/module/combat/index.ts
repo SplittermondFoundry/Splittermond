@@ -56,7 +56,7 @@ function updateCombatOrder(actor: Actor | null, options: EffectOptions = {}) {
         if (!changed) continue;
         const previousTick = combat.lastActingTick;
         combat.setupTurns();
-        void combat.reconcileDefeat(previousTick);
+        void combat.reconcileTurnChange(previousTick);
         if (!changed.token) refreshTracker = true;
     }
     // Foundry already refreshes the tracker for scene tokens.

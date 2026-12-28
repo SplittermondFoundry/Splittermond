@@ -110,7 +110,7 @@ export default class SplittermondCombat extends FoundryCombat {
         }).catch((error) => console.error("Splittermond | Failed to record combat ticks", error));
     }
 
-    async reconcileDefeat(previousTick) {
+    async reconcileTurnChange(previousTick, { skipTicks = false } = {}) {
         if (!this.started || !this.isActive || this.combatant?.initiative == null) return;
         if (!isFirstActiveGM(foundryApi.currentUser, foundryApi.users)) return;
         const tick = this.actingTick;
@@ -121,6 +121,11 @@ export default class SplittermondCombat extends FoundryCombat {
             this.#queueTickWrite((ranges) =>
                 previousTick !== (this.stoppedTick ?? this.round) ? { ranges, stoppedAt: previousTick } : ranges
             );
+            return;
+        }
+        // Removing the acting combatant or clearing initiative skips the next ticks for free, like a reroll.
+        if (skipTicks) {
+            if (previousTick != null) this.#queueTickWrite((ranges) => skipRecordedTicks(ranges, previousTick, tick));
             return;
         }
         if (!recordsCombatTime()) {
@@ -289,15 +294,20 @@ export default class SplittermondCombat extends FoundryCombat {
         combatantsAddedHook.call(this);
     }
 
+    _onDeleteDescendantDocuments(parent, collection, documents, ids, options, userId) {
+        const previousTick = this.lastActingTick;
+        super._onDeleteDescendantDocuments(parent, collection, documents, ids, options, userId);
+        if (collection === "combatants") void this.reconcileTurnChange(previousTick, { skipTicks: true });
+    }
+
     _onUpdateDescendantDocuments(parent, collection, documents, changes, options, userId) {
         const previousTick = this.lastActingTick;
         this.setupTurns(); //otherwise the next player is not marked correctly
         super._onUpdateDescendantDocuments(parent, collection, documents, changes, options, userId);
-        if (
-            collection === "combatants" &&
-            (this.actingTick === null || changes.some((change) => "defeated" in change))
-        ) {
-            void this.reconcileDefeat(previousTick);
+        if (collection !== "combatants") return;
+        const cleared = changes.some((change) => change.initiative === null);
+        if (cleared || this.actingTick === null || changes.some((change) => "defeated" in change)) {
+            void this.reconcileTurnChange(previousTick, { skipTicks: cleared });
         }
     }
 }
