@@ -148,7 +148,7 @@ export function turnTickChange(
     const rewind =
         to < paid &&
         (paidThrough != null || previous?.some((tick, i) => i % 2 === 0 && tick < paid && previous[i + 1] > to));
-    if (stopped || (rewind && paidThrough == null)) {
+    if (stopped || (rewind && (paidThrough == null || step))) {
         return { ...cleared, ranges: remaining, stoppedAt: stopped ? to : null, paidThrough: rewind ? paid : null };
     }
     if (editId && remaining !== previous) {

@@ -1508,6 +1508,33 @@ export function combatTest(context: QuenchBatchContext) {
             })
         );
 
+        async function combatAfterStepBelowPaidTick() {
+            const encounter = await recoveredCombat();
+            const { combat, next, start } = encounter;
+            await next.update({ initiative: 6 });
+            await combat.addTicks(next.id, 1);
+            await expectElapsedSeconds(start, 1);
+            return encounter;
+        }
+
+        for (const edit of [false, true]) {
+            it(
+                `counts the same ticks on defeat ${edit ? "after undoing a free edit" : "without a free edit"} below the paid tick`,
+                withWorldTime(async () => {
+                    const { first, next, start } = await combatAfterStepBelowPaidTick();
+                    if (edit) {
+                        await next.update({ initiative: 6 });
+                        await next.update({ initiative: 7 });
+                        await expectElapsedSeconds(start, 1);
+                    }
+                    toggleDefeated(next.id);
+
+                    await passesEventually(() => expectHighlighted(first));
+                    await expectElapsedSeconds(start, 3);
+                })
+            );
+        }
+
         for (const save of ["together", "separately"]) {
             async function saveDefeat(combatant: FoundryCombatant, initiative: number) {
                 if (save === "together") {
@@ -1517,6 +1544,21 @@ export function combatTest(context: QuenchBatchContext) {
                     await combatant.update({ defeated: true });
                 }
             }
+
+            it(
+                `keeps the paid tick when initiative and defeat are saved ${save} below it`,
+                withWorldTime(async () => {
+                    const { first, next, start } = await combatAfterStepBelowPaidTick();
+
+                    await saveDefeat(first, 6);
+
+                    await passesEventually(() => expectHighlighted(next));
+                    await expectElapsedSeconds(start, 1);
+                    await first.update({ defeated: false });
+                    await passesEventually(() => expectHighlighted(first));
+                    await expectElapsedSeconds(start, 0);
+                })
+            );
 
             it(
                 `undoes an edit past the next turn when correction and defeat are saved ${save}`,

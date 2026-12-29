@@ -171,6 +171,16 @@ describe("Recorded combat ticks", () => {
         expect(tickState(restored)).to.deep.include(before);
     });
 
+    it("discards the step but keeps the paid endpoint on a free edit below it", () => {
+        const before = { ranges: [7, 12], paidThrough: 8 };
+        const moved = applyStep(before, { id: "Bero", to: 7, delta: 0.5, defeated: false });
+
+        const edited = turnTickChange(moved, 7, 6, { editId: "Bero" });
+
+        expect(edited).to.deep.include({ ranges: [6, 12], paidThrough: 8, step: null });
+        expect(turnTickChange(edited ?? null, 6, 7, { editId: "Bero" })).to.be.undefined;
+    });
+
     it("distinguishes replaying a paid interval from reaching the same tick for the first time", () => {
         const range = [7, 12];
         const replay = roundTickChange(range, { to: 12, delta: 2, defeated: true });
