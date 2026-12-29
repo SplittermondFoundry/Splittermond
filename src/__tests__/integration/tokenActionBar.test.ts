@@ -51,6 +51,13 @@ export function tokenActionBarTests(context: QuenchBatchContext, bar: TokenActio
             await expectDefense(defense);
         }
 
+        function expectRebuiltBonus(actor: SplittermondActor, itemName: string) {
+            return passesEventually(() => {
+                const copy = actor.items.find((item) => item.name === itemName);
+                expect(copy?.effects.find(isGenerated)?.origin, "Rebuilt bonus").to.exist.and.equal(copy?.uuid);
+            });
+        }
+
         it(
             "refreshes once for simultaneous bonuses and shows the remaining bonus after deletion",
             withActor(async (actor) => {
@@ -127,13 +134,79 @@ export function tokenActionBarTests(context: QuenchBatchContext, bar: TokenActio
 
                 await sheet._onDropDocument(new DragEvent("drop"), source.item);
 
-                await passesEventually(() => {
-                    const armor = actor.items.find((item) => item.name === source.item.name);
-                    expect(armor?.effects.find(isGenerated)?.origin, "Rebuilt bonus").to.exist.and.equal(armor?.uuid);
-                });
+                await expectRebuiltBonus(actor, source.item.name);
                 await expectDefense(18);
                 expect(update.callCount, "Item drop and effect replacement").to.equal(1);
             })
+        );
+
+        for (const bonusFirst of [true, false]) {
+            it(
+                `refreshes once when a copied bonus comes ${bonusFirst ? "before" : "after"} plain equipment in one batch`,
+                withActor(async (actor) => {
+                    await using source = await createItemFixture({
+                        type: "strength",
+                        name: "Guard",
+                        system: { modifier: "defense +1" },
+                    });
+                    await passesEventually(
+                        () => expect(source.item.effects.find(isGenerated), "Source bonus").to.exist
+                    );
+                    const strength: object = source.item.toObject();
+                    const equipment = { type: "equipment", name: "Rope" };
+                    await using linked = await createTokenFixture(actor, scene, true);
+                    await select(linked.token, 16);
+                    const update = sandbox.spy(bar, "update");
+
+                    await actor.createEmbeddedDocuments(
+                        "Item",
+                        bonusFirst ? [strength, equipment] : [equipment, strength]
+                    );
+
+                    await expectRebuiltBonus(actor, source.item.name);
+                    await expectDefense(17);
+                    expect(update.callCount, "Mixed item creation and effect replacement").to.equal(1);
+                })
+            );
+        }
+
+        it(
+            "follows the selected token's effects when unlinked and returns to the world actor when relinked",
+            withActor(async (actor) => {
+                await using selected = await createTokenFixture(actor, scene, true);
+                await select(selected.token, 16);
+
+                await selected.token.update({ actorLink: false });
+                const [effect] = await selected.token.actor.createEmbeddedDocuments("ActiveEffect", [defenseBonus(3)]);
+
+                await expectDefense(19);
+                expect(bar.currentActor).to.equal(selected.token.actor);
+                await effect.update({ "system.modifiers": defenseBonus(1).system.modifiers });
+                await expectDefense(17);
+                await selected.token.update({ actorLink: true });
+                await expectDefense(16);
+                expect(bar.currentActor).to.equal(actor);
+            })
+        );
+
+        it(
+            "tracks a different actor assigned to the selected token and ignores reassignment of other tokens",
+            withActor(
+                withActor(async (actor, other) => {
+                    await other.createEmbeddedDocuments("ActiveEffect", [defenseBonus(2)]);
+                    await using selected = await createTokenFixture(actor, scene, true);
+                    await using sibling = await createTokenFixture(actor, scene, true);
+                    await select(selected.token, 16);
+                    const update = sandbox.spy(bar, "update");
+
+                    await sibling.token.update({ actorId: other.id });
+                    expect(update.callCount, "Unselected token").to.equal(0);
+                    await selected.token.update({ actorId: other.id });
+
+                    await expectDefense(18);
+                    expect(bar.currentActor).to.equal(other);
+                })
+            )
         );
 
         it(

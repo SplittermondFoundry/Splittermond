@@ -349,9 +349,14 @@ export async function initTokenActionBar(splittermond: Record<string, unknown>) 
     theInstance = new TokenActionBar();
     splittermond.tokenActionBar = theInstance;
 
-    type Controlled = unknown;
-    foundryApi.hooks.on("controlToken", (__: TokenDocument, ___: Controlled) => {
+    foundryApi.hooks.on("controlToken", () => {
         theInstance?.update();
+    });
+
+    foundryApi.hooks.on("updateToken", (token: TokenDocument, changed: object) => {
+        if (!("actorLink" in changed || "actorId" in changed) || !showActionBarGetter()) return;
+        const speaker = foundryApi.getSpeaker({});
+        if (token.id === speaker.token && token.parent.id === speaker.scene) theInstance?.update();
     });
 
     function affectsCurrentActor(actor: Actor | null) {
@@ -365,9 +370,18 @@ export async function initTokenActionBar(splittermond: Record<string, unknown>) 
         if (affectsCurrentActor(document.actor)) theInstance?.update();
     }
 
+    let itemBatch: { rebuilding: boolean } | undefined;
     function updateForItem(item: SplittermondItem, changed?: object) {
-        // A dropped item can already carry effects. Their removal triggers the refresh during a rebuild.
-        if (affectsCurrentActor(item.actor) && !item.willDeleteGeneratedEffects(changed)) theInstance?.update();
+        if (!affectsCurrentActor(item.actor)) return;
+        // Foundry fires one hook per item. If any rebuild removes a bonus, its deletion refreshes the whole batch.
+        if (!itemBatch) {
+            itemBatch = { rebuilding: false };
+            queueMicrotask(() => {
+                if (!itemBatch?.rebuilding) theInstance?.update();
+                itemBatch = undefined;
+            });
+        }
+        itemBatch.rebuilding ||= item.willDeleteGeneratedEffects(changed);
     }
 
     foundryApi.hooks.on("updateActor", (actor: Actor) => {
@@ -383,12 +397,6 @@ export async function initTokenActionBar(splittermond: Record<string, unknown>) 
     });
     foundryApi.hooks.on("updateActiveEffect", updateForEmbeddedDocument);
     foundryApi.hooks.on("deleteActiveEffect", updateForEmbeddedDocument);
-
-    type Updates = unknown;
-    type Scene = unknown;
-    foundryApi.hooks.on("updateToken", (__: Scene, token: TokenDocument, ___: Updates) => {
-        if (token._id == theInstance?.currentActor?.id) theInstance?.update();
-    });
 
     return theInstance.update();
 }
