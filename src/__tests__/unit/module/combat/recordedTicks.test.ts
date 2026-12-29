@@ -121,6 +121,56 @@ describe("Recorded combat ticks", () => {
         expect(recordedTickRange(caughtUp, 12, 13, false)).to.be.null;
     });
 
+    function applyStep(...[record, step]: Parameters<typeof roundTickChange>) {
+        const change = roundTickChange(record, step);
+        return change === undefined ? record : change;
+    }
+
+    for (const to of [8, 10]) {
+        it(`restores the original intervals when shortening a step past the endpoint to tick ${to}`, () => {
+            const ranges = [7, 8, 9, 12];
+            const move = { id: "Bero", to: 13, delta: 2.5, defeated: false };
+            const after = applyStep(ranges, move);
+            const correction = { ...move, to, delta: (to - move.to) / 2 };
+
+            const restored = applyStep(after, correction);
+
+            expect(tickState(restored).ranges).to.deep.equal(to === 8 ? ranges : [7, 12]);
+        });
+    }
+
+    for (const to of [8, 9]) {
+        it(`restores the paid tick when undoing a step from a free rewind to ${to}`, () => {
+            const before = { ranges: [7, 12], paidThrough: 8 };
+            const move = { id: "Bero", to, delta: (to - 7) / 2, defeated: false };
+            const after = applyStep(before, move);
+            const correction = { ...move, to: 7, delta: -move.delta };
+
+            const restored = applyStep(after, correction);
+
+            expect(tickState(restored)).to.deep.include(before);
+        });
+    }
+
+    it("does not restore crossed intervals for another combatant or after play continues", () => {
+        const move = { id: "Bero", to: 13, delta: 2.5, defeated: false };
+        const after = applyStep([7, 12], move);
+        const other = { ...move, id: "Enno", to: 8, delta: -2.5 };
+        const next = { ...move, to: 14, delta: 0.5 };
+
+        for (const step of [other, next, { ...next, delta: 0 }]) expect(applyStep(after, step)).to.be.null;
+    });
+
+    it("keeps the previous start when a step from before the interval is undone", () => {
+        const move = { id: "Bero", to: 7, delta: 0.5, defeated: false };
+        const before = { ranges: [7, 12], paidThrough: 8 };
+        const after = applyStep(before, move);
+
+        const restored = applyStep(after, { ...move, to: 6, delta: -0.5 });
+
+        expect(tickState(restored)).to.deep.include(before);
+    });
+
     it("distinguishes replaying a paid interval from reaching the same tick for the first time", () => {
         const range = [7, 12];
         const replay = roundTickChange(range, { to: 12, delta: 2, defeated: true });

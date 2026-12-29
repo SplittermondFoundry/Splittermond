@@ -27,7 +27,7 @@ foundryApi.hooks.on("combatStart", combatStartHook);
 /**
  * @param {SplittermondCombat} instance
  * @param {{round:number,turn:number}} updateData
- * @param {{worldTime:{delta:number},diff?:boolean,splittermondRecordTicks?:boolean,splittermondRerollFrom?:number}} updateOptions
+ * @param {{worldTime:{delta:number},diff?:boolean,splittermondRecordTicks?:boolean,splittermondRerollFrom?:number,splittermondStepId?:string}} updateOptions
  */
 function combatRoundHook(instance, updateData, updateOptions) {
     updateData.round = instance.calculateCurrentRound();
@@ -43,7 +43,7 @@ foundryApi.hooks.on("updateCombat", (combat, _changes, options) => {
     if (options.splittermondRecordTicks !== true || !isFirstActiveGM(foundryApi.currentUser, foundryApi.users)) return;
     const delta = options.worldTime?.delta;
     if (!Number.isFinite(delta)) return;
-    combat.recordPlayerTicks(delta, options.splittermondRerollFrom);
+    combat.recordPlayerTicks(delta, options);
 });
 
 export default class SplittermondCombat extends FoundryCombat {
@@ -80,10 +80,11 @@ export default class SplittermondCombat extends FoundryCombat {
     recordCombatTime(updateData, updateOptions) {
         const to = this.actingTick;
         if (!this.#roundStep || to === null) return 0;
-        const { from = null, rerollFrom } = this.#roundStep;
+        const { id, from = null, rerollFrom } = this.#roundStep;
         if (from === to) return 0;
         const delta = recordsCombatTime() ? elapsedCombatSeconds(from, to, CombatPauseType.wait) : 0;
         const range = roundTickChange(this.tickRecord, {
+            id,
             to,
             delta,
             rerollFrom,
@@ -94,13 +95,15 @@ export default class SplittermondCombat extends FoundryCombat {
             else {
                 updateOptions.splittermondRecordTicks = true;
                 if (rerollFrom != null) updateOptions.splittermondRerollFrom = rerollFrom;
+                if (id) updateOptions.splittermondStepId = id;
             }
         }
         return delta;
     }
 
-    recordPlayerTicks(delta, rerollFrom) {
-        const step = { to: this.currentTick, delta, rerollFrom, defeated: this.defeatedTurns.size > 0 };
+    recordPlayerTicks(delta, { splittermondRerollFrom: rerollFrom, splittermondStepId: id }) {
+        if (id != null && !this.combatants.get(id)) return;
+        const step = { id, to: this.currentTick, delta, rerollFrom, defeated: this.defeatedTurns.size > 0 };
         this.#queueTickWrite((record) => roundTickChange(record, step));
     }
 
@@ -153,12 +156,12 @@ export default class SplittermondCombat extends FoundryCombat {
         // Undoing an edit and marking defeat together can leave the next combatant on the same tick.
         if (unchanged && (record?.edit?.id !== editId || record.edit.to !== tick)) return;
         const change = skipTicks ? turnTickChange(record, previousTick, from, { editId }) : undefined;
-        const { ranges, paidThrough: paid, edit } = tickState(change === undefined ? record : change);
+        const { ranges, paidThrough: paid, edit, step } = tickState(change === undefined ? record : change);
         if (paid != null && tick > from && tick < paid) {
             if (change !== undefined) this.#queueTickWrite(() => change);
             return;
         }
-        if (paid != null || edit || change !== undefined) this.#queueTickWrite(() => ranges);
+        if (paid != null || edit || step || change !== undefined) this.#queueTickWrite(() => ranges);
         const delta = defeatTimeDelta(ranges, paid ?? from, tick, CombatPauseType.wait);
         if (delta) {
             await advanceWorldTime(delta).catch((error) =>
@@ -259,7 +262,7 @@ export default class SplittermondCombat extends FoundryCombat {
         // A rejoin skips ticks for free. Ordinary steps and rolls account for their ticks in the round update.
         const rejoining = previousTick === null && updateRound;
         await this.combatants.get(id).update({ initiative: value }, { splittermondRoundStep: !rejoining });
-        if (this.started && updateRound) await this.#updateRound({ from: previousTick ?? this.actingTick });
+        if (this.started && updateRound) await this.#updateRound({ id, from: previousTick ?? this.actingTick });
     }
 
     async #updateRound(step) {

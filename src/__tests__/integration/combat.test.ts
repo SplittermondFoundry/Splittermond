@@ -606,6 +606,14 @@ export function combatTest(context: QuenchBatchContext) {
             );
         }
 
+        async function combatAfterReturn() {
+            const encounter = await combatPastDefeatedTurn();
+            toggleDefeated(encounter.next.id);
+            await passesEventually(() => expectHighlighted(encounter.next));
+            await expectElapsedSeconds(encounter.start, 0.5);
+            return encounter;
+        }
+
         for (const [returning, tick, elapsed] of [
             ["first", 12, 2.5],
             ["next", 8, 0.5],
@@ -732,10 +740,7 @@ export function combatTest(context: QuenchBatchContext) {
         it(
             "remembers the last acting tick when everyone is defeated during a partial return",
             withWorldTime(async () => {
-                const { first, next, start } = await combatPastDefeatedTurn();
-                toggleDefeated(next.id);
-                await passesEventually(() => expectHighlighted(next));
-                await expectElapsedSeconds(start, 0.5);
+                const { first, next, start } = await combatAfterReturn();
                 toggleDefeated(first.id);
                 await passesEventually(() => expect(tickBar()).to.deep.equal([[next.id, 8]]));
                 toggleDefeated(next.id);
@@ -953,6 +958,51 @@ export function combatTest(context: QuenchBatchContext) {
             );
         }
 
+        for (const [advance, corrected] of [
+            [5, 8],
+            [5, 10],
+            [2, 10],
+        ]) {
+            it(
+                `counts the original ticks after advancing by ${advance} and ending on ${corrected} before the next turn`,
+                withWorldTime(async () => {
+                    const { combat, first, next, start } = await combatAfterReturn();
+                    // A reaction moves the other combatant past the recorded endpoint of 12.
+                    await combat.addTicks(first.id, 3);
+
+                    await combat.addTicks(next.id, advance);
+                    expect(combat.currentTick).to.equal(8 + advance);
+                    if (combat.currentTick !== corrected) await combat.setInitiative(next.id, corrected);
+                    await expectElapsedSeconds(start, (corrected - 7) / 2);
+                    toggleDefeated(next.id);
+
+                    await passesEventually(() => expectHighlighted(first));
+                    expect(combat.currentTick).to.equal(15);
+                    await expectElapsedSeconds(start, 2.5);
+                })
+            );
+        }
+
+        for (const advance of [1, 2]) {
+            it(
+                `counts tick 7 only once after undoing a step from a free rewind to ${7 + advance}`,
+                withWorldTime(async () => {
+                    const { combat, first, next, start } = await combatAfterReturn();
+                    await next.update({ initiative: 7 });
+                    await expectElapsedSeconds(start, 0.5);
+
+                    await combat.addTicks(next.id, advance);
+                    await expectElapsedSeconds(start, (1 + advance) / 2);
+                    await combat.setInitiative(next.id, 7);
+                    await expectElapsedSeconds(start, 0.5);
+                    toggleDefeated(next.id);
+
+                    await passesEventually(() => expectHighlighted(first));
+                    await expectElapsedSeconds(start, 2.5);
+                })
+            );
+        }
+
         for (const advance of [3, 6]) {
             it(
                 `counts only the three played ticks after ${advance === 3 ? "a direct move" : "correcting a move past the next turn"}`,
@@ -988,10 +1038,7 @@ export function combatTest(context: QuenchBatchContext) {
             it(
                 `restores the elapsed time after undoing a direct initiative edit from ${from} to ${tick}`,
                 withWorldTime(async () => {
-                    const { first, next, start } = await combatPastDefeatedTurn();
-                    toggleDefeated(next.id);
-                    await passesEventually(() => expectHighlighted(next));
-                    await expectElapsedSeconds(start, 0.5);
+                    const { first, next, start } = await combatAfterReturn();
 
                     if (from !== 8) await next.update({ initiative: from });
                     await next.update({ initiative: tick });
@@ -1125,10 +1172,7 @@ export function combatTest(context: QuenchBatchContext) {
         it(
             "preserves the recovered tick when the encounter becomes empty until reset",
             withWorldTime(async () => {
-                const { combat, first, next, start } = await combatPastDefeatedTurn();
-                toggleDefeated(next.id);
-                await passesEventually(() => expectHighlighted(next));
-                await expectElapsedSeconds(start, 0.5);
+                const { combat, first, next, start } = await combatAfterReturn();
 
                 await combat.deleteEmbeddedDocuments("Combatant", [first.id]);
                 await combat.deleteEmbeddedDocuments("Combatant", [next.id]);

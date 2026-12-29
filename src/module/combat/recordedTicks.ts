@@ -2,13 +2,18 @@ import { elapsedCombatSeconds, secondsPerTick } from "module/worldTime/time";
 
 // Pairs of sorted endpoints. A defeat can skip ticks between two recorded steps.
 type RecordedTicks = readonly number[];
+type TickMove = { id: string; from: number; to: number };
 type TickDetails = {
     ranges: RecordedTicks | null;
     paidThrough?: number | null;
     stoppedAt?: number | null;
-    edit?: { id: string; from: number; to: number } | null;
+    edit?: TickMove | null;
+    step?: (TickMove & { ranges: RecordedTicks; paidThrough: number | null }) | null;
 };
 type TickRecord = RecordedTicks | TickDetails | null;
+
+// Foundry merges object flags. Clear fields that belonged to the previous change.
+const cleared = { paidThrough: null, stoppedAt: null, edit: null, step: null };
 
 export function isRecordedTicks(value: unknown): value is RecordedTicks {
     return (
@@ -19,21 +24,34 @@ export function isRecordedTicks(value: unknown): value is RecordedTicks {
     );
 }
 
-// Keep the original intervals for one reversible dialog edit. Existing gaps must survive its undo.
+function isTickMove(move: TickMove | null | undefined): move is TickMove {
+    return (
+        !!move &&
+        typeof move.id === "string" &&
+        Number.isSafeInteger(move.from) &&
+        Number.isSafeInteger(move.to) &&
+        move.from < move.to
+    );
+}
+
+// Keep the original intervals for one reversible change. Existing gaps must survive its undo.
 export function tickState(record: TickRecord) {
     const details: TickDetails =
         record && typeof record === "object" && "ranges" in record ? record : { ranges: record };
-    const { edit: change, paidThrough } = details;
-    const edit =
-        change && Number.isSafeInteger(change.from) && Number.isSafeInteger(change.to) && change.from < change.to
-            ? change
-            : null;
+    const { edit: change, paidThrough, step } = details;
+    const edit = isTickMove(change) ? change : null;
     const original = isRecordedTicks(details.ranges) ? details.ranges : null;
     const ranges = edit ? skipRecordedTicks(original, edit.from, edit.to) : original;
     return {
         original,
         ranges,
         edit,
+        step:
+            isTickMove(step) &&
+            isRecordedTicks(step.ranges) &&
+            (step.paidThrough == null || Number.isSafeInteger(step.paidThrough))
+                ? step
+                : null,
         paidThrough: paidThrough != null && Number.isSafeInteger(paidThrough) ? paidThrough : undefined,
     };
 }
@@ -41,24 +59,45 @@ export function tickState(record: TickRecord) {
 // Both clients use the accepted time delta. An undefined result leaves the entire flag intact.
 export function roundTickChange(
     record: TickRecord,
-    step: { to: number; delta: number; defeated: boolean; rerollFrom?: number }
+    step: { id?: string; to: number; delta: number; defeated: boolean; rerollFrom?: number }
 ) {
-    const { to, delta, defeated, rerollFrom } = step;
-    const { ranges: previous, edit, paidThrough } = tickState(record);
+    const { id, to, delta, defeated, rerollFrom } = step;
+    const { ranges, edit, paidThrough, step: last } = tickState(record);
     if (!delta) {
         if (rerollFrom === to) return;
-        if (rerollFrom == null || !Number.isSafeInteger(rerollFrom)) return previous || edit ? null : undefined;
+        if (rerollFrom == null || !Number.isSafeInteger(rerollFrom)) return ranges || edit || last ? null : undefined;
         return turnTickChange(record, rerollFrom, to);
     }
     const from = to - delta / secondsPerTick();
     // Undoing a replay leaves the earlier payment intact. A newly reached tick can still be trimmed.
-    if (to < from && from === paidThrough) return previous;
-    const ranges = recordedTickRange(previous, from, to, defeated);
-    if (defeated && to > from && paidThrough == null && previous && to === previous[previous.length - 1]) {
-        return { ranges, paidThrough: to, stoppedAt: null, edit: null };
+    if (to < from && from === paidThrough) return ranges;
+
+    // Recalculate a shortened step from its original start, even across a previously paid tick.
+    const undo = last && last.id === id && last.to === from && last.from <= to && to < from ? last : null;
+    const start = undo?.from ?? from;
+    const previous = undo?.ranges ?? ranges;
+    const paid = undo?.paidThrough ?? paidThrough;
+    const next = start === to ? previous : recordedTickRange(previous, start, to, defeated);
+    const end = previous?.[previous.length - 1];
+
+    // Keep one step only when it changes an earlier interval or crosses a paid tick.
+    const changed = end != null && start < end && to > start && next !== previous;
+    const caughtUp = paid != null && start < paid && to >= paid;
+    const outstanding = paid != null && to < paid ? paid : null;
+    if (id && previous && (changed || caughtUp)) {
+        return {
+            ...cleared,
+            ranges: next,
+            paidThrough: outstanding,
+            step: { id, from: start, to, ranges: previous, paidThrough: paid ?? null },
+        };
     }
-    if (!edit && ranges === previous && (paidThrough == null || to < paidThrough)) return;
-    return ranges;
+    if (defeated && to > start && paid == null && to === end) {
+        return { ...cleared, ranges: next, paidThrough: to };
+    }
+    if (!last && !edit && next === ranges && (paid == null || outstanding != null)) return;
+    if (outstanding != null) return { ...cleared, ranges: next, paidThrough: outstanding };
+    return next;
 }
 
 export function recordedTickRange(
@@ -98,7 +137,7 @@ export function turnTickChange(
     to: number,
     { editId, stopped }: { editId?: string; stopped?: boolean } = {}
 ): TickRecord | undefined {
-    const { original, ranges, edit, paidThrough } = tickState(record);
+    const { original, ranges, edit, paidThrough, step } = tickState(record);
     const correcting = edit && edit.id === editId && edit.to === from;
     const start = correcting ? edit.from : from;
     const previous = correcting ? original : ranges;
@@ -110,13 +149,13 @@ export function turnTickChange(
         to < paid &&
         (paidThrough != null || previous?.some((tick, i) => i % 2 === 0 && tick < paid && previous[i + 1] > to));
     if (stopped || (rewind && paidThrough == null)) {
-        return { ranges: remaining, stoppedAt: stopped ? to : null, paidThrough: rewind ? paid : null, edit: null };
+        return { ...cleared, ranges: remaining, stoppedAt: stopped ? to : null, paidThrough: rewind ? paid : null };
     }
     if (editId && remaining !== previous) {
         // A rewind may have put the combatant before the first tick actually skipped by this edit.
-        return { ranges: previous, edit: { id: editId, from: paid, to }, paidThrough: null, stoppedAt: null };
+        return { ...cleared, ranges: previous, edit: { id: editId, from: paid, to } };
     }
-    if (edit || remaining !== previous || (paidThrough != null && to >= paid)) return remaining;
+    if (step || edit || remaining !== previous || (paidThrough != null && to >= paid)) return remaining;
     return undefined;
 }
 
