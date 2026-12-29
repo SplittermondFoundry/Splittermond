@@ -44,7 +44,7 @@ describe("addTicks", () => {
         sandbox.restore();
     });
 
-    for (const ticks of [0, -5]) {
+    for (const ticks of [0, -5, 0.4]) {
         it(`does not charge ${ticks} ticks`, async () => {
             expect(await addTicks(actor, ticks, { askPlayer: false })).to.be.false;
             sinon.assert.notCalled(combat.setInitiative);

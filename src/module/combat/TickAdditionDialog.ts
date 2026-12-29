@@ -25,15 +25,16 @@ export async function askUserForTickAddition(ticksToAdd: number, message: string
         },
         rejectClose: true,
     }).catch(() => 0);
-    if (!(typeof enteredNumber === "number" && isFinite(enteredNumber))) {
+    const ticks = typeof enteredNumber === "number" ? enteredNumber / conversionFactor : NaN;
+    if (!Number.isFinite(ticks)) {
         foundryApi.reportError("splittermond.applications.addTickDialogue.invalidNumber");
-        return ticksToAdd;
+        return 0;
     }
-    if (enteredNumber < 0) {
+    if (ticks < 0) {
         foundryApi.warnUser("splittermond.applications.addTickDialogue.noNegativeNumbers");
-        return ticksToAdd;
+        return 0;
     }
-    return Math.round(enteredNumber / conversionFactor);
+    return Math.round(ticks);
 }
 
 function findLargestApplicableTimeUnit(ticks: number): TimeUnit {
