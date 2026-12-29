@@ -149,8 +149,12 @@ export function combatTest(context: QuenchBatchContext) {
                 await passesEventually(() => expect(dialog?.rendered, "tick dialog closed").to.be.false);
             } finally {
                 render.restore();
-                if (dialog?.rendered) await closeSheets(dialog);
-                await booking;
+                await cleanupInOrder(
+                    async () => {
+                        if (dialog?.rendered) await closeSheets(dialog);
+                    },
+                    () => booking
+                );
             }
         }
 
