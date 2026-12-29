@@ -1,5 +1,6 @@
 import type { QuenchBatchContext } from "@ethaks/fvtt-quench";
 import { Modifier } from "module/activeEffect";
+import { isGenerated } from "module/activeEffect/effectBuilder";
 import type SplittermondActor from "module/actor/actor";
 import type { FoundryScene } from "module/api/foundryTypes";
 import type TokenActionBar from "module/apps/token-action-bar/token-action-bar";
@@ -61,6 +62,23 @@ export function tokenActionBarTests(context: QuenchBatchContext, bar: TokenActio
                 expect(render.callCount).to.equal(1);
                 await actor.deleteEmbeddedDocuments("ActiveEffect", [first.id]);
                 await expectDefense(18);
+            })
+        );
+
+        it(
+            "refreshes for the item bonus only once when the item generates its matching effect",
+            withActor(async (actor) => {
+                await using linked = await createTokenFixture(actor, scene, true);
+                await select(linked.token, 16);
+                const update = sandbox.spy(bar, "update");
+
+                const [item] = await actor.createEmbeddedDocuments("Item", [
+                    { type: "strength", name: "Guard", system: { modifier: "defense +1" } },
+                ]);
+
+                await passesEventually(() => expect(item.effects.some(isGenerated), "Generated bonus").to.be.true);
+                await expectDefense(17);
+                expect(update.callCount, "Item and generated effect").to.equal(1);
             })
         );
 

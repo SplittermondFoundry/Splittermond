@@ -1,5 +1,6 @@
 import { foundryApi } from "module/api/foundryApi";
 import type { FoundryActiveEffect } from "module/api/ActiveEffect";
+import { isGenerated } from "module/activeEffect/effectBuilder";
 import { settings } from "module/settings";
 import {
     ApplicationContextOptions,
@@ -368,7 +369,11 @@ export async function initTokenActionBar(splittermond: Record<string, unknown>) 
     foundryApi.hooks.on("createItem", updateForEmbeddedDocument);
     foundryApi.hooks.on("updateItem", updateForEmbeddedDocument);
     foundryApi.hooks.on("deleteItem", updateForEmbeddedDocument);
-    foundryApi.hooks.on("createActiveEffect", updateForEmbeddedDocument);
+    foundryApi.hooks.on("createActiveEffect", (effect: FoundryActiveEffect) => {
+        // The live item fallback already applied the bonus before the item's own effect arrived.
+        if (isGenerated(effect) && effect.item?.uuid === effect.origin) return;
+        updateForEmbeddedDocument(effect);
+    });
     foundryApi.hooks.on("updateActiveEffect", updateForEmbeddedDocument);
     foundryApi.hooks.on("deleteActiveEffect", updateForEmbeddedDocument);
 
