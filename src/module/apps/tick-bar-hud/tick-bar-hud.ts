@@ -125,7 +125,9 @@ export default class TickBarHud extends SplittermondApplication {
                 .filter((combatant) => combatant.initiative != null && !combatant.isDefeated)
                 .map((combatant) => Math.round(combatant.initiative ?? 0))
                 .filter((initiative) => initiative < 9999);
-            this.minTick = !iniData.length && combat.turns.length ? this.currentTick : Math.min(...iniData);
+            this.minTick = iniData.length
+                ? Math.min(...iniData)
+                : (combat.lastActingTick ?? combat.stoppedTick ?? combat.round);
             if (!Number.isFinite(this.minTick) || this.minTick < -100) {
                 this.minTick = Number.isSafeInteger(combat.round) && combat.round < 9999 ? combat.round : -20;
             }

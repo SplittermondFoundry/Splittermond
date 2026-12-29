@@ -2,6 +2,13 @@ import { elapsedCombatSeconds, secondsPerTick } from "module/worldTime/time";
 
 // Pairs of sorted endpoints. A defeat can skip ticks between two recorded steps.
 type RecordedTicks = readonly number[];
+type TickDetails = {
+    ranges: RecordedTicks | null;
+    paidThrough?: number | null;
+    stoppedAt?: number | null;
+    edit?: { id: string; from: number; to: number } | null;
+};
+type TickRecord = RecordedTicks | TickDetails | null;
 
 export function isRecordedTicks(value: unknown): value is RecordedTicks {
     return (
@@ -12,19 +19,41 @@ export function isRecordedTicks(value: unknown): value is RecordedTicks {
     );
 }
 
+// Keep the original intervals for one reversible dialog edit. Existing gaps must survive its undo.
+export function tickState(record: TickRecord) {
+    const details: TickDetails =
+        record && typeof record === "object" && "ranges" in record ? record : { ranges: record };
+    const { edit: change, paidThrough } = details;
+    const edit =
+        change && Number.isSafeInteger(change.from) && Number.isSafeInteger(change.to) && change.from < change.to
+            ? change
+            : null;
+    const original = isRecordedTicks(details.ranges) ? details.ranges : null;
+    const ranges = edit ? skipRecordedTicks(original, edit.from, edit.to) : original;
+    return {
+        original,
+        ranges,
+        edit,
+        paidThrough: paidThrough != null && Number.isSafeInteger(paidThrough) ? paidThrough : undefined,
+    };
+}
+
 // Both clients use the accepted time delta. An undefined result leaves the entire flag intact.
 export function roundTickChange(
-    previous: RecordedTicks | null,
-    paidThrough: number | undefined,
-    step: { to: number; delta: number; defeated: boolean; rerollFrom?: number }
+    record: TickRecord,
+    step: { to: number; delta: number; defeated: boolean; rerollFrom?: number; handoff?: boolean }
 ) {
     const { to, delta, defeated, rerollFrom } = step;
+    const { ranges: previous, edit, paidThrough } = tickState(record);
     if (!delta) {
-        if (rerollFrom == null || !Number.isSafeInteger(rerollFrom)) return previous ? null : undefined;
-        return freeTurnChange(previous, rerollFrom, to, paidThrough);
+        if (rerollFrom == null || !Number.isSafeInteger(rerollFrom)) return previous || edit ? null : undefined;
+        return turnTickChange(record, rerollFrom, to);
     }
-    const ranges = recordedTickRange(previous, to - delta / secondsPerTick(), to, defeated);
-    if (ranges === previous && (paidThrough == null || to < paidThrough)) return;
+    const from = to - delta / secondsPerTick();
+    // The other combatant still occupies the endpoint when a handoff is undone.
+    const undo = to < from && step.handoff && previous && from === previous[previous.length - 1];
+    const ranges = undo ? previous : recordedTickRange(previous, from, to, defeated);
+    if (!edit && ranges === previous && (paidThrough == null || to < paidThrough)) return;
     return ranges;
 }
 
@@ -59,18 +88,30 @@ export function recordedTickRange(
     ];
 }
 
-// A direct edit can move the acting tick back without refunding any time.
-// Keep the paid endpoint until play catches up or a recovery actually refunds it.
-export function freeTurnChange(ranges: RecordedTicks | null, from: number, to: number, paidThrough?: number) {
-    if (!ranges || from === to) return;
-    const paid = paidThrough ?? from;
-    if (to >= paid) {
-        const remaining = skipRecordedTicks(ranges, paid, to);
-        return remaining === ranges && paidThrough === undefined ? undefined : remaining;
+export function turnTickChange(
+    record: TickRecord,
+    from: number,
+    to: number,
+    { editId, stopped }: { editId?: string; stopped?: boolean } = {}
+): TickRecord | undefined {
+    const { original, ranges, edit, paidThrough } = tickState(record);
+    const correcting = edit && edit.id === editId && edit.to === from;
+    const start = correcting ? edit.from : from;
+    const previous = correcting ? original : ranges;
+    const paid = paidThrough ?? start;
+    const remaining = skipRecordedTicks(previous, paid, to);
+
+    // A free rewind leaves the paid endpoint intact until play catches up or a recovery refunds it.
+    const rewind =
+        to < paid &&
+        (paidThrough != null || previous?.some((tick, i) => i % 2 === 0 && tick < paid && previous[i + 1] > to));
+    if (stopped || (rewind && paidThrough == null)) {
+        return { ranges: remaining, stoppedAt: stopped ? to : null, paidThrough: rewind ? paid : null, edit: null };
     }
-    if (paidThrough === undefined && ranges.some((start, i) => i % 2 === 0 && start < from && ranges[i + 1] > to)) {
-        return { ranges, paidThrough: from };
+    if (editId && remaining !== previous && paidThrough == null) {
+        return { ranges: previous, edit: { id: editId, from: start, to }, paidThrough: null, stoppedAt: null };
     }
+    if (edit || remaining !== previous || (paidThrough != null && to >= paid)) return remaining;
     return undefined;
 }
 

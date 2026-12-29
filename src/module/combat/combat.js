@@ -1,7 +1,7 @@
 import { combatantIsPaused, combatantsAddedHook, CombatPauseType } from "module/combat/index.js";
 import { askUserForTickAddition } from "module/combat/TickAdditionDialog.js";
 import { foundryApi } from "../api/foundryApi";
-import { roundTickChange, defeatTimeDelta, freeTurnChange, isRecordedTicks } from "module/combat/recordedTicks";
+import { roundTickChange, defeatTimeDelta, turnTickChange, tickState } from "module/combat/recordedTicks";
 import { FoundryCombat } from "module/api/Combat";
 import { elapsedCombatSeconds } from "module/worldTime/time";
 import { recordsCombatTime } from "module/worldTime/settings";
@@ -64,9 +64,7 @@ export default class SplittermondCombat extends FoundryCombat {
     }
 
     get recordedTicks() {
-        const stored = this.tickRecord;
-        const ranges = stored?.ranges ?? stored;
-        return isRecordedTicks(ranges) ? ranges : null;
+        return tickState(this.tickRecord).ranges;
     }
 
     get actingTick() {
@@ -79,19 +77,13 @@ export default class SplittermondCombat extends FoundryCombat {
         return Number.isSafeInteger(tick) ? tick : this.recordedTicks?.at(-1);
     }
 
-    get #paidThrough() {
-        const tick = this.tickRecord?.paidThrough;
-        return Number.isSafeInteger(tick) ? tick : undefined;
-    }
-
     recordCombatTime(updateData, updateOptions) {
         const to = this.actingTick;
         if (!this.#roundStep || to === null) return 0;
         const { from = null, rerollFrom } = this.#roundStep;
         if (from === to) return 0;
         const delta = recordsCombatTime() ? elapsedCombatSeconds(from, to, CombatPauseType.wait) : 0;
-        const step = { to, delta, rerollFrom, defeated: this.defeatedTurns.size > 0 };
-        const range = roundTickChange(this.recordedTicks, this.#paidThrough, step);
+        const range = roundTickChange(this.tickRecord, this.#tickStep(to, delta, rerollFrom));
         if (range !== undefined) {
             if (foundryApi.currentUser.isGM) updateData[recordedTicksFlag] = range;
             else {
@@ -103,21 +95,28 @@ export default class SplittermondCombat extends FoundryCombat {
     }
 
     recordPlayerTicks(delta, rerollFrom) {
-        const step = { to: this.currentTick, delta, rerollFrom, defeated: this.defeatedTurns.size > 0 };
-        this.#queueTickWrite((previous) => roundTickChange(previous, this.#paidThrough, step));
+        const step = this.#tickStep(this.currentTick, delta, rerollFrom);
+        this.#queueTickWrite((record) => roundTickChange(record, step));
+    }
+
+    #tickStep(to, delta, rerollFrom) {
+        const endpoint = delta < 0 ? this.recordedTicks?.at(-1) : undefined;
+        const handoff = endpoint != null && this.turns.some((c) => !c.isDefeated && initiativeTick(c) === endpoint);
+        return { to, delta, rerollFrom, defeated: this.defeatedTurns.size > 0, handoff };
     }
 
     #queueTickWrite(change) {
         this.#pendingTickWrite = queueWorldTimeChange(async () => {
-            const range = change(this.recordedTicks);
-            if (range !== undefined && range !== this.tickRecord) {
+            const previous = this.tickRecord;
+            const range = change(previous);
+            if (range !== undefined && range !== previous) {
                 await this.update({ [recordedTicksFlag]: range }, { render: false });
             }
         }).catch((error) => console.error("Splittermond | Failed to record combat ticks", error));
     }
 
-    async reconcileTurnChange(previousTick, { skipTicks = false, defeatedAt } = {}) {
-        if (!this.started || !this.isActive || !this.combatant) return;
+    async reconcileTurnChange(previousTick, { skipTicks = false, defeatedAt, editId } = {}) {
+        if (!this.started || !this.isActive) return;
         const tick = this.actingTick;
         if (previousTick === tick) return;
         // All clients need the edited tick immediately if the last acting combatant was defeated.
@@ -126,37 +125,38 @@ export default class SplittermondCombat extends FoundryCombat {
         if (tick === null) {
             if (previousTick == null) return;
             const stoppedAt = this.lastActingTick ?? previousTick;
-            this.#queueTickWrite((ranges) => {
+            this.#queueTickWrite((record) => {
                 if (stoppedAt === previousTick && stoppedAt === (this.stoppedTick ?? this.round)) return;
-                const change = freeTurnChange(ranges, previousTick, stoppedAt, this.#paidThrough);
-                if (change === undefined) return { ranges, stoppedAt };
-                if (change?.ranges) return { ...change, stoppedAt };
-                return { ranges: change, stoppedAt, paidThrough: null };
+                return turnTickChange(record, previousTick, stoppedAt, { stopped: true, editId });
             });
             return;
         }
         // A combined edit skips only the part before the acting combatant's defeat.
         if (skipTicks) {
             const end = Math.min(tick, defeatedAt ?? tick);
-            if (previousTick != null && (end === tick || end > previousTick)) {
-                this.#queueTickWrite((ranges) => freeTurnChange(ranges, previousTick, end, this.#paidThrough));
+            if (previousTick != null) {
+                const start = previousTick;
+                this.#queueTickWrite((record) => turnTickChange(record, start, end, { editId }));
+                previousTick = end;
             }
             if (end === tick) return;
         }
         if (!recordsCombatTime()) {
-            this.#queueTickWrite((ranges) => ((previousTick ?? this.stoppedTick) === tick ? ranges : null));
+            this.#queueTickWrite((record) =>
+                (previousTick ?? this.stoppedTick) === tick ? tickState(record).ranges : null
+            );
             return;
         }
         // A recovery can arrive before the player's preceding round has been recorded.
         await this.#pendingTickWrite;
         const from = previousTick ?? this.stoppedTick;
-        const paid = this.#paidThrough;
-        if (paid != null) {
-            if (tick > from && tick < paid) return;
-            // Catching up or refunding time consumes the saved endpoint, but keeps the intervals.
-            this.#queueTickWrite((ranges) => ranges);
+        const { ranges, paidThrough: paid, edit } = tickState(this.tickRecord);
+        if (paid != null && tick > from && tick < paid) return;
+        if (paid != null || edit) {
+            // A defeat or recovery commits the preceding edit.
+            this.#queueTickWrite((record) => tickState(record).ranges);
         }
-        const delta = defeatTimeDelta(this.recordedTicks, paid ?? from, tick, CombatPauseType.wait);
+        const delta = defeatTimeDelta(ranges, paid ?? from, tick, CombatPauseType.wait);
         if (delta) {
             await advanceWorldTime(delta).catch((error) =>
                 console.error("Splittermond | Failed to reconcile combat time", error)
@@ -204,7 +204,7 @@ export default class SplittermondCombat extends FoundryCombat {
     async resetAll(options = {}) {
         await super.resetAll(options);
         const update = { round: 0 };
-        if (this.stoppedTick != null) update[recordedTicksFlag] = null;
+        if (this.tickRecord != null) update[recordedTicksFlag] = null;
         await this.update(update, { turnEvents: false });
         return this;
     }
@@ -345,7 +345,9 @@ export default class SplittermondCombat extends FoundryCombat {
         const recovered = wasDefeated?.has(this.combatant) && !this.combatant.isDefeated;
         if (edited || this.actingTick === null || changes.some((change) => "defeated" in change)) {
             const defeatedAt = previous?.isDefeated && !wasDefeated?.has(previous) ? initiativeTick(previous) : null;
-            void this.reconcileTurnChange(previousTick, { skipTicks: edited && !recovered, defeatedAt });
+            const editId =
+                edited && documents.length === 1 && initiativeTick(documents[0]) != null ? documents[0].id : undefined;
+            void this.reconcileTurnChange(previousTick, { skipTicks: edited && !recovered, defeatedAt, editId });
         }
     }
 }

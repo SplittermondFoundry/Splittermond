@@ -2,10 +2,11 @@ import { expect } from "chai";
 import {
     recordedTickRange,
     defeatTimeDelta,
-    freeTurnChange,
+    tickState,
     isRecordedTicks,
     roundTickChange,
     skipRecordedTicks,
+    turnTickChange,
 } from "module/combat/recordedTicks";
 import { CombatPauseType } from "module/combat";
 
@@ -50,17 +51,17 @@ describe("Recorded combat ticks", () => {
 
     it("preserves the paid endpoint across free edits and skips only the part beyond it", () => {
         const ranges = [7, 25];
-        expect(freeTurnChange(ranges, 20, 12)).to.deep.equal({ ranges, paidThrough: 20 });
-        expect(freeTurnChange(ranges, 12, 17, 20)).to.be.undefined;
-        expect(freeTurnChange(ranges, 17, 20, 20)).to.equal(ranges);
-        expect(freeTurnChange(ranges, 17, 23, 20)).to.deep.equal([7, 20, 23, 25]);
+        expect(turnTickChange(ranges, 20, 12)).to.deep.include({ ranges, paidThrough: 20 });
+        expect(turnTickChange({ ranges, paidThrough: 20 }, 12, 17)).to.be.undefined;
+        expect(turnTickChange({ ranges, paidThrough: 20 }, 17, 20)).to.equal(ranges);
+        expect(turnTickChange({ ranges, paidThrough: 20 }, 17, 23)).to.deep.equal([7, 20, 23, 25]);
     });
 
     it("only keeps an endpoint when moving back through paid ticks, including tick zero", () => {
         const ranges = [-4, 0, 3, 5];
-        expect(freeTurnChange(ranges, 3, 0)).to.be.undefined;
-        expect(freeTurnChange(ranges, 0, -2)).to.deep.equal({ ranges, paidThrough: 0 });
-        expect(freeTurnChange(ranges, -2, 4, 0)).to.deep.equal([-4, 0, 4, 5]);
+        expect(turnTickChange(ranges, 3, 0)).to.be.undefined;
+        expect(turnTickChange(ranges, 0, -2)).to.deep.include({ ranges, paidThrough: 0 });
+        expect(turnTickChange({ ranges, paidThrough: 0 }, -2, 4)).to.deep.equal([-4, 0, 4, 5]);
     });
 
     it("leaves both sides of a reroll available for later defeat changes", () => {
@@ -89,7 +90,7 @@ describe("Recorded combat ticks", () => {
     });
 
     it("drops the old range across unrecorded movement", () => {
-        const paused = roundTickChange([7, 9], undefined, { to: 12, delta: 0, defeated: true });
+        const paused = roundTickChange([7, 9], { to: 12, delta: 0, defeated: true });
         expect(paused).to.be.null;
         expect(recordedTickRange(null, 12, 13, true)).to.deep.equal([12, 13]);
     });
@@ -97,9 +98,9 @@ describe("Recorded combat ticks", () => {
     it("preserves the flag on an unchanged reroll and skips redundant writes", () => {
         const range = [7, 12] as const;
         const step = { to: 8, delta: 0, defeated: true };
-        expect(roundTickChange(range, undefined, { ...step, rerollFrom: 8 })).to.be.undefined;
-        expect(roundTickChange(range, undefined, { ...step, to: 14, rerollFrom: 12 })).to.be.undefined;
-        expect(roundTickChange(null, undefined, step)).to.be.undefined;
+        expect(roundTickChange(range, { ...step, rerollFrom: 8 })).to.be.undefined;
+        expect(roundTickChange(range, { ...step, to: 14, rerollFrom: 12 })).to.be.undefined;
+        expect(roundTickChange(null, step)).to.be.undefined;
     });
 
     it("keeps the previous endpoint until play advances beyond it", () => {
@@ -108,6 +109,29 @@ describe("Recorded combat ticks", () => {
         const caughtUp = recordedTickRange(partial, 9, 12, false);
         expect(caughtUp).to.equal(partial);
         expect(recordedTickRange(caughtUp, 12, 13, false)).to.be.null;
+    });
+
+    it("keeps the other combatant's endpoint on a handoff but trims the original combatant's correction", () => {
+        const range = [7, 12];
+        const step = { to: 8, delta: -2, defeated: true };
+        expect(roundTickChange(range, { ...step, handoff: true })).to.be.undefined;
+        expect(roundTickChange(range, step)).to.deep.equal([7, 8]);
+    });
+
+    it("undoes only the last combatant's free edit without filling an older gap", () => {
+        const ranges = [7, 9, 10, 12];
+        const options = { editId: "Bero" };
+        const changed = turnTickChange(ranges, 8, 11, options);
+        if (!changed) throw new Error("Missing initiative edit");
+        expect(tickState(changed).ranges).to.deep.equal([7, 8, 11, 12]);
+        expect(turnTickChange(changed, 11, 8, options)).to.deep.equal(ranges);
+        expect(turnTickChange(changed, 11, 8, { editId: "Ayla" })).to.deep.equal([7, 8, 11, 12]);
+    });
+
+    it("ignores an invalid saved edit without rounding the recorded intervals", () => {
+        const ranges = [-3, 0, 7, 12];
+        const edit = { id: "Bero", from: 7.5, to: 11 };
+        expect(tickState({ ranges, edit }).ranges).to.equal(ranges);
     });
 
     it("allows an immediate correction at the previous endpoint without charging skipped ticks", () => {
@@ -125,16 +149,20 @@ describe("Recorded combat ticks", () => {
 
     it("keeps the paid endpoint on a corrected step and releases it on catching up", () => {
         const range = [7, 25] as const;
-        expect(roundTickChange(range, 25, { to: 21, delta: 0.5, defeated: true })).to.be.undefined;
-        expect(roundTickChange(range, 25, { to: 20, delta: -0.5, defeated: true })).to.be.undefined;
-        expect(roundTickChange(range, 25, { to: 25, delta: 2.5, defeated: true })).to.equal(range);
+        expect(roundTickChange({ ranges: range, paidThrough: 25 }, { to: 21, delta: 0.5, defeated: true })).to.be
+            .undefined;
+        expect(roundTickChange({ ranges: range, paidThrough: 25 }, { to: 20, delta: -0.5, defeated: true })).to.be
+            .undefined;
+        expect(roundTickChange({ ranges: range, paidThrough: 25 }, { to: 25, delta: 2.5, defeated: true })).to.equal(
+            range
+        );
     });
 
     it("distinguishes a free reroll from a step with the clock paused", () => {
         const range = [7, 25] as const;
         const step = { to: 23, delta: 0, defeated: true };
-        expect(roundTickChange(range, undefined, { ...step, rerollFrom: 20 })).to.deep.equal([7, 20, 23, 25]);
-        expect(roundTickChange(range, undefined, step)).to.be.null;
+        expect(roundTickChange(range, { ...step, rerollFrom: 20 })).to.deep.equal([7, 20, 23, 25]);
+        expect(roundTickChange(range, step)).to.be.null;
     });
 
     it("shortens the recorded interval when the GM corrects an initiative", () => {

@@ -162,6 +162,17 @@ describe("TickBarHud", () => {
             expect(data.wait.map((entry) => entry.id)).to.deep.equal([waiting.id]);
         });
 
+        it("shows the stopped tick when the last combatant leaves after a recovery", async () => {
+            const combat = createCombat(sandbox, { isActive: true, started: true });
+            await combat.update({ round: 12 });
+            sandbox.define(combat, "lastActingTick", 8);
+            sandbox.stub(foundryApi, "combats").get(() => [combat]);
+
+            const data = await new TickBarHud()._prepareContext({ parts: [] });
+
+            expect(data.ticks.filter((tick) => tick.isCurrentTick).map((tick) => tick.tickNumber)).to.deep.equal([8]);
+        });
+
         it("should fallback to combat round for min ticks when no combatants", async () => {
             const combat = createCombat(sandbox, {
                 isActive: true,
