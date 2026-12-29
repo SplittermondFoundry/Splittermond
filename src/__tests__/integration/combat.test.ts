@@ -948,17 +948,49 @@ export function combatTest(context: QuenchBatchContext) {
             ).timeout(5000);
         }
 
-        for (const tick of [7, 9, 11]) {
+        for (const advance of [3, 6]) {
             it(
-                `restores the elapsed time after undoing a direct initiative edit from 8 to ${tick}`,
+                `counts only the three played ticks after ${advance === 3 ? "a direct move" : "correcting a move past the next turn"}`,
+                withWorldTime(async () => {
+                    const { combat, first, next, start } = await combatAtTicks(7, 8);
+                    const { combatant: third, actor } = await createCombatant("Third", combat);
+                    await third.update({ initiative: 12 });
+                    const effect = await createTimedEffect(actor, 6);
+                    toggleDefeated(next.id);
+                    await passesEventually(() => expect(next.isDefeated).to.be.true);
+
+                    await combat.nextTurn(advance);
+                    if (advance === 6) {
+                        await expectElapsedSeconds(start, 2.5);
+                        await combat.setInitiative(first.id, 10);
+                    }
+                    await expectElapsedSeconds(start, 1.5);
+                    toggleDefeated(first.id);
+
+                    await passesEventually(() => expectHighlighted(third));
+                    await expectElapsedSeconds(start, 1.5);
+                    await passesEventually(() => expect(effect.duration.remaining).to.equal(3));
+                })
+            ).timeout(5000);
+        }
+
+        for (const [from, tick] of [
+            [8, 7],
+            [8, 9],
+            [8, 11],
+            [7, 11],
+        ]) {
+            it(
+                `restores the elapsed time after undoing a direct initiative edit from ${from} to ${tick}`,
                 withWorldTime(async () => {
                     const { first, next, start } = await combatPastDefeatedTurn();
                     toggleDefeated(next.id);
                     await passesEventually(() => expectHighlighted(next));
                     await expectElapsedSeconds(start, 0.5);
 
+                    if (from !== 8) await next.update({ initiative: from });
                     await next.update({ initiative: tick });
-                    await next.update({ initiative: 8 });
+                    await next.update({ initiative: from });
                     await expectElapsedSeconds(start, 0.5);
                     toggleDefeated(next.id);
 
@@ -1370,8 +1402,12 @@ export function combatTest(context: QuenchBatchContext) {
                         await next.update({ defeated: false });
                         await expectElapsedSeconds(start, 0.5);
                         if (lastActive) await first.update({ defeated: true });
-                        if (undo) await next.update({ initiative: 11 });
+                        if (undo) {
+                            await next.update({ initiative: 11 });
+                            await expectElapsedSeconds(start, 0.5);
+                        }
 
+                        const writes = save === "together" && !lastActive ? sandbox.spy(combat, "update") : undefined;
                         if (save === "together") await next.update({ initiative, defeated: true });
                         else {
                             await next.update({ initiative });
@@ -1387,6 +1423,12 @@ export function combatTest(context: QuenchBatchContext) {
                         }
                         await passesEventually(() => expectHighlighted(first));
                         await expectElapsedSeconds(start, seconds);
+                        if (writes) {
+                            const flags = writes
+                                .getCalls()
+                                .filter(({ args }) => "flags.splittermond.recordedTicks" in args[0]);
+                            expect(flags, "at most one write for the combined edit").to.have.lengthOf.at.most(1);
+                        }
                     })
                 ).timeout(5000);
             }

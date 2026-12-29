@@ -111,11 +111,15 @@ describe("Recorded combat ticks", () => {
         expect(recordedTickRange(caughtUp, 12, 13, false)).to.be.null;
     });
 
-    it("keeps the other combatant's endpoint on a handoff but trims the original combatant's correction", () => {
+    it("distinguishes replaying a paid interval from reaching the same tick for the first time", () => {
         const range = [7, 12];
-        const step = { to: 8, delta: -2, defeated: true };
-        expect(roundTickChange(range, { ...step, handoff: true })).to.be.undefined;
-        expect(roundTickChange(range, step)).to.deep.equal([7, 8]);
+        const replay = roundTickChange(range, { to: 12, delta: 2, defeated: true });
+        const first = roundTickChange(null, { to: 12, delta: 2.5, defeated: true });
+        if (!replay || !first) throw new Error("Missing step");
+
+        const correction = { to: 10, delta: -1, defeated: true };
+        expect(roundTickChange(replay, correction)).to.deep.equal(range);
+        expect(roundTickChange(first, correction)).to.deep.equal([7, 10]);
     });
 
     it("undoes only the last combatant's free edit without filling an older gap", () => {
@@ -126,6 +130,18 @@ describe("Recorded combat ticks", () => {
         expect(tickState(changed).ranges).to.deep.equal([7, 8, 11, 12]);
         expect(turnTickChange(changed, 11, 8, options)).to.deep.equal(ranges);
         expect(turnTickChange(changed, 11, 8, { editId: "Ayla" })).to.deep.equal([7, 8, 11, 12]);
+    });
+
+    it("restores the paid endpoint and earlier gaps when undoing an edit across a free rewind", () => {
+        const ranges = [7, 9, 10, 12];
+        const options = { editId: "Bero" };
+        const changed = turnTickChange({ ranges, paidThrough: 8 }, 7, 11, options);
+        if (!changed) throw new Error("Missing initiative edit");
+        expect(tickState(changed).ranges).to.deep.equal([7, 8, 11, 12]);
+
+        const undone = turnTickChange(changed, 11, 7, options);
+
+        expect(undone).to.deep.include({ ranges, paidThrough: 8 });
     });
 
     it("ignores an invalid saved edit without rounding the recorded intervals", () => {

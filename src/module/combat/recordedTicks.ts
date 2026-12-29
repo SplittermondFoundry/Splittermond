@@ -41,7 +41,7 @@ export function tickState(record: TickRecord) {
 // Both clients use the accepted time delta. An undefined result leaves the entire flag intact.
 export function roundTickChange(
     record: TickRecord,
-    step: { to: number; delta: number; defeated: boolean; rerollFrom?: number; handoff?: boolean }
+    step: { to: number; delta: number; defeated: boolean; rerollFrom?: number }
 ) {
     const { to, delta, defeated, rerollFrom } = step;
     const { ranges: previous, edit, paidThrough } = tickState(record);
@@ -50,9 +50,12 @@ export function roundTickChange(
         return turnTickChange(record, rerollFrom, to);
     }
     const from = to - delta / secondsPerTick();
-    // The other combatant still occupies the endpoint when a handoff is undone.
-    const undo = to < from && step.handoff && previous && from === previous[previous.length - 1];
-    const ranges = undo ? previous : recordedTickRange(previous, from, to, defeated);
+    // Undoing a replay leaves the earlier payment intact. A newly reached tick can still be trimmed.
+    if (to < from && from === paidThrough) return previous;
+    const ranges = recordedTickRange(previous, from, to, defeated);
+    if (defeated && to > from && paidThrough == null && previous && to === previous[previous.length - 1]) {
+        return { ranges, paidThrough: to, stoppedAt: null, edit: null };
+    }
     if (!edit && ranges === previous && (paidThrough == null || to < paidThrough)) return;
     return ranges;
 }
@@ -108,8 +111,9 @@ export function turnTickChange(
     if (stopped || (rewind && paidThrough == null)) {
         return { ranges: remaining, stoppedAt: stopped ? to : null, paidThrough: rewind ? paid : null, edit: null };
     }
-    if (editId && remaining !== previous && paidThrough == null) {
-        return { ranges: previous, edit: { id: editId, from: start, to }, paidThrough: null, stoppedAt: null };
+    if (editId && remaining !== previous) {
+        // A rewind may have put the combatant before the first tick actually skipped by this edit.
+        return { ranges: previous, edit: { id: editId, from: paid, to }, paidThrough: null, stoppedAt: null };
     }
     if (edit || remaining !== previous || (paidThrough != null && to >= paid)) return remaining;
     return undefined;

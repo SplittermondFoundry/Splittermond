@@ -83,7 +83,12 @@ export default class SplittermondCombat extends FoundryCombat {
         const { from = null, rerollFrom } = this.#roundStep;
         if (from === to) return 0;
         const delta = recordsCombatTime() ? elapsedCombatSeconds(from, to, CombatPauseType.wait) : 0;
-        const range = roundTickChange(this.tickRecord, this.#tickStep(to, delta, rerollFrom));
+        const range = roundTickChange(this.tickRecord, {
+            to,
+            delta,
+            rerollFrom,
+            defeated: this.defeatedTurns.size > 0,
+        });
         if (range !== undefined) {
             if (foundryApi.currentUser.isGM) updateData[recordedTicksFlag] = range;
             else {
@@ -95,14 +100,8 @@ export default class SplittermondCombat extends FoundryCombat {
     }
 
     recordPlayerTicks(delta, rerollFrom) {
-        const step = this.#tickStep(this.currentTick, delta, rerollFrom);
+        const step = { to: this.currentTick, delta, rerollFrom, defeated: this.defeatedTurns.size > 0 };
         this.#queueTickWrite((record) => roundTickChange(record, step));
-    }
-
-    #tickStep(to, delta, rerollFrom) {
-        const endpoint = delta < 0 ? this.recordedTicks?.at(-1) : undefined;
-        const handoff = endpoint != null && this.turns.some((c) => !c.isDefeated && initiativeTick(c) === endpoint);
-        return { to, delta, rerollFrom, defeated: this.defeatedTurns.size > 0, handoff };
     }
 
     #queueTickWrite(change) {
@@ -131,15 +130,11 @@ export default class SplittermondCombat extends FoundryCombat {
             });
             return;
         }
-        // A combined edit skips only the part before the acting combatant's defeat.
-        if (skipTicks) {
-            const end = Math.min(tick, defeatedAt ?? tick);
+        if (skipTicks && (defeatedAt == null || defeatedAt >= tick)) {
             if (previousTick != null) {
-                const start = previousTick;
-                this.#queueTickWrite((record) => turnTickChange(record, start, end, { editId }));
-                previousTick = end;
+                this.#queueTickWrite((record) => turnTickChange(record, previousTick, tick, { editId }));
             }
-            if (end === tick) return;
+            return;
         }
         if (!recordsCombatTime()) {
             this.#queueTickWrite((record) =>
@@ -149,13 +144,16 @@ export default class SplittermondCombat extends FoundryCombat {
         }
         // A recovery can arrive before the player's preceding round has been recorded.
         await this.#pendingTickWrite;
-        const from = previousTick ?? this.stoppedTick;
-        const { ranges, paidThrough: paid, edit } = tickState(this.tickRecord);
-        if (paid != null && tick > from && tick < paid) return;
-        if (paid != null || edit) {
-            // A defeat or recovery commits the preceding edit.
-            this.#queueTickWrite((record) => tickState(record).ranges);
+        // A combined save skips ticks up to the defeat. Only persist the final intervals.
+        const from = skipTicks ? defeatedAt : (previousTick ?? this.stoppedTick);
+        const record = this.tickRecord;
+        const change = skipTicks ? turnTickChange(record, previousTick, from, { editId }) : undefined;
+        const { ranges, paidThrough: paid, edit } = tickState(change === undefined ? record : change);
+        if (paid != null && tick > from && tick < paid) {
+            if (change !== undefined) this.#queueTickWrite(() => change);
+            return;
         }
+        if (paid != null || edit || change !== undefined) this.#queueTickWrite(() => ranges);
         const delta = defeatTimeDelta(ranges, paid ?? from, tick, CombatPauseType.wait);
         if (delta) {
             await advanceWorldTime(delta).catch((error) =>
