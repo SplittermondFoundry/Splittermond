@@ -65,8 +65,9 @@ export function tokenActionBarTests(context: QuenchBatchContext, bar: TokenActio
                 await select(linked.token, 16);
                 const render = sandbox.spy(bar, "render");
 
-                const [first] = await actor.createEmbeddedDocuments("ActiveEffect", [
-                    defenseBonus(1),
+                const guard = { ...defenseBonus(1), name: "Guard" };
+                await actor.createEmbeddedDocuments("ActiveEffect", [
+                    guard,
                     defenseBonus(2),
                     defenseBonus(2, "bodyresist"),
                     defenseBonus(1, "mindresist"),
@@ -76,7 +77,9 @@ export function tokenActionBarTests(context: QuenchBatchContext, bar: TokenActio
                 await expectDefense(18, "bodyresist");
                 await expectDefense(17, "mindresist");
                 expect(render.callCount).to.equal(1);
-                await actor.deleteEmbeddedDocuments("ActiveEffect", [first.id]);
+                const bonus = actor.effects.find((effect) => effect.name === guard.name);
+                if (!bonus) throw new Error("Missing Guard bonus");
+                await actor.deleteEmbeddedDocuments("ActiveEffect", [bonus.id]);
                 await expectDefense(18);
             })
         );
