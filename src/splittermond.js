@@ -7,7 +7,7 @@ import SplittermondCompendiumBrowser from "./module/apps/compendiumBrowser/compe
 import { registerRequestedSystemSettings } from "./module/settings";
 import { initTickBarHud } from "./module/apps/tick-bar-hud/tick-bar-hud";
 
-import { chatActionFeature } from "./module/util/chat/chatActionFeature";
+import { chatActionFeature, getOwnedChatActor } from "./module/util/chat/chatActionFeature";
 import { referencesUtils } from "./module/data/references/referencesUtils";
 import { foundryApi } from "./module/api/foundryApi";
 import { canEditMessageOf } from "./module/util/chat";
@@ -428,9 +428,7 @@ function commonEventHandlerHTMLEdition(app, html, _) {
             let chatMessageId = closestData(element, "message-id");
 
             const speaker = foundryApi.messages.get(chatMessageId).speaker;
-            let actor;
-            if (speaker.token) actor = foundryApi.collections.actors.tokens[speaker.token];
-            if (!actor) actor = foundryApi.getActor(speaker.actor);
+            const actor = getOwnedChatActor(speaker);
             if (!actor) {
                 foundryApi.informUser("splittermond.pleaseSelectAToken");
                 return;
@@ -466,13 +464,14 @@ Hooks.on("renderItemSheet", function (app, html, data) {
 Hooks.on(
     "renderChatMessageHTML",
     /**@param {HTMLElement} html*/ function (app, html, data) {
-        let actor = ChatMessage.getSpeakerActor(data.message.speaker);
+        const speaker = data.message.speaker;
 
-        if (!game.user.isGM) {
+        if (!foundryApi.currentUser.isGM) {
             html.querySelectorAll(".gm-only").forEach((el) => el.remove());
         }
 
-        if (!((actor && actor.isOwner) || canEditMessageOf(data.author.id))) {
+        const canAct = speaker.actor || speaker.token ? getOwnedChatActor(speaker) : canEditMessageOf(data.author.id);
+        if (!canAct) {
             //splittermond-chat-action is handled by chatActionFeature
             html.querySelectorAll(".actions button:not(.splittermond-chat-action):not(.active-defense)").forEach((el) =>
                 el.remove()
@@ -528,12 +527,12 @@ Hooks.on(
                 const costs = $(event.currentTarget).closestData("costs");
                 const skill = $(event.currentTarget).closestData("skill");
 
-                actor.rollMagicFumble(eg, costs, skill);
+                getOwnedChatActor(speaker)?.rollMagicFumble(eg, costs, skill);
             }
 
             if (type === "attackFumble") {
                 event.preventDefault();
-                actor.rollAttackFumble();
+                getOwnedChatActor(speaker)?.rollAttackFumble();
             }
         });
 
@@ -544,7 +543,11 @@ Hooks.on(
                 const type = $(event.currentTarget).closestData("type");
                 const value = $(event.currentTarget).closestData("value");
                 const description = $(event.currentTarget).closestData("description");
-                actor.applyCost(type, parseCostString(value ?? "").asPrimaryCost(), description ?? "");
+                getOwnedChatActor(speaker)?.applyCost(
+                    type,
+                    parseCostString(value ?? "").asPrimaryCost(),
+                    description ?? ""
+                );
             })
         );
 
@@ -578,7 +581,7 @@ Hooks.on(
                 let chatMessageId = $(event.currentTarget).closestData("message-id");
                 let message = foundryApi.messages.get(chatMessageId);
 
-                foundryApi.getSpeakerActor(message.speaker)?.useSplinterpointBonus(message);
+                getOwnedChatActor(message.speaker)?.useSplinterpointBonus(message);
             })
         );
     }

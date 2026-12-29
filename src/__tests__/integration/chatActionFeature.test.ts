@@ -1,10 +1,11 @@
-import { deleteTestMessages, withActor, withScene, withSocket } from "./fixtures.js";
+import { deleteTestMessages, withActor, withPlayer, withScene, withSocket } from "./fixtures.js";
 import { passesEventually } from "../util";
-import { ChatMessage } from "../../module/api/ChatMessage";
+import { ChatMessage, type FoundryChatMessage } from "../../module/api/ChatMessage";
 import { handleChatAction, SplittermondChatCard } from "module/util/chat/SplittermondChatCard";
 import { foundryApi } from "module/api/foundryApi";
 import { SimpleMessage, SplittermondChatMessage } from "module/data/SplittermondChatMessage";
-import type { Hooks } from "module/api/foundryTypes";
+import type { Hooks, Speaker, User } from "module/api/foundryTypes";
+import sinon from "sinon";
 import SplittermondActor from "../../module/actor/actor";
 import SplittermondSpellItem from "module/item/spell";
 import { CheckReport } from "module/check";
@@ -202,6 +203,130 @@ export function chatActionFeatureTest(context: QuenchBatchContext) {
                 }
             })
         ).timeout(5000);
+
+        it(
+            "keeps active defense but hides attack actions from an observer with a different speaker",
+            withPlayer(
+                withActor(
+                    withActor(async (actor, other: SplittermondActor, player: User) => {
+                        await actor.update({ [`ownership.${player.id}`]: 2 });
+                        await other.update({ [`ownership.${player.id}`]: 3 });
+                        const [weapon] = await actor.createEmbeddedDocuments("Item", [
+                            {
+                                type: "weapon",
+                                name: "Bow",
+                                system: {
+                                    skill: "longrange",
+                                    attribute1: "agility",
+                                    attribute2: "strength",
+                                    damage: "1W6",
+                                    equipped: true,
+                                },
+                            },
+                        ]);
+                        const card = createAttackChatMessage(actor, weapon as SplittermondWeaponItem);
+                        await card.sendToChat();
+                        messagesToDelete.push(card.messageId!);
+                        const message = foundryApi.messages.get(card.messageId!);
+                        const otherSpeaker = foundryApi.getSpeaker({ actor: other });
+
+                        const html = await renderForPlayer(message, player, otherSpeaker);
+
+                        expect(html.querySelector('[data-localaction="activeDefense"]')).to.exist;
+                        expect(html.querySelector('[data-action="applyDamage"]')).not.to.exist;
+                    })
+                )
+            )
+        );
+
+        async function renderForPlayer(message: FoundryChatMessage, player: User, speaker: Speaker) {
+            const viewer = sinon.createSandbox();
+            try {
+                viewer.stub(foundryApi, "currentUser").get(() => player);
+                viewer.stub(foundryApi, "getSpeaker").returns(speaker);
+                // Wait for this render, not the GM's initial copy of the message.
+                await message.update({ content: message.content + "<span class='rerendered'></span>" });
+                const selector = `.chat-message[data-message-id="${message.id}"]:has(.rerendered)`;
+                await passesEventually(() => expect(document.querySelector(selector)).to.exist);
+                return document.querySelector(selector)!;
+            } finally {
+                viewer.restore();
+            }
+        }
+
+        async function postSpell(actor: SplittermondActor) {
+            const [spell] = await actor.createEmbeddedDocuments("Item", [
+                { type: "spell", name: "Light", system: { costs: "2V1", skill: "lightmagic", difficulty: "15" } },
+            ]);
+            const card = createSpellChatMessage(actor, spell as SplittermondSpellItem);
+            await card.sendToChat();
+            messagesToDelete.push(card.messageId!);
+            return foundryApi.messages.get(card.messageId!);
+        }
+
+        it(
+            "lets the owner without an assigned character pay focus for a GM roll",
+            withPlayer(
+                withActor(async (actor, player: User) => {
+                    await actor.update({ [`ownership.${player.id}`]: 3 });
+                    const message = await postSpell(actor);
+                    const html = await renderForPlayer(message, player, {
+                        scene: "",
+                        actor: null,
+                        token: null,
+                        alias: player.name,
+                    });
+                    expect(html.querySelector('[data-action="consumeCosts"]')).to.exist;
+
+                    await handleChatAction({ action: "consumeCosts" }, message.id, player);
+
+                    expect(actor.system.focus.exhausted.value).to.equal(1);
+                    expect(actor.system.focus.consumed.value, "critical success saves the consumed point").to.equal(0);
+                })
+            )
+        );
+
+        it(
+            "leaves focus and the GM's card unchanged when the requester lost ownership after the roll",
+            withPlayer(
+                withActor(async (actor, player: User) => {
+                    await actor.update({ [`ownership.${player.id}`]: 3 });
+                    const message = await postSpell(actor);
+                    const before = message.toObject();
+                    await actor.update({ [`ownership.${player.id}`]: 2 });
+
+                    await foundryApi.queries["splittermond.chatAction"](
+                        { action: "consumeCosts", messageId: message.id, userId: foundryApi.currentUser.id },
+                        { user: player }
+                    );
+
+                    expect(actor.system.focus.exhausted.value).to.equal(0);
+                    expect(actor.system.focus.consumed.value).to.equal(0);
+                    expect(message.toObject()).to.deep.equal(before);
+                })
+            )
+        );
+
+        it(
+            "does not redirect a deleted synthetic caster's action to its world actor",
+            withScene(
+                withActor(async (actor, scene) => {
+                    const [token] = await scene.createEmbeddedDocuments("Token", [
+                        { type: "base", actorId: actor.id, actorLink: false, x: 0, y: 0 },
+                    ]);
+                    if (!(token.actor instanceof SplittermondActor)) throw new Error("Missing synthetic actor");
+                    const message = await postSpell(token.actor);
+                    const before = message.toObject();
+                    await scene.deleteEmbeddedDocuments("Token", [token.id]);
+                    const fallback = foundryApi.getSpeakerActor(message.speaker);
+                    expect(fallback).to.equal(actor);
+
+                    await handleChatAction({ action: "consumeCosts" }, message.id);
+
+                    expect(message.toObject()).to.deep.equal(before);
+                })
+            )
+        );
 
         function createSpellChatMessage(actor: SplittermondActor, spell: SplittermondSpellItem): SplittermondChatCard {
             const checkReport: CheckReport = {
