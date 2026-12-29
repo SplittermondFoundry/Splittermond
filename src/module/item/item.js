@@ -88,17 +88,18 @@ export default class SplittermondItem extends Item {
     async _onUpdate(changed, options, userId) {
         await super._onUpdate(changed, options, userId);
         if (foundryApi.currentUser.id !== userId) return;
-        const config = this.#modifierRebuildForUpdate(changed);
+        const config = this.#modifierRebuildConfig(changed);
         if ("name" in changed) await this.#syncCompendiumEffectsWithName();
         if (config) await this.#rebuildItemModifierEffects(config);
     }
 
     willDeleteGeneratedEffects(changed) {
-        return this.effects.some(isGenerated) && !!this.#modifierRebuildForUpdate(changed);
+        return this.effects.some(isGenerated) && !!this.#modifierRebuildConfig(changed);
     }
 
-    #modifierRebuildForUpdate(changed) {
-        const config = this.#modifierRebuildConfig();
+    #modifierRebuildConfig(changed) {
+        const config = this.#modifierRebuildConfigForType();
+        if (changed === undefined) return config;
         // Mastery modifiers can refer to the item's name.
         if (this.type === "mastery" && "name" in changed) return config;
         return config?.rebuildTrigger(changed.system ?? {}) ? config : null;
@@ -108,7 +109,7 @@ export default class SplittermondItem extends Item {
      * Per-type rebuild configuration mirroring prepareActorData's switch.
      * Returns null for item types that do not carry a `system.modifier` field.
      */
-    #modifierRebuildConfig() {
+    #modifierRebuildConfigForType() {
         switch (this.type) {
             case "weapon":
                 return {

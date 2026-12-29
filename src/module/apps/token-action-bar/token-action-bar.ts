@@ -365,14 +365,16 @@ export async function initTokenActionBar(splittermond: Record<string, unknown>) 
         if (affectsCurrentActor(document.actor)) theInstance?.update();
     }
 
+    function updateForItem(item: SplittermondItem, changed?: object) {
+        // A dropped item can already carry effects. Their removal triggers the refresh during a rebuild.
+        if (affectsCurrentActor(item.actor) && !item.willDeleteGeneratedEffects(changed)) theInstance?.update();
+    }
+
     foundryApi.hooks.on("updateActor", (actor: Actor) => {
         if (affectsCurrentActor(actor)) theInstance?.update();
     });
-    foundryApi.hooks.on("createItem", updateForEmbeddedDocument);
-    foundryApi.hooks.on("updateItem", (item: SplittermondItem, changed: object) => {
-        // The old bonus still applies until deleteActiveEffect triggers the refresh.
-        if (affectsCurrentActor(item.actor) && !item.willDeleteGeneratedEffects(changed)) theInstance?.update();
-    });
+    foundryApi.hooks.on("createItem", (item: SplittermondItem) => updateForItem(item));
+    foundryApi.hooks.on("updateItem", updateForItem);
     foundryApi.hooks.on("deleteItem", updateForEmbeddedDocument);
     foundryApi.hooks.on("createActiveEffect", (effect: FoundryActiveEffect) => {
         // The live item fallback already applied the bonus before the item's own effect arrived.

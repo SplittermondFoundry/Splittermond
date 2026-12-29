@@ -2,12 +2,21 @@ import type { QuenchBatchContext } from "@ethaks/fvtt-quench";
 import { Modifier } from "module/activeEffect";
 import { isGenerated } from "module/activeEffect/effectBuilder";
 import type SplittermondActor from "module/actor/actor";
+import SplittermondCharacterSheet from "module/actor/sheets/character-sheet";
 import type { FoundryScene } from "module/api/foundryTypes";
 import type TokenActionBar from "module/apps/token-action-bar/token-action-bar";
 import { of } from "module/modifiers/expressions/scalar";
 import sinon from "sinon";
 import { passesEventually } from "../util";
-import { createActorPackFixture, createTokenFixture, useScene, withActor, worldTimeFixture } from "./fixtures";
+import { closeSheetsAfterTest } from "./cleanup";
+import {
+    createActorPackFixture,
+    createItemFixture,
+    createTokenFixture,
+    useScene,
+    withActor,
+    worldTimeFixture,
+} from "./fixtures";
 
 export function tokenActionBarTests(context: QuenchBatchContext, bar: TokenActionBar) {
     const { describe, it, expect, afterEach } = context;
@@ -97,6 +106,33 @@ export function tokenActionBarTests(context: QuenchBatchContext, bar: TokenActio
                 await item.update({ "system.modifier": "" });
                 await expectDefense(16);
                 expect(update.callCount, "Clearing the bonus").to.equal(1);
+            })
+        );
+
+        it(
+            "refreshes once when dropped armor already carries its generated defense bonus",
+            withActor(async (actor) => {
+                await using source = await createItemFixture({
+                    type: "armor",
+                    name: "Mail",
+                    system: { equipped: true, defenseBonus: 2 },
+                });
+                await passesEventually(() => expect(source.item.effects.find(isGenerated), "Source bonus").to.exist);
+                const sheet = new SplittermondCharacterSheet({ document: actor });
+                await using _sheet = closeSheetsAfterTest(sheet);
+                await sheet.render({ force: true });
+                await using linked = await createTokenFixture(actor, scene, true);
+                await select(linked.token, 16);
+                const update = sandbox.spy(bar, "update");
+
+                await sheet._onDropDocument(new DragEvent("drop"), source.item);
+
+                await passesEventually(() => {
+                    const armor = actor.items.find((item) => item.name === source.item.name);
+                    expect(armor?.effects.find(isGenerated)?.origin, "Rebuilt bonus").to.exist.and.equal(armor?.uuid);
+                });
+                await expectDefense(18);
+                expect(update.callCount, "Item drop and effect replacement").to.equal(1);
             })
         );
 
