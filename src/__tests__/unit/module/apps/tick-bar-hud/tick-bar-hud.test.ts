@@ -299,7 +299,6 @@ describe("TickBarHud", () => {
                 name: "Hidden Enemy",
             });
             addToCombatTurns(sampleCombat, hiddenCombatant);
-            hiddenCombatant.actor.getVirtualStatusTokens.returns([]);
             sandbox.stub(foundryApi, "combats").get(() => [sampleCombat]);
 
             const context = await new TickBarHud()._prepareContext({ parts: [] });
@@ -319,7 +318,6 @@ describe("TickBarHud", () => {
                 name: "Hidden Ally",
             });
             addToCombatTurns(sampleCombat, hiddenOwnedCombatant);
-            hiddenOwnedCombatant.actor.getVirtualStatusTokens.returns([]);
             sandbox.stub(foundryApi, "combats").get(() => [sampleCombat]);
 
             const context = await new TickBarHud()._prepareContext({ parts: [] });
@@ -339,7 +337,6 @@ describe("TickBarHud", () => {
                 name: "Visible Combatant",
             });
             addToCombatTurns(sampleCombat, visibleCombatant);
-            visibleCombatant.actor.getVirtualStatusTokens.returns([]);
             sandbox.stub(foundryApi, "combats").get(() => [sampleCombat]);
 
             const context = await new TickBarHud()._prepareContext({ parts: [] });

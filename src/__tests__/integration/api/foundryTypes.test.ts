@@ -17,12 +17,15 @@ import {
     withScene,
     withUnlinkedToken,
 } from "../fixtures";
-import { type FoundryScene, User } from "module/api/foundryTypes";
+import { type FoundryCombatant, type FoundryScene, User } from "module/api/foundryTypes";
 import type SplittermondActor from "module/actor/actor";
 
 declare const game: any;
 declare const Combat: any;
-declare const Combatant: any;
+declare const Combatant: {
+    new (data?: Partial<FoundryCombatant>): FoundryCombatant;
+    defineSchema(): Record<string, unknown>;
+};
 declare const ActiveEffect: any;
 declare const Macro: any;
 declare const canvas: { ready: boolean };
@@ -792,13 +795,14 @@ export function foundryTypeDeclarationsTest(context: QuenchBatchContext) {
             ] as const
         ).forEach(([key, type]) => {
             it(`should have a schema property ${key}`, () => {
-                expect(Combatant.defineSchema(), `Did not find key ${key} in schema`).to.have.property(key);
-                expect((Combatant.defineSchema() as any)[key], `${key} is not of type`).to.be.instanceOf(type);
+                const schema = Combatant.defineSchema();
+                expect(schema, `Did not find key ${key} in schema`).to.have.property(key);
+                expect(schema[key], `${key} is not of type`).to.be.instanceOf(type);
             });
         });
         ["combat", "visible", "token"].forEach((property) => {
             it(`should have an accessor property ${property}`, () => {
-                const combatant: foundry.documents.Combatant = new Combatant();
+                const combatant = new Combatant();
                 expect(combatant, `Combatant does not have accessor ${property}`).to.have.property(property);
                 expect(combatant[property as keyof typeof combatant], `Combatant accessor ${property} is defined`).not
                     .to.be.undefined;
@@ -837,8 +841,9 @@ export function foundryTypeDeclarationsTest(context: QuenchBatchContext) {
             ] as const
         ).forEach(([key, type]) => {
             it(`should have a schema property ${key}`, () => {
-                expect(Combatant.defineSchema(), `Did not find key ${key} in schema`).to.have.property(key);
-                expect((Combatant.defineSchema() as any)[key], `${key} is not of type`).to.be.instanceOf(type);
+                const schema = Combatant.defineSchema();
+                expect(schema, `Did not find key ${key} in schema`).to.have.property(key);
+                expect(schema[key], `${key} is not of type`).to.be.instanceOf(type);
             });
         });
     });

@@ -23,9 +23,11 @@ export function initializeCombat(config: (typeof CONFIG)["Combat"]) {
     config.documentClass = SplittermondCombat;
 
     registerStatusEventTiming();
-    // Transferred effects can change the actor's status after the effect document hook has run.
     foundryApi.hooks.on("applyTokenStatusEffect", (token: Token, status: string) => {
-        if (status === foundryApi.defeatedStatusId) updateCombatOrder(token.document.actor, { render: false });
+        if (status !== foundryApi.defeatedStatusId) return;
+        // A timed effect can trigger this hook during actor.reset(). Let the clock change finish first.
+        const actor = token.document.actor;
+        queueMicrotask(() => updateCombatOrder(actor, { render: false }));
     });
     const hasDefeated = (effect: FoundryActiveEffect) => effect.statuses.has(foundryApi.defeatedStatusId);
     const onItem = (item: Item, options: EffectOptions) => {
@@ -58,7 +60,7 @@ export function initializeCombat(config: (typeof CONFIG)["Combat"]) {
 
 type EffectOptions = { render?: boolean };
 
-function updateCombatOrder(actor: Actor | null, options: EffectOptions = {}) {
+export function updateCombatOrder(actor: Actor | null, options: EffectOptions & { fromWorldTime?: boolean } = {}) {
     if (!actor) return;
     let refreshTracker = false;
     for (const combat of foundryApi.combats) {
@@ -70,6 +72,8 @@ function updateCombatOrder(actor: Actor | null, options: EffectOptions = {}) {
         if (!changed) continue;
         const previousTick = combat.lastActingTick;
         combat.setupTurns();
+        // The clock already changed and timed effects refresh the affected trackers together.
+        if (options.fromWorldTime) continue;
         void combat.reconcileTurnChange(previousTick);
         if (!changed.token) refreshTracker = true;
     }

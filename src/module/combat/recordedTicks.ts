@@ -34,6 +34,12 @@ function isTickMove(move: TickMove | null | undefined): move is TickMove {
     );
 }
 
+// A different combatant can briefly lead inside the gap without using any of the skipped ticks.
+export function withinOtherEdit(edit: TickMove | null | undefined, from: number | null, to: number, id?: string) {
+    if (!isTickMove(edit) || id === edit.id || from == null) return false;
+    return Math.min(from, to) >= edit.from && Math.max(from, to) <= edit.to;
+}
+
 // Keep the original intervals for one reversible change. Existing gaps must survive its undo.
 export function tickState(record: TickRecord) {
     const details: TickDetails =

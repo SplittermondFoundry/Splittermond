@@ -666,7 +666,7 @@ export function combatTest(context: QuenchBatchContext) {
                 expect(new SplittermondCombat(combat.toObject()).currentTick).to.equal(12);
                 const reset = sandbox.spy(FoundryCombat.prototype, "resetAll");
                 const options = { updateTurn: false };
-                expect(await combat.resetAll(options)).to.equal(combat);
+                expect(await combat.resetAll({ ...options })).to.equal(combat);
                 sinon.assert.calledOnceWithExactly(reset, options);
                 expect(combat.stoppedTick).to.be.undefined;
             })
@@ -795,7 +795,7 @@ export function combatTest(context: QuenchBatchContext) {
                     messageOptions: { flavor: "Test initiative" },
                 };
 
-                expect(await combat.rollInitiative(first.id, options)).to.equal(combat);
+                expect(await combat.rollInitiative(first.id, structuredClone(options))).to.equal(combat);
 
                 sinon.assert.calledOnceWithExactly(roll, first.id, options);
                 expect(first.initiative).to.equal(18);
@@ -1434,6 +1434,46 @@ export function combatTest(context: QuenchBatchContext) {
 
         for (const tokenless of [false, true]) {
             it(
+                `follows timed defeat without changing the clock ${tokenless ? "without" : "with"} a scene token`,
+                withWorldTime(async () => {
+                    const { combat, first, next, start } = await combatAtTicks(7, 8, tokenless);
+                    const [effect] = await first.actor!.createEmbeddedDocuments("ActiveEffect", [
+                        {
+                            name: "Timed defeat",
+                            type: "modifier",
+                            statuses: [foundryApi.defeatedStatusId],
+                            flags: { splittermond: { durationMode: "timed" } },
+                            duration: { value: 1, units: "seconds" },
+                        },
+                    ]);
+                    await passesEventually(() => expectHighlighted(next));
+
+                    await combat.addTicks(next.id, 5);
+
+                    const expectRecovered = () => {
+                        expect(first.isDefeated).to.be.false;
+                        expect(combat.combatant).to.equal(first);
+                        expectHighlighted(first);
+                        expectTrackerTick(7);
+                    };
+                    await passesEventually(expectRecovered);
+                    await expectElapsedSeconds(start, 2.5);
+                    await foundryApi.time.set(start);
+                    await passesEventually(() => {
+                        expect(first.isDefeated).to.be.true;
+                        expectHighlighted(next);
+                        expectTrackerTick(13);
+                    });
+                    await expectElapsedSeconds(start, 0);
+                    await foundryApi.time.set(start + 2.5);
+                    await passesEventually(expectRecovered);
+                    await expectElapsedSeconds(start, 2.5);
+                    await first.actor!.deleteEmbeddedDocuments("ActiveEffect", [effect.id]);
+                    await expectElapsedSeconds(start, 2.5);
+                })
+            );
+
+            it(
                 `updates turns and time when a weapon transfers defeat ${tokenless ? "without" : "with"} a scene token`,
                 withWorldTime(async () => {
                     const { combat, first, next, start } = await combatAtTicks(7, 8, tokenless);
@@ -1569,23 +1609,6 @@ export function combatTest(context: QuenchBatchContext) {
             return encounter;
         }
 
-        it(
-            "leaves another combatant's pending correction intact on an unrelated defeat",
-            withWorldTime(async () => {
-                const { combat, next, start } = await recoveredCombat();
-                const { combatant: other } = await createCombatant("Other", combat);
-                await combat.setInitiative(other.id, 20);
-                await next.update({ initiative: 13 });
-                await expectElapsedSeconds(start, 0.5);
-                const before = combat.tickRecord;
-
-                await other.update({ initiative: 9, defeated: true });
-
-                await expectElapsedSeconds(start, 0.5);
-                expect(combat.tickRecord).to.deep.equal(before);
-            })
-        );
-
         async function combatAfterStepBelowPaidTick() {
             const encounter = await recoveredCombat();
             const { combat, next, start } = encounter;
@@ -1621,6 +1644,33 @@ export function combatTest(context: QuenchBatchContext) {
                     await combatant.update({ initiative });
                     await combatant.update({ defeated: true });
                 }
+            }
+
+            for (const [edit, paused] of [
+                [10, false],
+                [10, true],
+                [13, false],
+                [13, true],
+            ] as const) {
+                it(
+                    `can undo the edit to tick ${edit} after saving another combatant's tick and defeat ${save} ${paused ? "while paused" : "with the clock running"}`,
+                    withWorldTime(async () => {
+                        const { combat, first, next, start } = await recoveredCombat();
+                        const { combatant: third } = await createCombatant("Third", combat);
+                        await combat.setInitiative(third.id, 20);
+                        await next.update({ initiative: edit });
+                        await expectElapsedSeconds(start, 0.5);
+
+                        if (paused) await pauseWorldTime.set(true);
+                        await saveDefeat(edit === 10 ? first : third, 9);
+                        if (paused) await pauseWorldTime.set(false);
+                        await expectElapsedSeconds(start, 0.5);
+
+                        await next.update({ initiative: 8 });
+                        await next.update({ defeated: true });
+                        await expectElapsedSeconds(start, 2.5);
+                    })
+                );
             }
 
             it(

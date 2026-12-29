@@ -7,6 +7,7 @@ import {
     roundTickChange,
     skipRecordedTicks,
     turnTickChange,
+    withinOtherEdit,
 } from "module/combat/recordedTicks";
 import { CombatPauseType } from "module/combat";
 
@@ -190,6 +191,16 @@ describe("Recorded combat ticks", () => {
         const correction = { to: 10, delta: -1, defeated: true };
         expect(roundTickChange(replay, correction)).to.deep.equal(range);
         expect(roundTickChange(first, correction)).to.deep.equal([7, 10]);
+    });
+
+    it("protects the pending correction only while another turn stays inside its gap", () => {
+        const edit = { id: "Bero", from: 8, to: 12 };
+
+        expect(withinOtherEdit(edit, 12, 9, "Ayla")).to.be.true;
+        expect(withinOtherEdit(edit, 9, 12)).to.be.true;
+        expect(withinOtherEdit(edit, 12, 8, "Bero")).to.be.false;
+        expect(withinOtherEdit(edit, 12, 7, "Ayla")).to.be.false;
+        expect(withinOtherEdit(edit, 9, 13)).to.be.false;
     });
 
     it("undoes only the last combatant's free edit without filling an older gap", () => {
