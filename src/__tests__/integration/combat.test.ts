@@ -1412,6 +1412,10 @@ export function combatTest(context: QuenchBatchContext) {
                 `updates turns and time when a weapon transfers defeat ${tokenless ? "without" : "with"} a scene token`,
                 withWorldTime(async () => {
                     const { combat, first, next, start } = await combatAtTicks(7, 8, tokenless);
+                    const expectNextTurn = () => {
+                        expectHighlighted(next);
+                        expectTrackerTick(13);
+                    };
                     const [weapon] = await first.actor!.createEmbeddedDocuments("Item", [
                         { type: "weapon", name: "Test weapon", system: { equipped: true } },
                     ]);
@@ -1430,6 +1434,7 @@ export function combatTest(context: QuenchBatchContext) {
 
                     await passesEventually(() => {
                         expectHighlighted(first);
+                        expectTrackerTick(7);
                         expect(trackerOrder()).to.deep.equal([first.id, next.id]);
                         expect(tickBar()).to.deep.equal([
                             [first.id, 7],
@@ -1439,17 +1444,18 @@ export function combatTest(context: QuenchBatchContext) {
                     await expectElapsedSeconds(start, 0);
 
                     await effect.update({ disabled: false });
-                    await passesEventually(() => expectHighlighted(next));
+                    await passesEventually(expectNextTurn);
                     await expectElapsedSeconds(start, 2.5);
                     await weapon.update({ "system.equipped": false });
                     await passesEventually(() => {
                         expect(first.isDefeated).to.be.false;
                         expectHighlighted(first);
+                        expectTrackerTick(7);
                     });
                     await expectElapsedSeconds(start, 0);
 
                     await weapon.update({ "system.equipped": true });
-                    await passesEventually(() => expectHighlighted(next));
+                    await passesEventually(expectNextTurn);
                     await expectElapsedSeconds(start, 2.5);
 
                     await first.actor!.deleteEmbeddedDocuments("Item", [weapon.id]);

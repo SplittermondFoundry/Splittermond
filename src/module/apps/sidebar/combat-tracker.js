@@ -126,7 +126,8 @@ export default class SplittermondCombatTracker extends foundry.applications.side
 
         const combat = this.viewed;
         const acting = combat?.started && combat.actingTick !== null ? combat.combatant : null;
-        if (combat?.started && combat.currentTick !== combat.round) {
+        // A tracker-only render keeps the previous title even when the acting tick returns to the stored round.
+        if (combat?.started) {
             const title = this.element.querySelector(".encounter-title");
             if (title) title.textContent = foundryApi.format("COMBAT.Round", { round: String(combat.currentTick) });
         }
