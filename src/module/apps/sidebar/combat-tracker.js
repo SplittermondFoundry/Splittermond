@@ -99,6 +99,7 @@ export default class SplittermondCombatTracker extends foundry.applications.side
             3,
             foundryApi.format("splittermond.applications.combatTracker.addTickDialogueMessage", { name: c.name })
         );
+        if (ticksToAdd === 0) return;
 
         const newInitiative = Math.round(c.initiative) + ticksToAdd;
         return combat.setInitiative(c.id, newInitiative);

@@ -34,6 +34,7 @@ export async function addTicks(actor: SplittermondActor, ticksToAdd: number, add
         return;
     }
     const nTicks = askPlayer ? await askUserForTickAddition(ticksToAdd, message) : Math.round(ticksToAdd);
+    if (nTicks === 0) return;
 
     const newInitiative = Math.round(combatant.initiative) + nTicks;
 

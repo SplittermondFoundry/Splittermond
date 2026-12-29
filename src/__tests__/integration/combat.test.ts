@@ -5,6 +5,8 @@ import type { SplittermondActiveEffect } from "module/activeEffect/SplittermondA
 import sinon, { type SinonSandbox } from "sinon";
 import type { FoundryCombatant, FoundryScene } from "module/api/foundryTypes";
 import { foundryApi } from "module/api/foundryApi";
+import { FoundryDialog, type FoundryDialogType } from "module/api/Application";
+import SplittermondCombatTracker from "module/apps/sidebar/combat-tracker";
 import { deleteActorMessages, deleteTestCombats, useScene, withActor } from "./fixtures";
 import { actorCreator } from "module/data/EntityCreator";
 import { expect } from "chai";
@@ -127,6 +129,122 @@ export function combatTest(context: QuenchBatchContext) {
             const result = foundryApi.getCombatForActor(actor);
             expect(result, "getCombatForActor returns the specific combat the actor is in").to.equal(combatB);
             expect(result, "getCombatForActor does not return the wrong combat").to.not.equal(combatA);
+        });
+    });
+
+    describe("Tick addition", () => {
+        async function withTickDialog(
+            open: () => Promise<unknown>,
+            respond: (dialog: FoundryDialogType, input: HTMLInputElement) => void | Promise<void>
+        ) {
+            const render = sandbox.spy(FoundryDialog.prototype, "render");
+            const booking = open();
+            try {
+                await passesEventually(() => sinon.assert.called(render));
+                const dialog = await render.firstCall.returnValue;
+                const input = dialog.element.querySelector<HTMLInputElement>('input[name="timeInput"]');
+                expect(input, "tick input").to.exist;
+                await respond(dialog, input!);
+                await passesEventually(() => expect(dialog.rendered, "tick dialog closed").to.be.false);
+            } finally {
+                render.restore();
+                if (render.called && render.firstCall.thisValue.rendered) await closeSheets(render.firstCall.thisValue);
+                await booking;
+            }
+        }
+
+        function confirmTicks(dialog: FoundryDialogType) {
+            const ok = dialog.element.querySelector<HTMLButtonElement>('button[data-action="ok"]');
+            expect(ok, "tick confirmation button").to.exist;
+            ok!.click();
+        }
+
+        it("keeps tied combatants in order after a negative tracker entry and books a corrected entry once", async () => {
+            const combat = await createActiveCombat();
+            const { combatant: bero } = await createCombatant("Bero", combat);
+            const { combatant: ayla } = await createCombatant("Ayla", combat);
+            await combat.setInitiative(bero.id, 12);
+            await combat.setInitiative(ayla.id, 12);
+            expect(combat.combatant).to.equal(bero);
+            expect(ayla.initiative).to.equal(12.01);
+            const advance = sandbox.spy(SplittermondCombatTracker.prototype, "_onAddTicks");
+            const setInitiative = sandbox.spy(combat, "setInitiative");
+            const warn = sandbox.spy(foundryApi, "warnUser");
+            const selector = `[data-combatant-id="${bero.id}"] [data-action="addTicks"]`;
+            await passesEventually(() => expect(document.querySelector(selector), "Bero's advance button").to.exist);
+            const open = () => {
+                document.querySelector<HTMLButtonElement>(selector)!.click();
+                return advance.lastCall.returnValue;
+            };
+
+            await withTickDialog(open, (dialog, input) => {
+                expect(input.valueAsNumber).to.equal(3);
+                input.value = "-4";
+                confirmTicks(dialog);
+            });
+
+            sinon.assert.calledOnceWithExactly(warn, "splittermond.applications.addTickDialogue.noNegativeNumbers");
+            sinon.assert.notCalled(setInitiative);
+            expect([bero.initiative, ayla.initiative]).to.deep.equal([12, 12.01]);
+            expect(combat.combatant).to.equal(bero);
+
+            await withTickDialog(open, (dialog, input) => {
+                input.value = "5";
+                confirmTicks(dialog);
+            });
+            sinon.assert.calledOnceWithExactly(setInitiative, bero.id, 17);
+            expect(bero.initiative).to.equal(17);
+            expect(combat.combatant).to.equal(ayla);
+        });
+
+        it("rejects an empty next-turn entry without advancing the combatant", async () => {
+            const combat = await createActiveCombat();
+            const { combatant } = await createCombatant("Bero", combat);
+            await combat.setInitiative(combatant.id, 12);
+            const report = sandbox.spy(foundryApi, "reportError");
+            const setInitiative = sandbox.spy(combat, "setInitiative");
+
+            await withTickDialog(
+                () => combat.nextTurn(),
+                (dialog, input) => {
+                    input.value = "";
+                    confirmTicks(dialog);
+                }
+            );
+
+            sinon.assert.calledOnceWithExactly(report, "splittermond.applications.addTickDialogue.invalidNumber");
+            sinon.assert.notCalled(setInitiative);
+            expect(combatant.initiative).to.equal(12);
+        });
+
+        it("books the unchanged next-turn suggestion once", async () => {
+            const combat = await createActiveCombat();
+            const { combatant } = await createCombatant("Bero", combat);
+            await combat.setInitiative(combatant.id, 12);
+            const setInitiative = sandbox.spy(combat, "setInitiative");
+
+            await withTickDialog(() => combat.nextTurn(), confirmTicks);
+
+            sinon.assert.calledOnceWithExactly(setInitiative, combatant.id, 15);
+            expect(combatant.initiative).to.equal(15);
+        });
+
+        it("preserves fractional initiative when the actor's dialog is cancelled", async () => {
+            const combat = await createActiveCombat();
+            const { combatant, token } = await createCombatant("Bero", combat);
+            await combatant.update({ initiative: 12.01 });
+            const setInitiative = sandbox.spy(combat, "setInitiative");
+
+            await withTickDialog(
+                () => (token.actor as SplittermondActor).addTicks(25),
+                async (dialog, input) => {
+                    expect(input.valueAsNumber).to.equal(25);
+                    await dialog.close();
+                }
+            );
+
+            sinon.assert.notCalled(setInitiative);
+            expect(combatant.initiative).to.equal(12.01);
         });
     });
 
