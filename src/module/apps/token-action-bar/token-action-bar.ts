@@ -241,7 +241,7 @@ export default class TokenActionBar extends SplittermondApplication {
             costs: preparedItem.costs,
             damage: preparedItem.damage,
             difficulty: preparedItem.difficulty,
-            effectDuration: preparedItem.difficulty,
+            effectDuration: preparedItem.effectDuration,
             enhancementCosts: preparedItem.enhancementCosts,
             enhancementDescription: preparedItem.enhancementDescription,
             enoughFocus: preparedItem.enoughFocus,
