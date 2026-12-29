@@ -75,9 +75,16 @@ describe("TickAdditonDialog", () => {
     });
 
     [0, 3].forEach((suggestion) => {
-        it(`should accept zero when the suggestion is ${suggestion} ticks`, async () => {
+        it(`should accept zero without a warning or error when the suggestion is ${suggestion} ticks`, async () => {
+            const warn = sandbox.stub(foundryApi, "warnUser");
+            const report = sandbox.stub(foundryApi, "reportError");
             promptMock.resolves(0);
-            expect(await askUserForTickAddition(suggestion, "")).to.equal(0);
+
+            const ticks = await askUserForTickAddition(suggestion, "");
+
+            expect(ticks).to.equal(0);
+            sinon.assert.notCalled(warn);
+            sinon.assert.notCalled(report);
         });
     });
 

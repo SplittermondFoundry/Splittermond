@@ -139,16 +139,17 @@ export function combatTest(context: QuenchBatchContext) {
         ) {
             const render = sandbox.spy(FoundryDialog.prototype, "render");
             const booking = open();
+            let dialog: FoundryDialogType | undefined;
             try {
                 await passesEventually(() => sinon.assert.called(render));
-                const dialog = await render.firstCall.returnValue;
+                dialog = await render.firstCall.returnValue;
                 const input = dialog.element.querySelector<HTMLInputElement>('input[name="timeInput"]');
                 expect(input, "tick input").to.exist;
                 await respond(dialog, input!);
-                await passesEventually(() => expect(dialog.rendered, "tick dialog closed").to.be.false);
+                await passesEventually(() => expect(dialog?.rendered, "tick dialog closed").to.be.false);
             } finally {
                 render.restore();
-                if (render.called && render.firstCall.thisValue.rendered) await closeSheets(render.firstCall.thisValue);
+                if (dialog?.rendered) await closeSheets(dialog);
                 await booking;
             }
         }
