@@ -13,7 +13,19 @@ declare const game: {
     time: { worldTime: number; advance(delta: number): Promise<unknown> };
 };
 declare const canvas: { ready: boolean };
-declare const foundry: { Game: { connect(): Promise<Socket & { disconnect(): void }> } };
+declare const foundry: {
+    Game: { connect(): Promise<Socket & { disconnect(): void }> };
+    documents: {
+        collections: {
+            CompendiumCollection: {
+                createCompendium(data: { type: "Actor"; label: string }): Promise<{
+                    collection: string;
+                    deleteCompendium(): Promise<void>;
+                }>;
+            };
+        };
+    };
+};
 declare const Scene: FoundryScene;
 declare const User: User & FoundryDocument;
 
@@ -22,6 +34,21 @@ export type BatchRegistrar = (name: string, batch: QuenchRegisterBatchFunction) 
 export async function createActor() {
     const actor = await Actor.create({ type: "character", name: `Test Actor${nextId()}` });
     return actor as SplittermondActor;
+}
+
+export async function createActorPackFixture() {
+    const pack = await foundry.documents.collections.CompendiumCollection.createCompendium({
+        type: "Actor",
+        label: `Test Actor Pack ${nextId()}`,
+    });
+    return {
+        createActor: (id: string) =>
+            foundryApi.createActor(
+                { _id: id, type: "character", name: "Pack Actor" },
+                { pack: pack.collection, keepId: true }
+            ),
+        [Symbol.asyncDispose]: () => pack.deleteCompendium(),
+    };
 }
 
 export async function createItemFixture(data: object) {

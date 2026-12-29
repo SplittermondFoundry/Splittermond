@@ -1,5 +1,5 @@
 import { foundryApi } from "../api/foundryApi";
-import { rebuildModifierEffects } from "../activeEffect/effectBuilder.ts";
+import { isGenerated, rebuildModifierEffects } from "../activeEffect/effectBuilder.ts";
 import { stripSchwerpunktPrefix, substituteName, substituteSkill } from "module/activeEffect/sentinelSubstitution.ts";
 import { modifiers } from "module/config/modifiers";
 import { copyCompendiumEffectToItem } from "module/activeEffect/compendiumEffectAssignment.ts";
@@ -88,19 +88,20 @@ export default class SplittermondItem extends Item {
     async _onUpdate(changed, options, userId) {
         await super._onUpdate(changed, options, userId);
         if (foundryApi.currentUser.id !== userId) return;
+        const config = this.#modifierRebuildForUpdate(changed);
+        if ("name" in changed) await this.#syncCompendiumEffectsWithName();
+        if (config) await this.#rebuildItemModifierEffects(config);
+    }
+
+    willDeleteGeneratedEffects(changed) {
+        return this.effects.some(isGenerated) && !!this.#modifierRebuildForUpdate(changed);
+    }
+
+    #modifierRebuildForUpdate(changed) {
         const config = this.#modifierRebuildConfig();
-        if ("name" in changed) {
-            await this.#syncCompendiumEffectsWithName();
-            if (this.type === "mastery" && config) {
-                //Mastery has item-name dependent effects, so with a name change we need to rebuild.
-                await this.#rebuildItemModifierEffects(config);
-                return;
-            }
-        }
-        if (!config) return;
-        const system = changed.system ?? {};
-        if (!config.rebuildTrigger(system)) return;
-        await this.#rebuildItemModifierEffects(config);
+        // Mastery modifiers can refer to the item's name.
+        if (this.type === "mastery" && "name" in changed) return config;
+        return config?.rebuildTrigger(changed.system ?? {}) ? config : null;
     }
 
     /**

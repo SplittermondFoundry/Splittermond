@@ -7,7 +7,7 @@ import type TokenActionBar from "module/apps/token-action-bar/token-action-bar";
 import { of } from "module/modifiers/expressions/scalar";
 import sinon from "sinon";
 import { passesEventually } from "../util";
-import { createTokenFixture, useScene, withActor, worldTimeFixture } from "./fixtures";
+import { createActorPackFixture, createTokenFixture, useScene, withActor, worldTimeFixture } from "./fixtures";
 
 export function tokenActionBarTests(context: QuenchBatchContext, bar: TokenActionBar) {
     const { describe, it, expect, afterEach } = context;
@@ -66,7 +66,7 @@ export function tokenActionBarTests(context: QuenchBatchContext, bar: TokenActio
         );
 
         it(
-            "refreshes for the item bonus only once when the item generates its matching effect",
+            "refreshes once per item bonus change with and without rebuilding the generated effect",
             withActor(async (actor) => {
                 await using linked = await createTokenFixture(actor, scene, true);
                 await select(linked.token, 16);
@@ -76,9 +76,44 @@ export function tokenActionBarTests(context: QuenchBatchContext, bar: TokenActio
                     { type: "strength", name: "Guard", system: { modifier: "defense +1" } },
                 ]);
 
-                await passesEventually(() => expect(item.effects.some(isGenerated), "Generated bonus").to.be.true);
+                const bonus = () => item.effects.find(isGenerated);
+                await passesEventually(() => expect(bonus(), "Generated bonus").to.exist);
                 await expectDefense(17);
                 expect(update.callCount, "Item and generated effect").to.equal(1);
+
+                const original = bonus();
+                update.resetHistory();
+                await item.update({ "system.modifier": "defense +2" });
+                await passesEventually(() => expect(bonus(), "Replacement bonus").to.exist.and.not.equal(original));
+                await expectDefense(18);
+                expect(update.callCount, "Replacing the bonus").to.equal(1);
+
+                update.resetHistory();
+                await item.update({ "system.quantity": 2 });
+                await expectDefense(20);
+                expect(update.callCount, "Changing the multiplier").to.equal(1);
+
+                update.resetHistory();
+                await item.update({ "system.modifier": "" });
+                await expectDefense(16);
+                expect(update.callCount, "Clearing the bonus").to.equal(1);
+            })
+        );
+
+        it(
+            "ignores effects on a compendium actor with the same ID as the selected token's base actor",
+            withActor(async (actor) => {
+                await using pack = await createActorPackFixture();
+                const other = await pack.createActor(actor.id);
+                expect(other.id).to.equal(actor.id);
+                expect(other.uuid).not.to.equal(actor.uuid);
+                await using selected = await createTokenFixture(actor, scene);
+                await select(selected.token, 16);
+                const update = sandbox.spy(bar, "update");
+
+                await other.createEmbeddedDocuments("ActiveEffect", [defenseBonus(3)]);
+
+                expect(update.callCount, "Compendium refreshes").to.equal(0);
             })
         );
 

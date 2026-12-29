@@ -354,20 +354,25 @@ export async function initTokenActionBar(splittermond: Record<string, unknown>) 
         theInstance?.update();
     });
 
-    function updateForActor(actor: Actor | null) {
+    function affectsCurrentActor(actor: Actor | null) {
         const current = theInstance?.currentActor;
-        if (!actor || !current) return;
-        // Unlinked tokens inherit base actor changes but share an ID with their siblings.
-        if (actor === current || (!actor.isToken && actor.id === current.id)) theInstance?.update();
+        if (!actor || !current) return false;
+        // Sibling tokens and compendium actors can share the base actor's ID.
+        return actor === current || (current.isToken && actor === foundryApi.getActor(current.id));
     }
 
     function updateForEmbeddedDocument(document: SplittermondItem | FoundryActiveEffect) {
-        updateForActor(document.actor);
+        if (affectsCurrentActor(document.actor)) theInstance?.update();
     }
 
-    foundryApi.hooks.on("updateActor", updateForActor);
+    foundryApi.hooks.on("updateActor", (actor: Actor) => {
+        if (affectsCurrentActor(actor)) theInstance?.update();
+    });
     foundryApi.hooks.on("createItem", updateForEmbeddedDocument);
-    foundryApi.hooks.on("updateItem", updateForEmbeddedDocument);
+    foundryApi.hooks.on("updateItem", (item: SplittermondItem, changed: object) => {
+        // The old bonus still applies until deleteActiveEffect triggers the refresh.
+        if (affectsCurrentActor(item.actor) && !item.willDeleteGeneratedEffects(changed)) theInstance?.update();
+    });
     foundryApi.hooks.on("deleteItem", updateForEmbeddedDocument);
     foundryApi.hooks.on("createActiveEffect", (effect: FoundryActiveEffect) => {
         // The live item fallback already applied the bonus before the item's own effect arrived.
