@@ -27,15 +27,29 @@ export function initializeCombat(config: (typeof CONFIG)["Combat"]) {
     foundryApi.hooks.on("applyTokenStatusEffect", (token: Token, status: string) => {
         if (status === foundryApi.defeatedStatusId) updateCombatOrder(token.document.actor, { render: false });
     });
+    const hasDefeated = (effect: FoundryActiveEffect) => effect.statuses.has(foundryApi.defeatedStatusId);
+    const onItem = (item: Item, options: EffectOptions) => {
+        if (item.effects.some((effect) => effect.transfer && hasDefeated(effect)))
+            updateCombatOrder(item.actor, options);
+    };
+    foundryApi.hooks.on("createItem", onItem);
+    foundryApi.hooks.on("deleteItem", onItem);
+    foundryApi.hooks.on("updateItem", (item: Item, _changes: object, options: EffectOptions) => onItem(item, options));
+
+    const onEffect = (effect: FoundryActiveEffect, options: EffectOptions) => {
+        // The parent actor finishes applying item effects after the effect hook, even without a token.
+        if (effect.item) queueMicrotask(() => updateCombatOrder(effect.actor, options));
+        else updateCombatOrder(effect.actor, options);
+    };
     const toggle = (effect: FoundryActiveEffect, options: EffectOptions) => {
-        if (effect.statuses.has(foundryApi.defeatedStatusId)) updateCombatOrder(effect.actor, options);
+        if (hasDefeated(effect)) onEffect(effect, options);
     };
     foundryApi.hooks.on("createActiveEffect", toggle);
     foundryApi.hooks.on("deleteActiveEffect", toggle);
     foundryApi.hooks.on(
         "updateActiveEffect",
         (effect: FoundryActiveEffect, changes: object, options: EffectOptions) => {
-            if ("statuses" in changes) updateCombatOrder(effect.actor, options);
+            if ("statuses" in changes) onEffect(effect, options);
             else if ("disabled" in changes || "transfer" in changes) toggle(effect, options);
         }
     );

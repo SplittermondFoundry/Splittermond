@@ -143,9 +143,15 @@ export default class SplittermondCombat extends FoundryCombat {
         }
         if (!recordsCombatTime()) {
             if (unchanged) return;
-            this.#queueTickWrite((record) =>
-                (previousTick ?? this.stoppedTick) === tick ? tickState(record).ranges : null
-            );
+            this.#queueTickWrite((record) => {
+                const from = previousTick ?? this.stoppedTick;
+                const { paidThrough, ranges } = tickState(record);
+                // A defeat undoing a free rewind hasn't advanced play during the pause.
+                if (paidThrough != null && from < tick && tick <= paidThrough) {
+                    return tick === paidThrough ? ranges : undefined;
+                }
+                return from === tick ? ranges : null;
+            });
             return;
         }
         // A recovery can arrive before the player's preceding round has been recorded.
@@ -181,6 +187,10 @@ export default class SplittermondCombat extends FoundryCombat {
         let iniA = parseFloat(a.initiative);
         let iniB = parseFloat(b.initiative);
 
+        // Wait and ready are separate positions beyond the regular tick range.
+        if (iniA !== iniB && (combatantIsPaused(a) || combatantIsPaused(b))) return iniA - iniB;
+        if (a.isDefeated !== b.isDefeated) return a.isDefeated ? 1 : -1;
+
         // if equal initiative => compare intuition
         if (iniA === iniB) {
             iniA = -a.actor.system.attributes.intuition.value;
@@ -200,7 +210,7 @@ export default class SplittermondCombat extends FoundryCombat {
             console.log(`Splittermond | Random initiative for actors ${a.name}, ${b.name}!`);
         }
 
-        return iniA + (a.isDefeated ? 1000 : 0) - (iniB + (b.isDefeated ? 1000 : 0));
+        return iniA - iniB;
     }
 
     async startCombat() {

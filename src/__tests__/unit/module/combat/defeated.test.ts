@@ -7,7 +7,26 @@ import { foundryApi } from "module/api/foundryApi";
 import { initializeCombat } from "module/combat";
 import SplittermondCombat from "module/combat/combat";
 
-describe("Combat order after clearing initiative", () => {
+describe("Combat order", () => {
+    it("keeps an active turn ahead of a defeated turn even across a thousand ticks", () => {
+        const defeated = { initiative: 7, isDefeated: true };
+        const active = { initiative: 1008, isDefeated: false };
+        const combat = SplittermondCombat.prototype;
+
+        expect(combat._sortCombatants(active, defeated)).to.be.lessThan(0);
+        expect(combat._sortCombatants(defeated, active)).to.be.greaterThan(0);
+    });
+
+    it("keeps wait and ready behind rolled turns and in their own order", () => {
+        const defeated = { initiative: 9500, isDefeated: true };
+        const waiting = { initiative: 10000, isDefeated: false };
+        const ready = { initiative: 20000, isDefeated: false };
+        const combat = SplittermondCombat.prototype;
+
+        expect(combat._sortCombatants(defeated, waiting)).to.be.lessThan(0);
+        expect(combat._sortCombatants({ ...waiting, isDefeated: true }, ready)).to.be.lessThan(0);
+    });
+
     it("keeps tick zero ahead of unrolled combatants in either input order", () => {
         const cleared = { initiative: null };
         const rolled = { initiative: 0 };

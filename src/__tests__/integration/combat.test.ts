@@ -232,9 +232,20 @@ export function combatTest(context: QuenchBatchContext) {
         }
     }
 
-    async function combatAtTicks(firstTick: number, nextTick: number) {
+    async function createTokenlessCombatant(combat: SplittermondCombat) {
+        const actor = await actorCreator.createCharacter({ type: "character", name: "No token", system: {} });
+        actors.push(actor);
+        const [combatant] = await combat.createEmbeddedDocuments("Combatant", [
+            { actorId: actor.id, sceneId: scene.id, tokenId: null },
+        ]);
+        return { actor, combatant: combat.combatants.get(combatant.id)! };
+    }
+
+    async function combatAtTicks(firstTick: number, nextTick: number, tokenless = false) {
         const combat = await createActiveCombat();
-        const { combatant: first } = await createCombatant("First", combat);
+        const { combatant: first } = tokenless
+            ? await createTokenlessCombatant(combat)
+            : await createCombatant("First", combat);
         const { combatant: next, actor } = await createCombatant("Next", combat);
         await combat.setInitiative(first.id, firstTick);
         await combat.setInitiative(next.id, nextTick);
@@ -255,8 +266,11 @@ export function combatTest(context: QuenchBatchContext) {
 
     async function expectElapsedSeconds(start: number, seconds: number) {
         // A tracker render can finish before the GM's queued clock correction.
-        await queueWorldTimeChange(synchronizeWorldTime);
-        expect(foundryApi.time.worldTime - start).to.equal(seconds);
+        await queueWorldTimeChange(async () => {
+            expect(foundryApi.time.worldTime - start, "local clock").to.equal(seconds);
+            await synchronizeWorldTime();
+        });
+        expect(foundryApi.time.worldTime - start, "synchronized clock").to.equal(seconds);
     }
 
     describe("Combat tracker and tick bar", () => {
@@ -402,6 +416,7 @@ export function combatTest(context: QuenchBatchContext) {
                     expect(combat.turn).to.equal(turn);
                     expect(foundryApi.time.worldTime).to.equal(time);
                     expect(combat.combatant).to.equal(first);
+                    expectHighlighted(first);
                 });
             });
         }
@@ -1152,7 +1167,7 @@ export function combatTest(context: QuenchBatchContext) {
         );
 
         it(
-            "keeps the recovered tick across reload when the last active combatant leaves",
+            "keeps the recovered tick when reconstructing the combat after the last active combatant leaves",
             withWorldTime(async () => {
                 const { combat, first, next, third, start } = await combatAfterPartialReturn();
                 toggleDefeated(first.id);
@@ -1375,46 +1390,74 @@ export function combatTest(context: QuenchBatchContext) {
         this.timeout(combatTimeTimeout);
 
         it(
-            "updates turns and time when an equipped weapon transfers a defeat effect",
+            "keeps the last active turn moving past a defeated combatant by more than 1000 ticks",
             withWorldTime(async () => {
-                const { combat, first, next, start } = await combatAtTicks(7, 8);
-                const [weapon] = await first.actor!.createEmbeddedDocuments("Item", [
-                    { type: "weapon", name: "Test weapon", system: { equipped: true } },
-                ]);
-                const [effect] = await weapon.createEmbeddedDocuments("ActiveEffect", [
-                    { name: "Defeated", type: "modifier", transfer: true, statuses: [foundryApi.defeatedStatusId] },
-                ]);
-                await passesEventually(() => {
-                    expect(first.isDefeated).to.be.true;
-                    expectHighlighted(next);
-                    expect(trackerOrder()).to.deep.equal([next.id, first.id]);
-                });
-                await combat.nextTurn(5);
-                await expectElapsedSeconds(start, 2.5);
-
-                await effect.update({ disabled: true });
-
-                await passesEventually(() => {
-                    expectHighlighted(first);
-                    expect(trackerOrder()).to.deep.equal([first.id, next.id]);
-                    expect(tickBar()).to.deep.equal([
-                        [first.id, 7],
-                        [next.id, 13],
-                    ]);
-                });
-                await expectElapsedSeconds(start, 0);
-
-                await effect.update({ disabled: false });
+                const { combat, first, next, start } = await combatAtTicks(7, 1006);
+                await first.update({ defeated: true });
                 await passesEventually(() => expectHighlighted(next));
-                await expectElapsedSeconds(start, 2.5);
-                await weapon.update({ "system.equipped": false });
+
+                await combat.addTicks(next.id, 2);
+
+                expect(combat.currentTick).to.equal(1008);
+                await expectElapsedSeconds(start, 1);
                 await passesEventually(() => {
-                    expect(first.isDefeated).to.be.false;
-                    expectHighlighted(first);
+                    expectHighlighted(next);
+                    expect(tickBar()).to.deep.equal([[next.id, 1008]]);
                 });
-                await expectElapsedSeconds(start, 0);
             })
         );
+
+        for (const tokenless of [false, true]) {
+            it(
+                `updates turns and time when a weapon transfers defeat ${tokenless ? "without" : "with"} a scene token`,
+                withWorldTime(async () => {
+                    const { combat, first, next, start } = await combatAtTicks(7, 8, tokenless);
+                    const [weapon] = await first.actor!.createEmbeddedDocuments("Item", [
+                        { type: "weapon", name: "Test weapon", system: { equipped: true } },
+                    ]);
+                    const [effect] = await weapon.createEmbeddedDocuments("ActiveEffect", [
+                        { name: "Defeated", type: "modifier", transfer: true, statuses: [foundryApi.defeatedStatusId] },
+                    ]);
+                    await passesEventually(() => {
+                        expect(first.isDefeated).to.be.true;
+                        expectHighlighted(next);
+                        expect(trackerOrder()).to.deep.equal([next.id, first.id]);
+                    });
+                    await combat.nextTurn(5);
+                    await expectElapsedSeconds(start, 2.5);
+
+                    await effect.update({ disabled: true });
+
+                    await passesEventually(() => {
+                        expectHighlighted(first);
+                        expect(trackerOrder()).to.deep.equal([first.id, next.id]);
+                        expect(tickBar()).to.deep.equal([
+                            [first.id, 7],
+                            [next.id, 13],
+                        ]);
+                    });
+                    await expectElapsedSeconds(start, 0);
+
+                    await effect.update({ disabled: false });
+                    await passesEventually(() => expectHighlighted(next));
+                    await expectElapsedSeconds(start, 2.5);
+                    await weapon.update({ "system.equipped": false });
+                    await passesEventually(() => {
+                        expect(first.isDefeated).to.be.false;
+                        expectHighlighted(first);
+                    });
+                    await expectElapsedSeconds(start, 0);
+
+                    await weapon.update({ "system.equipped": true });
+                    await passesEventually(() => expectHighlighted(next));
+                    await expectElapsedSeconds(start, 2.5);
+
+                    await first.actor!.deleteEmbeddedDocuments("Item", [weapon.id]);
+                    await passesEventually(() => expectHighlighted(first));
+                    await expectElapsedSeconds(start, 0);
+                })
+            );
+        }
 
         for (const change of [{ disabled: true }, { statuses: [] }]) {
             it(
@@ -1543,6 +1586,28 @@ export function combatTest(context: QuenchBatchContext) {
                     await combatant.update({ initiative });
                     await combatant.update({ defeated: true });
                 }
+            }
+
+            for (const [setup, initiative, elapsed] of [
+                [recoveredCombat, 7, 0.5],
+                [combatAfterStepBelowPaidTick, 6, 1],
+            ] as const) {
+                it(
+                    `refunds the recorded ticks after saving tick ${initiative} and defeat ${save} while paused`,
+                    withWorldTime(async () => {
+                        const { first, next, start } = await setup();
+                        await pauseWorldTime.set(true);
+
+                        await saveDefeat(first, initiative);
+
+                        await passesEventually(() => expectHighlighted(next));
+                        await expectElapsedSeconds(start, elapsed);
+                        await pauseWorldTime.set(false);
+                        await first.update({ defeated: false });
+                        await passesEventually(() => expectHighlighted(first));
+                        await expectElapsedSeconds(start, 0);
+                    })
+                );
             }
 
             it(
@@ -1689,12 +1754,8 @@ export function combatTest(context: QuenchBatchContext) {
             const combat = await createActiveCombat();
             const { combatant: first } = await createCombatant("First", combat);
             await first.update({ initiative: 7 });
-            const actor = await actorCreator.createCharacter({ type: "character", name: "No token", system: {} });
-            actors.push(actor);
+            const { actor, combatant: participant } = await createTokenlessCombatant(combat);
             await actor.update({ "system.attributes.intuition.initial": 1 });
-            const [participant] = await combat.createEmbeddedDocuments("Combatant", [
-                { actorId: actor.id, sceneId: scene.id, tokenId: null },
-            ]);
             await participant.update({ initiative: 7 });
             const sharedTick = [
                 [first.id, 7],
