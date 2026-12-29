@@ -592,9 +592,8 @@ export function combatTest(context: QuenchBatchContext) {
                 expect(foundryApi.time.worldTime - start, "tick 9").to.equal(1);
                 await combat.nextTurn(4);
 
-                await synchronizeWorldTime();
+                await expectElapsedSeconds(start, 2.5);
                 expect(combat.currentTick).to.equal(12);
-                expect(foundryApi.time.worldTime - start, "elapsed seconds on returning to tick 12").to.equal(2.5);
                 expect(statusMessages(actor)).to.have.length(2);
                 await combat.nextTurn(5);
                 expect(combat.currentTick).to.equal(13);
@@ -1407,6 +1406,32 @@ export function combatTest(context: QuenchBatchContext) {
             })
         );
 
+        it("applies a weapon's existing defeat effect but skips a suppressed unequip render", async () => {
+            const { combat, first, next } = await combatAtTicks(7, 8, true);
+            const [weapon] = await first.actor!.createEmbeddedDocuments("Item", [
+                {
+                    type: "weapon",
+                    name: "Test weapon",
+                    system: { equipped: true },
+                    effects: [
+                        { name: "Defeated", type: "modifier", transfer: true, statuses: [foundryApi.defeatedStatusId] },
+                    ],
+                },
+            ]);
+            await passesEventually(() => {
+                expectHighlighted(next);
+                expectTrackerTick(8);
+                expect(tickBar()).to.deep.equal([[next.id, 8]]);
+            });
+            const render = sandbox.spy(TickBarHud.prototype, "render");
+
+            await weapon.update({ "system.equipped": false }, { render: false });
+
+            expect(combat.combatant).to.equal(first);
+            expect(first.isDefeated).to.be.false;
+            sinon.assert.notCalled(render);
+        });
+
         for (const tokenless of [false, true]) {
             it(
                 `updates turns and time when a weapon transfers defeat ${tokenless ? "without" : "with"} a scene token`,
@@ -1425,6 +1450,7 @@ export function combatTest(context: QuenchBatchContext) {
                     await passesEventually(() => {
                         expect(first.isDefeated).to.be.true;
                         expectHighlighted(next);
+                        expectTrackerTick(8);
                         expect(trackerOrder()).to.deep.equal([next.id, first.id]);
                     });
                     await combat.nextTurn(5);
@@ -1459,7 +1485,10 @@ export function combatTest(context: QuenchBatchContext) {
                     await expectElapsedSeconds(start, 2.5);
 
                     await first.actor!.deleteEmbeddedDocuments("Item", [weapon.id]);
-                    await passesEventually(() => expectHighlighted(first));
+                    await passesEventually(() => {
+                        expectHighlighted(first);
+                        expectTrackerTick(7);
+                    });
                     await expectElapsedSeconds(start, 0);
                 })
             );
@@ -1593,6 +1622,48 @@ export function combatTest(context: QuenchBatchContext) {
                     await combatant.update({ defeated: true });
                 }
             }
+
+            it(
+                `keeps later intervals when saving an earlier tick and defeat ${save} while paused`,
+                withWorldTime(async () => {
+                    const { combat, first, next, start } = await combatAtTicks(7, 8);
+                    const { combatant: third } = await createCombatant("Third", combat);
+                    await third.update({ initiative: 9 });
+                    await first.update({ defeated: true });
+                    await combat.addTicks(next.id, 5);
+                    await expectElapsedSeconds(start, 0.5);
+                    await first.update({ defeated: false });
+                    await expectElapsedSeconds(start, 0);
+                    await pauseWorldTime.set(true);
+
+                    await saveDefeat(next, 6);
+
+                    await expectElapsedSeconds(start, 0);
+                    await pauseWorldTime.set(false);
+                    await first.update({ defeated: true });
+                    await passesEventually(() => expectHighlighted(third));
+                    await expectElapsedSeconds(start, 0.5);
+                })
+            );
+
+            it(
+                `refunds only paid ticks when undoing an edit and saving defeat ${save} while paused`,
+                withWorldTime(async () => {
+                    const { first, next, start } = await recoveredCombat();
+                    await next.update({ initiative: 13 });
+                    await passesEventually(() => expectHighlighted(first));
+                    await expectElapsedSeconds(start, 0.5);
+                    await pauseWorldTime.set(true);
+
+                    await saveDefeat(next, 7);
+
+                    await expectElapsedSeconds(start, 0.5);
+                    await pauseWorldTime.set(false);
+                    await next.update({ defeated: false });
+                    await passesEventually(() => expectHighlighted(next));
+                    await expectElapsedSeconds(start, 0);
+                })
+            );
 
             for (const [setup, initiative, elapsed] of [
                 [recoveredCombat, 7, 0.5],

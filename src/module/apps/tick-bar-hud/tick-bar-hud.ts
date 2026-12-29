@@ -508,7 +508,8 @@ export function initTickBarHud(splittermond: Record<string, unknown>) {
             tickBarHud.render(true);
         }
     }
-    function renderForEffectChange(document: SplittermondItem | FoundryActiveEffect) {
+    function renderForEffectChange(document: SplittermondItem | FoundryActiveEffect, options?: { render?: boolean }) {
+        if (options?.render === false) return;
         const actor = document.actor;
         if (!actor) return;
         if (document.documentName === "Item" && document.type !== "statuseffect" && !document.effects.size) return;
@@ -516,6 +517,13 @@ export function initTickBarHud(splittermond: Record<string, unknown>) {
         if (combatant) {
             renderForActiveCombatant(combatant);
         }
+    }
+    function renderForEffectUpdate(
+        document: SplittermondItem | FoundryActiveEffect,
+        _changes: object,
+        options: { render?: boolean }
+    ) {
+        renderForEffectChange(document, options);
     }
     // The encounter controls update combat documents without rendering, then render the tracker.
     foundryApi.hooks.on("renderCombatTracker", ({ viewed }: { viewed: FoundryCombat | null }) => {
@@ -528,19 +536,12 @@ export function initTickBarHud(splittermond: Record<string, unknown>) {
     });
     foundryApi.hooks.on("updateCombatant", renderForActiveCombatant);
     foundryApi.hooks.on("deleteCombatant", renderForActiveCombatant);
-    foundryApi.hooks.on("updateItem", renderForEffectChange);
+    foundryApi.hooks.on("updateItem", renderForEffectUpdate);
     foundryApi.hooks.on("deleteItem", renderForEffectChange);
     foundryApi.hooks.on("createItem", renderForEffectChange);
-    function renderForEffect(effect: FoundryActiveEffect, options?: { render?: boolean }) {
-        if (options?.render !== false) renderForEffectChange(effect);
-    }
-    foundryApi.hooks.on("createActiveEffect", renderForEffect);
-    foundryApi.hooks.on(
-        "updateActiveEffect",
-        (effect: FoundryActiveEffect, _changes: object, options: { render?: boolean }) =>
-            renderForEffect(effect, options)
-    );
-    foundryApi.hooks.on("deleteActiveEffect", renderForEffect);
+    foundryApi.hooks.on("createActiveEffect", renderForEffectChange);
+    foundryApi.hooks.on("updateActiveEffect", renderForEffectUpdate);
+    foundryApi.hooks.on("deleteActiveEffect", renderForEffectChange);
     foundryApi.hooks.on("updateWorldTime", () => {
         if (tickBarHud.viewed?.started) void tickBarHud.render(true);
     });

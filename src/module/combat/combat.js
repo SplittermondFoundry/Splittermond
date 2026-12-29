@@ -1,7 +1,13 @@
 import { combatantIsPaused, combatantsAddedHook, CombatPauseType } from "module/combat/index.js";
 import { askUserForTickAddition } from "module/combat/TickAdditionDialog.js";
 import { foundryApi } from "../api/foundryApi";
-import { roundTickChange, defeatTimeDelta, turnTickChange, tickState } from "module/combat/recordedTicks";
+import {
+    roundTickChange,
+    defeatTimeDelta,
+    skipRecordedTicks,
+    turnTickChange,
+    tickState,
+} from "module/combat/recordedTicks";
 import { FoundryCombat } from "module/api/Combat";
 import { elapsedCombatSeconds } from "module/worldTime/time";
 import { recordsCombatTime } from "module/worldTime/settings";
@@ -146,11 +152,11 @@ export default class SplittermondCombat extends FoundryCombat {
             this.#queueTickWrite((record) => {
                 const from = previousTick ?? this.stoppedTick;
                 const { paidThrough, ranges } = tickState(record);
-                // A defeat undoing a free rewind hasn't advanced play during the pause.
-                if (paidThrough != null && from < tick && tick <= paidThrough) {
-                    return tick === paidThrough ? ranges : undefined;
-                }
-                return from === tick ? ranges : null;
+                if (from === tick) return ranges;
+                if (from == null || tick < from) return null;
+                // A defeat can undo a free rewind. Only skip the ticks beyond the paid endpoint.
+                if (paidThrough != null && tick < paidThrough) return;
+                return skipRecordedTicks(ranges, paidThrough ?? from, tick);
             });
             return;
         }
