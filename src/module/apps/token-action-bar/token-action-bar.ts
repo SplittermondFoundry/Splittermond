@@ -1,4 +1,5 @@
 import { foundryApi } from "module/api/foundryApi";
+import type { FoundryActiveEffect } from "module/api/ActiveEffect";
 import { settings } from "module/settings";
 import {
     ApplicationContextOptions,
@@ -53,6 +54,7 @@ settings
 
 export default class TokenActionBar extends SplittermondApplication {
     private _currentActor: SplittermondActor | null;
+    private updatePending = false;
     static PARTS = {
         app: {
             template: `${TEMPLATE_BASE_PATH}/apps/action-bar.hbs`,
@@ -100,7 +102,11 @@ export default class TokenActionBar extends SplittermondApplication {
     }
 
     async update() {
+        // A batch fires one hook per document. Read the latest speaker and values once.
+        if (this.updatePending) return;
+        this.updatePending = true;
         setTimeout(async () => {
+            this.updatePending = false;
             if (!showActionBarGetter()) {
                 this._currentActor = null;
                 await this.render(true);
@@ -347,26 +353,30 @@ export async function initTokenActionBar(splittermond: Record<string, unknown>) 
         theInstance?.update();
     });
 
-    type Updates = unknown;
-    foundryApi.hooks.on("updateActor", (actor: SplittermondActor, __: Updates) => {
-        if (actor.id === theInstance?.currentActor?.id) theInstance?.update();
-    });
+    function updateForActor(actor: Actor | null) {
+        const current = theInstance?.currentActor;
+        if (!actor || !current) return;
+        // Unlinked tokens inherit base actor changes but share an ID with their siblings.
+        if (actor === current || (!actor.isToken && actor.id === current.id)) theInstance?.update();
+    }
 
+    function updateForEmbeddedDocument(document: SplittermondItem | FoundryActiveEffect) {
+        updateForActor(document.actor);
+    }
+
+    foundryApi.hooks.on("updateActor", updateForActor);
+    foundryApi.hooks.on("createItem", updateForEmbeddedDocument);
+    foundryApi.hooks.on("updateItem", updateForEmbeddedDocument);
+    foundryApi.hooks.on("deleteItem", updateForEmbeddedDocument);
+    foundryApi.hooks.on("createActiveEffect", updateForEmbeddedDocument);
+    foundryApi.hooks.on("updateActiveEffect", updateForEmbeddedDocument);
+    foundryApi.hooks.on("deleteActiveEffect", updateForEmbeddedDocument);
+
+    type Updates = unknown;
     type Scene = unknown;
     foundryApi.hooks.on("updateToken", (__: Scene, token: TokenDocument, ___: Updates) => {
         if (token._id == theInstance?.currentActor?.id) theInstance?.update();
     });
 
-    foundryApi.hooks.on("updateItem", (source, __: SplittermondItem) => {
-        if (source?.parent?.id == theInstance?.currentActor?.id) theInstance?.update();
-    });
-
-    foundryApi.hooks.on("createItem", (source, __: SplittermondItem) => {
-        if (source?.parent?.id === theInstance?.currentActor?.id) theInstance?.update();
-    });
-
-    foundryApi.hooks.on("deleteItem", (source, __: SplittermondItem) => {
-        if (source?.parent?.id == theInstance?.currentActor?.id) theInstance?.update();
-    });
     return theInstance.update();
 }

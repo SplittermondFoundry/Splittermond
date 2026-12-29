@@ -1,9 +1,113 @@
 import type { QuenchBatchContext } from "@ethaks/fvtt-quench";
+import { Modifier } from "module/activeEffect";
 import type SplittermondActor from "module/actor/actor";
+import type { FoundryScene } from "module/api/foundryTypes";
 import type TokenActionBar from "module/apps/token-action-bar/token-action-bar";
-import { withActor } from "./fixtures";
+import { of } from "module/modifiers/expressions/scalar";
+import sinon from "sinon";
+import { passesEventually } from "../util";
+import { createTokenFixture, useScene, withActor, worldTimeFixture } from "./fixtures";
 
-export function tokenActionBarTests({ describe, it, expect }: QuenchBatchContext, bar: TokenActionBar) {
+export function tokenActionBarTests(context: QuenchBatchContext, bar: TokenActionBar) {
+    const { describe, it, expect, afterEach } = context;
+    describe("Selected token", () => {
+        let scene: FoundryScene;
+        useScene(context, (created) => (scene = created));
+        const sandbox = sinon.createSandbox();
+        afterEach(async () => {
+            sandbox.restore();
+            await passesEventually(() => expect(bar.currentActor, "Deleted token released").to.be.null);
+        });
+
+        function defenseBonus(amount: number, path = "defense") {
+            const name = `${path} bonus`;
+            return {
+                name,
+                type: "modifier",
+                system: { modifiers: [Modifier.init(path, of(amount), { name, type: "innate" })] },
+            };
+        }
+
+        function expectDefense(value: number, path = "defense") {
+            return passesEventually(() => {
+                const defense = bar.element.querySelector(`[data-defense-type="${path}"] .value`);
+                expect(defense?.textContent, `Displayed ${path}`).to.equal(String(value));
+            });
+        }
+
+        async function select(token: TokenDocument, defense: number) {
+            token.object.control();
+            await passesEventually(() => expect(bar.currentActor, "Selected actor").to.equal(token.actor));
+            await expectDefense(defense);
+        }
+
+        it(
+            "refreshes once for simultaneous bonuses and shows the remaining bonus after deletion",
+            withActor(async (actor) => {
+                await using linked = await createTokenFixture(actor, scene, true);
+                await select(linked.token, 16);
+                const render = sandbox.spy(bar, "render");
+
+                const [first] = await actor.createEmbeddedDocuments("ActiveEffect", [
+                    defenseBonus(1),
+                    defenseBonus(2),
+                    defenseBonus(2, "bodyresist"),
+                    defenseBonus(1, "mindresist"),
+                ]);
+
+                await expectDefense(19);
+                await expectDefense(18, "bodyresist");
+                await expectDefense(17, "mindresist");
+                expect(render.callCount).to.equal(1);
+                await actor.deleteEmbeddedDocuments("ActiveEffect", [first.id]);
+                await expectDefense(18);
+            })
+        );
+
+        it(
+            "removes a timed bonus from the bar when the effect expires",
+            withActor(async (actor) => {
+                await using clock = worldTimeFixture();
+                await using linked = await createTokenFixture(actor, scene, true);
+                await actor.createEmbeddedDocuments("ActiveEffect", [
+                    {
+                        ...defenseBonus(3),
+                        duration: { value: 1, units: "minutes" },
+                        flags: { splittermond: { durationMode: "timed" } },
+                    },
+                ]);
+                await select(linked.token, 19);
+
+                await clock.advance(61);
+
+                await expectDefense(16);
+                expect(actor.derivedValues.defense.value.display).to.equal("16");
+            })
+        );
+
+        it(
+            "tracks an unlinked token and its base actor but ignores a sibling token's effects",
+            withActor(async (actor) => {
+                await using selected = await createTokenFixture(actor, scene);
+                await using sibling = await createTokenFixture(actor, scene);
+                await select(selected.token, 16);
+                const update = sandbox.spy(bar, "update");
+
+                await sibling.token.actor.createEmbeddedDocuments("ActiveEffect", [defenseBonus(3)]);
+                expect(update.callCount, "Sibling refreshes").to.equal(0);
+
+                const [effect] = await selected.token.actor.createEmbeddedDocuments("ActiveEffect", [defenseBonus(2)]);
+                await expectDefense(18);
+                await effect.update({ disabled: true });
+                await expectDefense(16);
+                await effect.update({ disabled: false });
+                await expectDefense(18);
+                await actor.createEmbeddedDocuments("ActiveEffect", [defenseBonus(1)]);
+                await expectDefense(19);
+            })
+        );
+    });
+
     describe("Canvas hit testing", () => {
         it(
             "lets the canvas receive pointer input through padding, column space and gaps between controls",
