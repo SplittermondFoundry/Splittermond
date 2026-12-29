@@ -46,6 +46,7 @@ export function roundTickChange(
     const { to, delta, defeated, rerollFrom } = step;
     const { ranges: previous, edit, paidThrough } = tickState(record);
     if (!delta) {
+        if (rerollFrom === to) return;
         if (rerollFrom == null || !Number.isSafeInteger(rerollFrom)) return previous || edit ? null : undefined;
         return turnTickChange(record, rerollFrom, to);
     }

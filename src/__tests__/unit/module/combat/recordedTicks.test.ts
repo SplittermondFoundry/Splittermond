@@ -103,6 +103,16 @@ describe("Recorded combat ticks", () => {
         expect(roundTickChange(null, step)).to.be.undefined;
     });
 
+    it("keeps a reversible edit when another roll leaves the acting tick unchanged", () => {
+        const record = { ranges: [7, 12], edit: { id: "Bero", from: 8, to: 11 } };
+        expect(roundTickChange(record, { to: 11, rerollFrom: 11, delta: 0, defeated: false })).to.be.undefined;
+    });
+
+    it("keeps the replay endpoint when another roll leaves the acting tick unchanged", () => {
+        const record = { ranges: [7, 12], paidThrough: 12 };
+        expect(roundTickChange(record, { to: 12, rerollFrom: 12, delta: 0, defeated: true })).to.be.undefined;
+    });
+
     it("keeps the previous endpoint until play advances beyond it", () => {
         const partial = recordedTickRange([7, 12], 8, 9, false);
         expect(partial).to.deep.equal([7, 12]);

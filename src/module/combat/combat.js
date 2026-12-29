@@ -117,7 +117,9 @@ export default class SplittermondCombat extends FoundryCombat {
     async reconcileTurnChange(previousTick, { skipTicks = false, defeatedAt, editId } = {}) {
         if (!this.started || !this.isActive) return;
         const tick = this.actingTick;
-        if (previousTick === tick) return;
+        const unchanged = previousTick === tick;
+        const combinedDefeat = skipTicks && defeatedAt != null && tick !== null && defeatedAt < tick;
+        if (unchanged && !(combinedDefeat && editId)) return;
         // All clients need the edited tick immediately if the last acting combatant was defeated.
         if (tick === null && skipTicks && defeatedAt != null) this.lastActingTick = defeatedAt;
         if (!isFirstActiveGM(foundryApi.currentUser, foundryApi.users)) return;
@@ -130,13 +132,14 @@ export default class SplittermondCombat extends FoundryCombat {
             });
             return;
         }
-        if (skipTicks && (defeatedAt == null || defeatedAt >= tick)) {
+        if (skipTicks && !combinedDefeat) {
             if (previousTick != null) {
                 this.#queueTickWrite((record) => turnTickChange(record, previousTick, tick, { editId }));
             }
             return;
         }
         if (!recordsCombatTime()) {
+            if (unchanged) return;
             this.#queueTickWrite((record) =>
                 (previousTick ?? this.stoppedTick) === tick ? tickState(record).ranges : null
             );
@@ -147,6 +150,8 @@ export default class SplittermondCombat extends FoundryCombat {
         // A combined save skips ticks up to the defeat. Only persist the final intervals.
         const from = skipTicks ? defeatedAt : (previousTick ?? this.stoppedTick);
         const record = this.tickRecord;
+        // Undoing an edit and marking defeat together can leave the next combatant on the same tick.
+        if (unchanged && (record?.edit?.id !== editId || record.edit.to !== tick)) return;
         const change = skipTicks ? turnTickChange(record, previousTick, from, { editId }) : undefined;
         const { ranges, paidThrough: paid, edit } = tickState(change === undefined ? record : change);
         if (paid != null && tick > from && tick < paid) {
@@ -342,9 +347,10 @@ export default class SplittermondCombat extends FoundryCombat {
         const edited = !options.splittermondRoundStep && changes.some((change) => "initiative" in change);
         const recovered = wasDefeated?.has(this.combatant) && !this.combatant.isDefeated;
         if (edited || this.actingTick === null || changes.some((change) => "defeated" in change)) {
-            const defeatedAt = previous?.isDefeated && !wasDefeated?.has(previous) ? initiativeTick(previous) : null;
-            const editId =
-                edited && documents.length === 1 && initiativeTick(documents[0]) != null ? documents[0].id : undefined;
+            const singleEdit = edited && documents.length === 1 ? documents[0] : null;
+            const target = singleEdit ?? previous;
+            const defeatedAt = target?.isDefeated && !wasDefeated?.has(target) ? initiativeTick(target) : null;
+            const editId = initiativeTick(singleEdit) != null ? singleEdit.id : undefined;
             void this.reconcileTurnChange(previousTick, { skipTicks: edited && !recovered, defeatedAt, editId });
         }
     }
