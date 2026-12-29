@@ -2,6 +2,7 @@
 
 ### Fixes
 
+- Der Tooltip vorbereiteter Zauber in der Token-Aktionsleiste zeigt jetzt die korrekte Wirkungsdauer an.
 - Leere Bereiche der Token-Aktionsleiste lassen Mausaktionen auf der darunterliegenden Spielfläche zu.
 - Der Tickzuschlag wird jetzt auch beim Auslösen von Zaubern und Fernkampfangriffen berücksichtigt.
   Zauber ohne verkürzbare Auslösezeit bieten ebenfalls die Tick-Abrechnung an; die Verkürzung bleibt auf zwei Ticks begrenzt.

@@ -1,9 +1,56 @@
 import type { QuenchBatchContext } from "@ethaks/fvtt-quench";
 import type SplittermondActor from "module/actor/actor";
+import { foundryApi } from "module/api/foundryApi";
 import type TokenActionBar from "module/apps/token-action-bar/token-action-bar";
 import { withActor } from "./fixtures";
 
 export function tokenActionBarTests({ describe, it, expect }: QuenchBatchContext, bar: TokenActionBar) {
+    it(
+        "shows the prepared spell's effect duration and clears it when switching to a spell without one",
+        withActor(async (actor) => {
+            const [light] = await actor.createEmbeddedDocuments("Item", [
+                {
+                    type: "spell",
+                    name: "Light",
+                    system: {
+                        skill: "lightmagic",
+                        difficulty: "23",
+                        castDuration: { value: 3, unit: "T" },
+                        effectDuration: "5 min",
+                    },
+                },
+            ]);
+            const [flash] = await actor.createEmbeddedDocuments("Item", [
+                {
+                    type: "spell",
+                    name: "Flash",
+                    system: { skill: "lightmagic", difficulty: "19", castDuration: { value: 2, unit: "T" } },
+                },
+            ]);
+            const difficulty = foundryApi.localize("splittermond.difficultyAbbrev");
+            const castDuration = foundryApi.localize("splittermond.castDurationAbbrev");
+            const effectDuration = foundryApi.localize("splittermond.effectDurationAbbrev");
+
+            await actor.preparedSpells.set(light.id);
+            await withTokenActionBar(bar, actor, async () => {
+                expect(preparedSpellStats(bar, light.id)).to.include({
+                    [difficulty]: "23",
+                    [castDuration]: "3 T",
+                    [effectDuration]: "5 min",
+                });
+            });
+
+            await actor.preparedSpells.set(flash.id);
+            await withTokenActionBar(bar, actor, async () => {
+                expect(preparedSpellStats(bar, flash.id)).to.include({
+                    [difficulty]: "19",
+                    [castDuration]: "2 T",
+                    [effectDuration]: "",
+                });
+            });
+        })
+    );
+
     describe("Canvas hit testing", () => {
         it(
             "lets the canvas receive pointer input through padding, column space and gaps between controls",
@@ -101,6 +148,15 @@ export function tokenActionBarTests({ describe, it, expect }: QuenchBatchContext
                 ).to.equal(board);
             }));
     });
+}
+
+function preparedSpellStats(bar: TokenActionBar, spellId: string) {
+    const labels = bar.element.querySelectorAll(
+        `[data-action="rollSpell"][data-item-id="${spellId}"] + .tooltip .item-stat label`
+    );
+    return Object.fromEntries(
+        Array.from(labels, (label) => [label.textContent.trim(), label.nextElementSibling!.textContent.trim()] as const)
+    );
 }
 
 async function withTokenActionBar(bar: TokenActionBar, actor: SplittermondActor | null, test: () => Promise<void>) {
