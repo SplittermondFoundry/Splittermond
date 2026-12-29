@@ -147,6 +147,37 @@ describe("TickCostActionHandler", () => {
     });
 
     describe("Consuming ticks", () => {
+        const chatOptions = { askPlayer: false, requireUniqueCombatant: true };
+
+        it("locks the release cost during booking and unlocks it after a failed attempt", async () => {
+            const handler = setUpTickActionHandler(sandbox);
+            handler.actorReference.getAgent().addTicks.resolves(false);
+            const reduction = { action: "castDurationUpdate", multiplicity: "1" };
+
+            const booking = handler.useAction({ action: "advanceToken" });
+            const concurrent = handler.useDegreeOfSuccessOption(reduction);
+            concurrent.action();
+            await booking;
+
+            expect(concurrent.usedDegreesOfSuccess).to.equal(0);
+            expect(handler.tickCost).to.equal(3);
+            handler.useDegreeOfSuccessOption(reduction).action();
+            expect(handler.tickCost).to.equal(2);
+        });
+
+        it("keeps the action available after an unsuccessful booking and allows a retry", async () => {
+            const handler = setUpTickActionHandler(sandbox);
+            const addTicks = handler.actorReference.getAgent().addTicks;
+            addTicks.onFirstCall().resolves(false).onSecondCall().resolves(true);
+
+            await handler.useAction({ action: "advanceToken" });
+            expect(handler.renderActions()[0].disabled).to.be.false;
+
+            await handler.useAction({ action: "advanceToken" });
+            expect(handler.renderActions()[0].disabled).to.be.true;
+            sinon.assert.calledTwice(addTicks);
+        });
+
         it("allows releasing spells without an option to reduce their release time", async () => {
             const underTest = setUpTickActionHandler(sandbox);
             underTest.updateSource({ isOption: false });
@@ -155,14 +186,15 @@ describe("TickCostActionHandler", () => {
 
             expect(actions).to.have.length(1);
             await underTest.useAction({ action: "advanceToken" });
-            expect(underTest.actorReference.getAgent().addTicks.calledOnceWithExactly(3, "", false)).to.be.true;
+            sinon.assert.calledOnceWithExactly(underTest.actorReference.getAgent().addTicks, 3, chatOptions);
         });
 
-        it("should disable all options after consuming ticks", () => {
+        it("should disable all options after consuming ticks", async () => {
             const underTest = setUpTickActionHandler(sandbox);
+            underTest.actorReference.getAgent().addTicks.resolves(true);
             underTest.useDegreeOfSuccessOption({ action: "castDurationUpdate", multiplicity: "2" });
 
-            underTest.useAction({ action: "advanceToken" });
+            await underTest.useAction({ action: "advanceToken" });
 
             const options = underTest.renderDegreeOfSuccessOptions();
 
@@ -170,32 +202,37 @@ describe("TickCostActionHandler", () => {
             expect(options.map((o) => o.render.disabled)).to.deep.equal([true, true]);
         });
 
-        it("should send tick usage to the actor", () => {
+        it("should send tick usage to the actor", async () => {
             const underTest = setUpTickActionHandler(sandbox);
 
-            underTest.useAction({ action: "advanceToken" });
+            await underTest.useAction({ action: "advanceToken" });
 
-            expect(underTest.actorReference.getAgent().addTicks.called).to.be.true;
-            expect(underTest.actorReference.getAgent().addTicks.calledWith(3, "", false)).to.be.true;
+            sinon.assert.calledOnceWithExactly(underTest.actorReference.getAgent().addTicks, 3, chatOptions);
         });
 
-        it("should respect cost reductions", () => {
+        it("should respect cost reductions", async () => {
             const underTest = setUpTickActionHandler(sandbox);
 
             underTest.useDegreeOfSuccessOption({ action: "castDurationUpdate", multiplicity: "2" }).action();
-            underTest.useAction({ action: "advanceToken" });
+            await underTest.useAction({ action: "advanceToken" });
 
-            expect(underTest.actorReference.getAgent().addTicks.calledWith(1, "", false)).to.be.true;
+            sinon.assert.calledOnceWithExactly(underTest.actorReference.getAgent().addTicks, 1, chatOptions);
         });
 
-        it("should not allow using actions multiple times", () => {
+        it("charges once for simultaneous clicks and marks the action used only after booking", async () => {
             const underTest = setUpTickActionHandler(sandbox);
+            const addTicks = underTest.actorReference.getAgent().addTicks;
+            addTicks.resolves(true);
 
             underTest.useDegreeOfSuccessOption({ action: "castDurationUpdate", multiplicity: "2" }).action();
-            underTest.useAction({ action: "advanceToken" });
-            underTest.useAction({ action: "advanceToken" });
+            const first = underTest.useAction({ action: "advanceToken" });
+            const second = underTest.useAction({ action: "advanceToken" });
+            expect(underTest.used).to.be.false;
+            await Promise.all([first, second]);
+            await underTest.useAction({ action: "advanceToken" });
 
-            expect(underTest.actorReference.getAgent().addTicks.calledOnce).to.be.true;
+            expect(underTest.used).to.be.true;
+            sinon.assert.calledOnce(addTicks);
         });
     });
 });

@@ -1,43 +1,59 @@
-import SplittermondActor from "module/actor/actor";
+import type SplittermondActor from "module/actor/actor";
 import { askUserForTickAddition } from "module/combat/TickAdditionDialog";
 import { foundryApi } from "module/api/foundryApi";
-import type SplittermondCombat from "module/combat/combat";
+import type { FoundryCombatant } from "module/api/foundryTypes";
+import { CombatPauseType } from "module/combat";
+import SplittermondCombat from "module/combat/combat";
 
-interface AddTicksOptions {
+export interface AddTicksOptions {
     message?: string;
     askPlayer?: boolean;
+    requireUniqueCombatant?: boolean;
 }
 
-/**
- * Adds ticks to an actor's initiative in the current combat.
- * @param actor the actor in combat
- * @param ticksToAdd the number of ticks to add (can be fractional, will be rounded)
- * @param addTickOptions options for a message to display and whether to ask the player
- */
-export async function addTicks(actor: SplittermondActor, ticksToAdd: number, addTickOptions: AddTicksOptions = {}) {
-    const combat = foundryApi.combat as SplittermondCombat | null;
-    if (ticksToAdd <= 0) {
-        console.debug("Splittermond | Not adding ticks, value is <= 0");
-        return;
+const pending = new WeakMap<FoundryCombatant, Promise<boolean>>();
+
+/** Returns whether the requested ticks were actually added. */
+export async function addTicks(actor: SplittermondActor, ticksToAdd: number, options: AddTicksOptions = {}) {
+    if (ticksToAdd <= 0) return false;
+
+    const combatant = options.requireUniqueCombatant
+        ? foundryApi.getUniqueCombatantForActor(actor)
+        : foundryApi.combat?.combatants.find((entry) => foundryApi.isCombatantForActor(entry, actor));
+    if (combatant?.initiative == null) return false;
+
+    const ticks =
+        options.askPlayer === false
+            ? Math.round(ticksToAdd)
+            : await askUserForTickAddition(ticksToAdd, options.message ?? "");
+    if (ticks <= 0) return false;
+
+    // Two cards must not both calculate the next tick from the same initiative.
+    const previous = pending.get(combatant);
+    const apply = () => advance(combatant, ticks);
+    const booking = previous ? previous.then(apply, apply) : apply();
+    pending.set(combatant, booking);
+    try {
+        return await booking;
+    } finally {
+        if (pending.get(combatant) === booking) pending.delete(combatant);
     }
-    if (!combat) {
-        console.debug("Splittermond | Cannot add ticks, no active combat");
-        return;
+}
+
+async function advance(combatant: FoundryCombatant, ticks: number) {
+    const combat = combatant.combat;
+    if (!(combat instanceof SplittermondCombat) || combatant.initiative == null) return false;
+    const target = Math.round(combatant.initiative) + ticks;
+    if (target >= CombatPauseType.wait) return false;
+
+    // Combatants sharing a tick are ordered by fractional initiative.
+    const reachedTarget = () => combatant.initiative != null && Math.round(combatant.initiative) === target;
+    try {
+        await combat.setInitiative(combatant.id, target);
+    } catch (error) {
+        // setInitiative also advances the round. A failure after the write must not charge the card again.
+        if (!reachedTarget()) throw error;
+        console.error("Splittermond | Combat update failed after adding ticks", error);
     }
-
-    const askPlayer = addTickOptions.askPlayer ?? true;
-    const message = addTickOptions.message ?? "";
-    const combatant = combat.combatants.find((c) => c.actor === actor);
-
-    if (!combatant || combatant.initiative == null) {
-        console.debug("Splittermond | No combatant found for actor " + actor.name + " or initiative is null");
-        return;
-    }
-    const nTicks = askPlayer ? await askUserForTickAddition(ticksToAdd, message) : Math.round(ticksToAdd);
-    if (nTicks === 0) return;
-
-    const newInitiative = Math.round(combatant.initiative) + nTicks;
-
-    console.log("Splittermond | Adding " + nTicks + " ticks to " + actor.name + ", new initiative: " + newInitiative);
-    return combat.setInitiative(combatant.id, newInitiative);
+    return reachedTarget();
 }

@@ -1362,8 +1362,12 @@ export default class SplittermondActor extends Actor {
         return rollMagicFumble(this, { eg, costs, skill, askUser });
     }
 
-    async addTicks(value = 3, message, askPlayer) {
-        return addTicks(this, value, { message, askPlayer });
+    async addTicks(value = 3, messageOrOptions, askPlayer) {
+        const options =
+            typeof messageOrOptions === "object" && messageOrOptions !== null
+                ? messageOrOptions
+                : { message: messageOrOptions, askPlayer };
+        return addTicks(this, value, options);
     }
 
     getRollData() {

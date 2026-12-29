@@ -1,5 +1,5 @@
 import type { QuenchBatchContext } from "@ethaks/fvtt-quench";
-import { withActor, withScene } from "../fixtures";
+import { deleteTestCombats, withActor, withScene } from "../fixtures";
 import { foundryApi } from "module/api/foundryApi";
 
 declare const foundry: any;
@@ -26,6 +26,44 @@ async function createPack(label: string): Promise<CompendiumLike> {
 
 export function documentsApiTest(context: QuenchBatchContext) {
     const { describe, it, expect } = context;
+
+    it(
+        "distinguishes linked and independent token combatants sharing an actor ID",
+        withScene(
+            withActor(async (actor, scene) => {
+                const tokens = await scene.createEmbeddedDocuments(
+                    "Token",
+                    [true, false, false].map((actorLink, index) => ({
+                        type: "base",
+                        actorId: actor.id,
+                        actorLink,
+                        x: scene.dimensions.width / 2 + index * 100,
+                        y: scene.dimensions.height / 2,
+                    }))
+                );
+                const combat = await Combat.create({ active: false, scene: scene.id });
+                try {
+                    await combat.createEmbeddedDocuments(
+                        "Combatant",
+                        tokens.map((token) => ({
+                            type: "base",
+                            actorId: actor.id,
+                            tokenId: token.id,
+                            sceneId: scene.id,
+                        }))
+                    );
+
+                    for (const token of scene.tokens) {
+                        expect(token.actor.id).to.equal(actor.id);
+                        expect(foundryApi.getUniqueCombatantForActor(token.actor)?.tokenId).to.equal(token.id);
+                    }
+                    expect(foundryApi.getUniqueCombatantForActor(actor)?.token?.actorLink).to.be.true;
+                } finally {
+                    await deleteTestCombats([combat.id]);
+                }
+            })
+        )
+    );
 
     describe("foundryApi.documents.traverseEmbeddedDocuments", function () {
         this.timeout(5000);

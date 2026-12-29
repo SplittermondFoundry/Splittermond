@@ -45,7 +45,10 @@ describe("SpellRollMessage", () => {
 
             await message.handleGenericAction({ action: "advanceToken" });
 
-            expect(message.actorReference.getAgent().addTicks.calledOnceWithExactly(tickCost, "", false)).to.be.true;
+            sinon.assert.calledOnceWithExactly(message.actorReference.getAgent().addTicks, tickCost, {
+                askPlayer: false,
+                requireUniqueCombatant: true,
+            });
         });
     }
 
