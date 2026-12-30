@@ -164,6 +164,7 @@ declare global {
         readonly parent: FoundryDocument;
         actor: Actor;
         actorLink: boolean;
+        readonly delta: { restore(): Promise<Actor> } | null;
         x: number;
         y: number;
         get object(): Token;

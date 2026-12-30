@@ -1,6 +1,7 @@
 import { foundryApi } from "module/api/foundryApi";
 import type { FoundryActiveEffect } from "module/api/ActiveEffect";
 import { isGenerated } from "module/activeEffect/effectBuilder";
+import type { EffectOperation } from "module/activeEffect/compendiumEffectAssignment";
 import { settings } from "module/settings";
 import {
     ApplicationContextOptions,
@@ -362,26 +363,26 @@ export async function initTokenActionBar(splittermond: Record<string, unknown>) 
     function affectsCurrentActor(actor: Actor | null) {
         const current = theInstance?.currentActor;
         if (!actor || !current) return false;
-        // Sibling tokens and compendium actors can share the base actor's ID.
-        return actor === current || (current.isToken && actor === foundryApi.getActor(current.id));
+        // Restoring a token's delta replaces its actor but keeps the token-specific UUID.
+        return actor.uuid === current.uuid || (current.isToken && actor === foundryApi.getActor(current.id));
     }
 
     function updateForEmbeddedDocument(document: SplittermondItem | FoundryActiveEffect) {
         if (affectsCurrentActor(document.actor)) theInstance?.update();
     }
 
-    let itemBatch: { rebuilding: boolean } | undefined;
+    let itemBatch: { effectsPending: boolean } | undefined;
     function updateForItem(item: SplittermondItem, changed?: object) {
         if (!affectsCurrentActor(item.actor)) return;
-        // Foundry fires one hook per item. If any rebuild removes a bonus, its deletion refreshes the whole batch.
+        // Foundry fires one hook per item. A subsequent effect change refreshes the whole batch.
         if (!itemBatch) {
-            itemBatch = { rebuilding: false };
+            itemBatch = { effectsPending: false };
             queueMicrotask(() => {
-                if (!itemBatch?.rebuilding) theInstance?.update();
+                if (!itemBatch?.effectsPending) theInstance?.update();
                 itemBatch = undefined;
             });
         }
-        itemBatch.rebuilding ||= item.willDeleteGeneratedEffects(changed);
+        itemBatch.effectsPending ||= item.willChangeEffects(changed);
     }
 
     foundryApi.hooks.on("updateActor", (actor: Actor) => {
@@ -390,13 +391,15 @@ export async function initTokenActionBar(splittermond: Record<string, unknown>) 
     foundryApi.hooks.on("createItem", (item: SplittermondItem) => updateForItem(item));
     foundryApi.hooks.on("updateItem", updateForItem);
     foundryApi.hooks.on("deleteItem", updateForEmbeddedDocument);
-    foundryApi.hooks.on("createActiveEffect", (effect: FoundryActiveEffect) => {
+    foundryApi.hooks.on("createActiveEffect", (effect: FoundryActiveEffect, options: EffectOperation) => {
         // The live item fallback already applied the bonus before the item's own effect arrived.
         if (isGenerated(effect) && effect.item?.uuid === effect.origin) return;
-        updateForEmbeddedDocument(effect);
+        if (!options.splittermond?.effectsPending) updateForEmbeddedDocument(effect);
     });
     foundryApi.hooks.on("updateActiveEffect", updateForEmbeddedDocument);
-    foundryApi.hooks.on("deleteActiveEffect", updateForEmbeddedDocument);
+    foundryApi.hooks.on("deleteActiveEffect", (effect: FoundryActiveEffect, options: EffectOperation) => {
+        if (!options.splittermond?.effectsPending) updateForEmbeddedDocument(effect);
+    });
 
     return theInstance.update();
 }

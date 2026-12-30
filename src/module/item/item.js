@@ -89,12 +89,13 @@ export default class SplittermondItem extends Item {
         await super._onUpdate(changed, options, userId);
         if (foundryApi.currentUser.id !== userId) return;
         const config = this.#modifierRebuildConfig(changed);
-        if ("name" in changed) await this.#syncCompendiumEffectsWithName();
+        if ("name" in changed) await this.#syncCompendiumEffectsWithName(!!config && this.effects.some(isGenerated));
         if (config) await this.#rebuildItemModifierEffects(config);
     }
 
-    willDeleteGeneratedEffects(changed) {
-        return this.effects.some(isGenerated) && !!this.#modifierRebuildConfig(changed);
+    willChangeEffects(changed) {
+        if (this.effects.some(isGenerated) && this.#modifierRebuildConfig(changed)) return true;
+        return (!changed || "name" in changed) && !!this.#compendiumEffectChanges();
     }
 
     #modifierRebuildConfig(changed) {
@@ -184,24 +185,34 @@ export default class SplittermondItem extends Item {
         return rebuildModifierEffects(_addModifier, this, config.modifierType, modifierString);
     }
 
-    async #syncCompendiumEffectsWithName() {
-        if (!["strength", "mastery"].includes(this.type)) return;
+    #compendiumEffectChanges() {
+        if (!["strength", "mastery"].includes(this.type)) return null;
 
         const targetUuid = modifiers[this.name.toLowerCase()] ?? null;
         const staleEffects = this.effects.filter((e) => {
             const sourceId = e.flags?.core?.sourceId;
             return !!sourceId && Object.values(modifiers).includes(sourceId) && sourceId !== targetUuid;
         });
-        for (const effect of staleEffects) {
-            await effect.delete();
+        const add = targetUuid && !this.effects.some((e) => e.flags?.core?.sourceId === targetUuid) ? targetUuid : null;
+        return staleEffects.length || add ? { staleEffects, add } : null;
+    }
+
+    async #syncCompendiumEffectsWithName(rebuilding = false) {
+        const changes = this.#compendiumEffectChanges();
+        if (!changes) return;
+        const { staleEffects, add } = changes;
+        if (staleEffects.length) {
+            await this.deleteEmbeddedDocuments(
+                "ActiveEffect",
+                staleEffects.map((effect) => effect.id),
+                {
+                    splittermond: { effectsPending: !!add || rebuilding },
+                }
+            );
         }
-
-        if (!targetUuid) return;
-
-        const existing = this.effects.find((e) => e.flags?.core?.sourceId === targetUuid);
-        if (existing) return;
+        if (!add) return;
 
         const substitutor = pipe(substituteSkill(this.system.skill), substituteName(this.name));
-        await copyCompendiumEffectToItem(this, targetUuid, substitutor);
+        await copyCompendiumEffectToItem(this, add, substitutor, { splittermond: { effectsPending: rebuilding } });
     }
 }

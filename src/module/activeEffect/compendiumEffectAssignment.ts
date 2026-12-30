@@ -3,10 +3,15 @@ import type { FoundryActiveEffect } from "module/api/ActiveEffect";
 import type SplittermondItem from "module/item/item";
 import type { EffectDataObject, EffectSubstitutor, SplittermondEffectFlags } from "./types";
 
+export interface EffectOperation {
+    splittermond?: { effectsPending?: boolean };
+}
+
 export async function copyCompendiumEffectToItem(
     item: SplittermondItem,
     uuid: string,
-    substitutor: EffectSubstitutor = (e) => e
+    substitutor: EffectSubstitutor = (e) => e,
+    options: EffectOperation = {}
 ): Promise<FoundryDocument[]> {
     const resolved = await foundryApi.utils.fromUUID(uuid);
     if (!resolved) return [];
@@ -24,5 +29,5 @@ export async function copyCompendiumEffectToItem(
 
     const substitutedData = substitutor(data);
 
-    return item.createEmbeddedDocuments("ActiveEffect", [substitutedData]);
+    return item.createEmbeddedDocuments("ActiveEffect", [substitutedData], options);
 }

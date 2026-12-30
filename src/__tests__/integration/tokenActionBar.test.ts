@@ -38,6 +38,14 @@ export function tokenActionBarTests(context: QuenchBatchContext, bar: TokenActio
             };
         }
 
+        function timedDefenseBonus() {
+            return {
+                ...defenseBonus(3),
+                duration: { value: 1, units: "minutes" },
+                flags: { splittermond: { durationMode: "timed" } },
+            };
+        }
+
         function expectDefense(value: number, path = "defense") {
             return passesEventually(() => {
                 const defense = bar.element.querySelector(`[data-defense-type="${path}"] .value`);
@@ -120,6 +128,51 @@ export function tokenActionBarTests(context: QuenchBatchContext, bar: TokenActio
         );
 
         it(
+            "refreshes once when a strength gains, replaces or loses its assigned compendium effect",
+            withActor(async (actor) => {
+                await using linked = await createTokenFixture(actor, scene, true);
+                await select(linked.token, 16);
+                const update = sandbox.spy(bar, "update");
+                const woundModifier = () => actor.woundMalusMod.calculateSync();
+
+                const [strength] = await actor.createEmbeddedDocuments("Item", [
+                    { type: "strength", name: "Schmerzresistenz" },
+                ]);
+                await passesEventually(() => expect(woundModifier()).to.equal(-1));
+                expect(update.callCount, "Assigning the effect").to.equal(1);
+
+                update.resetHistory();
+                await strength.update({ name: "Schmerzimmunität" });
+                await passesEventually(() => expect(woundModifier()).to.equal(-100));
+                expect(update.callCount, "Replacing the effect").to.equal(1);
+
+                update.resetHistory();
+                await strength.update({ name: "Guard" });
+                await passesEventually(() => expect(woundModifier()).to.equal(0));
+                expect(update.callCount, "Removing the effect").to.equal(1);
+            })
+        );
+
+        it(
+            "shows the final bonus once when a renamed strength also rebuilds its modifier",
+            withActor(async (actor) => {
+                const [strength] = await actor.createEmbeddedDocuments("Item", [
+                    { type: "strength", name: "Schmerzresistenz", system: { modifier: "defense +1" } },
+                ]);
+                await passesEventually(() => expect(actor.woundMalusMod.calculateSync()).to.equal(-1));
+                await using linked = await createTokenFixture(actor, scene, true);
+                await select(linked.token, 17);
+                const update = sandbox.spy(bar, "update");
+
+                await strength.update({ name: "Schmerzimmunität", "system.modifier": "defense +2" });
+
+                await expectDefense(18);
+                expect(actor.woundMalusMod.calculateSync()).to.equal(-100);
+                expect(update.callCount, "Assigned and generated bonuses").to.equal(1);
+            })
+        );
+
+        it(
             "refreshes once when dropped armor already carries its generated defense bonus",
             withActor(async (actor) => {
                 await using source = await createItemFixture({
@@ -193,6 +246,22 @@ export function tokenActionBarTests(context: QuenchBatchContext, bar: TokenActio
         );
 
         it(
+            "follows the selected unlinked token after restoring its actor delta",
+            withActor(async (actor) => {
+                await using selected = await createTokenFixture(actor, scene);
+                await selected.token.actor.createEmbeddedDocuments("ActiveEffect", [defenseBonus(3)]);
+                await select(selected.token, 19);
+
+                await selected.token.delta!.restore();
+
+                await expectDefense(16);
+                expect(bar.currentActor).to.equal(selected.token.actor);
+                await selected.token.actor.createEmbeddedDocuments("ActiveEffect", [defenseBonus(1)]);
+                await expectDefense(17);
+            })
+        );
+
+        it(
             "tracks a different actor assigned to the selected token and ignores reassignment of other tokens",
             withActor(
                 withActor(async (actor, other) => {
@@ -230,19 +299,24 @@ export function tokenActionBarTests(context: QuenchBatchContext, bar: TokenActio
         );
 
         it(
+            "refuses to advance world time when another actor could lose a timed bonus",
+            withActor(
+                withActor(async (actor, other) => {
+                    await other.createEmbeddedDocuments("ActiveEffect", [timedDefenseBonus()]);
+
+                    expect(() => worldTimeFixture(actor)).to.throw("isolated");
+                })
+            )
+        );
+
+        it(
             "removes a timed bonus from the bar when the effect expires",
             withActor(async (actor) => {
-                await using clock = worldTimeFixture();
                 await using linked = await createTokenFixture(actor, scene, true);
-                await actor.createEmbeddedDocuments("ActiveEffect", [
-                    {
-                        ...defenseBonus(3),
-                        duration: { value: 1, units: "minutes" },
-                        flags: { splittermond: { durationMode: "timed" } },
-                    },
-                ]);
+                await actor.createEmbeddedDocuments("ActiveEffect", [timedDefenseBonus()]);
                 await select(linked.token, 19);
 
+                await using clock = worldTimeFixture(actor);
                 await clock.advance(61);
 
                 await expectDefense(16);

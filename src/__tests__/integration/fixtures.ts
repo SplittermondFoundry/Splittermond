@@ -108,7 +108,11 @@ export async function withSocket<R>(fn: (socket: Socket) => Promise<R>): Promise
     }
 }
 
-export function worldTimeFixture() {
+export function worldTimeFixture(actor: SplittermondActor) {
+    // Rewinding the clock does not reactivate expired effects on other actors or their tokens.
+    if (foundryApi.collections.actors.some((other) => other !== actor)) {
+        throw new Error("Advancing world time requires an isolated test actor");
+    }
     const start = game.time.worldTime;
     return {
         advance: (seconds: number) => game.time.advance(seconds),
