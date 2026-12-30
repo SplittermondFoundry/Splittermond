@@ -1,8 +1,11 @@
 import { foundryApi } from "../api/foundryApi";
 import { rebuildModifierEffects } from "../activeEffect/effectBuilder.ts";
 import { stripSchwerpunktPrefix, substituteName, substituteSkill } from "module/activeEffect/sentinelSubstitution.ts";
-import { modifiers } from "module/config/modifiers";
-import { copyCompendiumEffectToItem } from "module/activeEffect/compendiumEffectAssignment.ts";
+import {
+    compendiumAssignment,
+    copyCompendiumEffectToItem,
+    notifyItemEffectsReady,
+} from "module/activeEffect/compendiumEffectAssignment.ts";
 import { pipe } from "module/util/util.ts";
 import { applyLiveItemModifiers } from "./deprecated/liveItemModifierFallback.ts";
 
@@ -78,10 +81,7 @@ export default class SplittermondItem extends Item {
         await super._onCreate(data, options, userId);
         if (foundryApi.currentUser.id !== userId) return;
         const config = this.#modifierRebuildConfig();
-        if (config) {
-            await this.#rebuildItemModifierEffects(config);
-            await this.#syncCompendiumEffectsWithName();
-        }
+        if (config) await this.#syncEffects(config, compendiumAssignment(this), true);
     }
 
     /** @override */
@@ -89,18 +89,20 @@ export default class SplittermondItem extends Item {
         await super._onUpdate(changed, options, userId);
         if (foundryApi.currentUser.id !== userId) return;
         const config = this.#modifierRebuildConfig();
-        if ("name" in changed) {
-            await this.#syncCompendiumEffectsWithName();
-            if (this.type === "mastery" && config) {
-                //Mastery has item-name dependent effects, so with a name change we need to rebuild.
-                await this.#rebuildItemModifierEffects(config);
-                return;
-            }
+        const renamed = "name" in changed;
+        const assignment = renamed && compendiumAssignment(this);
+        const rebuild = config && ((renamed && this.type === "mastery") || config.rebuildTrigger(changed.system ?? {}));
+        if (rebuild || assignment) await this.#syncEffects(rebuild && config, assignment, false);
+    }
+
+    async #syncEffects(config, assignment, creating) {
+        try {
+            if (creating) await this.#rebuildItemModifierEffects(config);
+            if (assignment) await this.#syncCompendiumEffectsWithName(assignment);
+            if (!creating && config) await this.#rebuildItemModifierEffects(config);
+        } finally {
+            if (assignment) notifyItemEffectsReady(this);
         }
-        if (!config) return;
-        const system = changed.system ?? {};
-        if (!config.rebuildTrigger(system)) return;
-        await this.#rebuildItemModifierEffects(config);
     }
 
     /**
@@ -182,24 +184,11 @@ export default class SplittermondItem extends Item {
         return rebuildModifierEffects(_addModifier, this, config.modifierType, modifierString);
     }
 
-    async #syncCompendiumEffectsWithName() {
-        if (!["strength", "mastery"].includes(this.type)) return;
-
-        const targetUuid = modifiers[this.name.toLowerCase()] ?? null;
-        const staleEffects = this.effects.filter((e) => {
-            const sourceId = e.flags?.core?.sourceId;
-            return !!sourceId && Object.values(modifiers).includes(sourceId) && sourceId !== targetUuid;
-        });
-        for (const effect of staleEffects) {
-            await effect.delete();
-        }
-
-        if (!targetUuid) return;
-
-        const existing = this.effects.find((e) => e.flags?.core?.sourceId === targetUuid);
-        if (existing) return;
+    async #syncCompendiumEffectsWithName({ stale, target }) {
+        for (const effect of stale) await effect.delete();
+        if (!target) return;
 
         const substitutor = pipe(substituteSkill(this.system.skill), substituteName(this.name));
-        await copyCompendiumEffectToItem(this, targetUuid, substitutor);
+        await copyCompendiumEffectToItem(this, target, substitutor);
     }
 }

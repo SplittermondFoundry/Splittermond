@@ -1,7 +1,7 @@
 import { CostModifier } from "./Cost";
 import { type CostExpression, evaluate, syncEvaluate } from "../../modifiers/expressions/cost";
 
-interface SpellCostReductionManagement {
+export interface SpellCostReductionManagement {
     spellCostReduction: SpellCostReductionManager;
     spellEnhancedCostReduction: SpellCostReductionManager;
 }
@@ -86,6 +86,10 @@ class SpellCostModifiers {
     constructor() {
         this.backingMap = new Map();
         this.keyMap = new Map();
+    }
+
+    get size() {
+        return this.backingMap.size;
     }
 
     /**

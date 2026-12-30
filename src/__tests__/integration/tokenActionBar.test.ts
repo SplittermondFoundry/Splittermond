@@ -61,6 +61,25 @@ export function tokenActionBarTests(context: QuenchBatchContext, bar: TokenActio
             await expectDefense(defense);
         }
 
+        async function expectNoIntermediateUpdate(
+            actor: SplittermondActor,
+            update: sinon.SinonSpy,
+            action: () => Promise<unknown>
+        ) {
+            let intermediateUpdates: number | undefined;
+            const hook = foundryApi.hooks.on("preCreateActiveEffect", (effect: FoundryActiveEffect) => {
+                if (effect.actor === actor && effect.type === "modifier" && effect.getFlag("core", "sourceId")) {
+                    intermediateUpdates = update.callCount;
+                }
+            });
+            try {
+                await action();
+                expect(intermediateUpdates, "Before assigning the effect").to.equal(0);
+            } finally {
+                foundryApi.hooks.off("preCreateActiveEffect", hook);
+            }
+        }
+
         function expectRebuiltBonus(actor: SplittermondActor, itemName: string) {
             return passesEventually(() => {
                 const copy = actor.items.find((item) => item.name === itemName);
@@ -150,8 +169,10 @@ export function tokenActionBarTests(context: QuenchBatchContext, bar: TokenActio
                 expect(update.callCount, "Assigning the effect").to.equal(1);
 
                 update.resetHistory();
-                await strength.update({ name: "Schmerzimmunität" });
-                await expectWounds(-100);
+                await expectNoIntermediateUpdate(actor, update, async () => {
+                    await strength.update({ name: "Schmerzimmunität" });
+                    await expectWounds(-100);
+                });
                 expect(update.callCount, "Replacing the effect").to.equal(1);
 
                 update.resetHistory();
@@ -164,6 +185,7 @@ export function tokenActionBarTests(context: QuenchBatchContext, bar: TokenActio
         it(
             "shows the final bonus once when a renamed strength also rebuilds its modifier",
             withActor(async (actor) => {
+                await actor.update({ "system.health.consumed.value": 16 });
                 const [strength] = await actor.createEmbeddedDocuments("Item", [
                     { type: "strength", name: "Schmerzresistenz", system: { modifier: "defense +1" } },
                 ]);
@@ -182,6 +204,9 @@ export function tokenActionBarTests(context: QuenchBatchContext, bar: TokenActio
 
                 await expectDefense(18);
                 expect(actor.woundMalusMod.calculateSync()).to.equal(-100);
+                expect(bar.element.querySelector('[data-skill="acrobatics"] div')?.textContent).to.equal(
+                    actor.skills.acrobatics.value.display
+                );
                 expect(update.callCount, "Assigned and generated bonuses").to.equal(1);
             })
         );
@@ -290,6 +315,40 @@ export function tokenActionBarTests(context: QuenchBatchContext, bar: TokenActio
                 await passesEventually(() => expect(toggle()?.classList.contains("equipped")).to.be.true);
                 await expectDefense(16);
                 expect(update.callCount).to.equal(1);
+
+                update.resetHistory();
+                await weapon.update({ "system.damageType": "fire" });
+                await weapon.update({ "system.costType": "E" });
+                expect(update.callCount, "Unchanged attack display").to.equal(0);
+            })
+        );
+
+        it(
+            "does not recalculate spell costs for unrelated inventory changes but shows cost reductions",
+            withActor(async (actor) => {
+                await actor.createEmbeddedDocuments("Item", [
+                    { type: "spell", name: "Spell", system: { skill: "deathmagic", level: 1, costs: "4V2" } },
+                ]);
+                await using linked = await createTokenFixture(actor, scene, true);
+                await select(linked.token, 16);
+                const costs = () => bar.element.querySelector(".prepare-spell .costs")?.textContent?.trim();
+                expect(costs()).to.match(/^4V2 /);
+                const reads = sandbox.spy(actor.spells[0], "costs", ["get"]);
+
+                await actor.createEmbeddedDocuments("Item", [{ type: "equipment", name: "Rope" }]);
+                expect(reads.get.callCount, "Unchanged spell costs").to.equal(0);
+
+                const [mastery] = await actor.createEmbeddedDocuments("Item", [
+                    {
+                        type: "mastery",
+                        name: "Sparsamer Zauberer",
+                        system: { skill: "deathmagic", level: 1, modifier: "focus.reduction skill=deathmagic 2V1" },
+                    },
+                ]);
+                await passesEventually(() => expect(mastery.effects.find(isGenerated)).to.exist);
+                await passesEventually(() => expect(costs()).to.match(/^2V1 /));
+                await mastery.delete();
+                await passesEventually(() => expect(costs()).to.match(/^4V2 /));
             })
         );
 
@@ -306,6 +365,7 @@ export function tokenActionBarTests(context: QuenchBatchContext, bar: TokenActio
                         await passesEventually(
                             () => expect(source.item.effects.find(isGenerated), "Source bonus").to.exist
                         );
+                        if (assigned) await actor.update({ "system.health.consumed.value": 16 });
                         const strength: object = source.item.toObject();
                         const other = assigned
                             ? { type: "strength", name: "Schmerzresistenz", system: { modifier: "defense +1" } }
@@ -314,11 +374,17 @@ export function tokenActionBarTests(context: QuenchBatchContext, bar: TokenActio
                         await select(linked.token, 16);
                         const update = sandbox.spy(bar, "update");
 
-                        await actor.createEmbeddedDocuments("Item", bonusFirst ? [strength, other] : [other, strength]);
-
-                        await expectRebuiltBonus(actor, source.item.name);
-                        if (assigned)
-                            await passesEventually(() => expect(actor.woundMalusMod.calculateSync()).to.equal(-1));
+                        const create = async () => {
+                            await actor.createEmbeddedDocuments(
+                                "Item",
+                                bonusFirst ? [strength, other] : [other, strength]
+                            );
+                            await expectRebuiltBonus(actor, source.item.name);
+                            if (assigned)
+                                await passesEventually(() => expect(actor.woundMalusMod.calculateSync()).to.equal(-1));
+                        };
+                        if (assigned) await expectNoIntermediateUpdate(actor, update, create);
+                        else await create();
                         await expectDefense(assigned ? 18 : 17);
                         expect(update.callCount, "Mixed item creation and effect replacement").to.equal(1);
                     })

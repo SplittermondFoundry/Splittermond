@@ -8,6 +8,7 @@ import { NpcDataModel } from "./dataModel/NpcDataModel";
 import { Susceptibilities } from "./Susceptibilities";
 import ModifierManager from "./modifiers/modifier-manager";
 import type { BonusGrant } from "./bonusPool";
+import type { SpellCostReductionManagement } from "module/util/costs/spellCostManagement";
 import type { PrimaryCost } from "module/util/costs/PrimaryCost";
 import type { VirtualToken } from "../combat/VirtualToken";
 import type { ItemType } from "module/config/itemTypes";
@@ -40,7 +41,7 @@ declare class SplittermondActor extends Actor {
 
     items: Collection<SplittermondItem>;
 
-    system: CharacterDataModel | NpcDataModel;
+    system: (CharacterDataModel | NpcDataModel) & Partial<SpellCostReductionManagement>;
 
     public readonly skills: Record<SplittermondSkill, Skill>;
     public readonly attacks: Attack[];
