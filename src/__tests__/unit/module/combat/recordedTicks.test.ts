@@ -8,7 +8,7 @@ import {
     skipRecordedTicks,
     turnTickChange,
     unrecordedTurnChange,
-    withinOtherEdit,
+    shouldReconcileTurn,
 } from "module/combat/recordedTicks";
 import { CombatPauseType } from "module/combat";
 
@@ -195,23 +195,33 @@ describe("Recorded combat ticks", () => {
     });
 
     it("protects the pending correction only while another turn stays inside its gap", () => {
-        const edit = { id: "Bero", from: 8, to: 12 };
+        const record = { ranges: [7, 12], edit: { id: "Bero", from: 8, to: 12 } };
 
-        expect(withinOtherEdit(edit, 12, 9, "Ayla")).to.be.true;
-        expect(withinOtherEdit(edit, 9, 12)).to.be.true;
-        expect(withinOtherEdit(edit, 12, 8, "Bero")).to.be.false;
-        expect(withinOtherEdit(edit, 12, 7, "Ayla")).to.be.false;
-        expect(withinOtherEdit(edit, 9, 13)).to.be.false;
+        expect(shouldReconcileTurn(record, 12, 9, { editId: "Ayla" })).to.be.false;
+        expect(shouldReconcileTurn(record, 9, 12)).to.be.false;
+        expect(shouldReconcileTurn(record, 12, 8, { editId: "Bero" })).to.be.true;
+        expect(shouldReconcileTurn(record, 12, 7, { editId: "Ayla" })).to.be.true;
+        expect(shouldReconcileTurn(record, 9, 13)).to.be.true;
     });
 
-    it("retires only the ticks crossed by expiry and keeps unrelated intervals refundable", () => {
-        const record = [0, 3, 5, 9, 11, 15];
-        const expired = unrecordedTurnChange(record, 13, 7, true);
+    it("only accepts the matching correction when the leading tick stays unchanged", () => {
+        const record = { ranges: [7, 12], edit: { id: "Bero", from: 8, to: 12 }, paidThrough: 8 };
 
-        expect(expired).to.deep.equal([0, 3, 5, 7, 13, 15]);
-        expect(defeatTimeDelta(expired ?? null, 7, 13, CombatPauseType.wait)).to.equal(0);
-        expect(defeatTimeDelta(expired ?? null, 7, 5, CombatPauseType.wait)).to.equal(-1);
-        expect(unrecordedTurnChange(record, 13, 7, false)).to.be.null;
+        expect(shouldReconcileTurn(record, 7, 7, { editId: "Bero", editedTick: 8 })).to.be.true;
+        expect(shouldReconcileTurn(record, 7, 7, { editId: "Ayla", editedTick: 8 })).to.be.false;
+        expect(shouldReconcileTurn(record, 7, 7, { editId: "Bero", editedTick: 13 })).to.be.false;
+        const combined = { editId: "Bero", editedTick: 8, combinedDefeat: true };
+        expect(shouldReconcileTurn(record, 9, 9, combined)).to.be.true;
+    });
+
+    it("retires only the ticks crossed in either direction without recording time", () => {
+        const record = [0, 3, 5, 9, 11, 15];
+        const remaining = unrecordedTurnChange(record, 13, 7);
+
+        expect(remaining).to.deep.equal([0, 3, 5, 7, 13, 15]);
+        expect(defeatTimeDelta(remaining ?? null, 7, 13, CombatPauseType.wait)).to.equal(0);
+        expect(defeatTimeDelta(remaining ?? null, 7, 5, CombatPauseType.wait)).to.equal(-1);
+        expect(unrecordedTurnChange(record, 7, 13)).to.deep.equal(remaining);
     });
 
     for (const to of [10, 12]) {
@@ -222,9 +232,14 @@ describe("Recorded combat ticks", () => {
             const lead = turnTickChange({ ranges, edit }, to, 7, { editId: "Ayla" });
 
             expect(lead).to.deep.include({ ranges, edit, paidThrough: 8 });
-            const returned = tickState(lead ?? null);
-            expect(withinOtherEdit(returned.edit, returned.paidThrough ?? 7, to)).to.be.true;
+            expect(shouldReconcileTurn(lead ?? null, 7, to)).to.be.false;
             expect(turnTickChange(lead ?? null, to, 8, { editId: edit.id })).to.deep.equal(ranges);
+            expect(turnTickChange(lead ?? null, 7, 7, { editId: edit.id })).to.deep.include({
+                ranges,
+                paidThrough: 8,
+                edit: null,
+            });
+            expect(turnTickChange({ ranges, edit }, 9, 8, { editId: edit.id })).to.deep.equal(ranges);
             const played = applyStep(lead ?? null, { id: "Ayla", to: 8, delta: 0.5, defeated: false });
             expect(tickState(played).edit).to.be.null;
         });

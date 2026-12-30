@@ -1666,6 +1666,55 @@ export function combatTest(context: QuenchBatchContext) {
             return encounter;
         }
 
+        for (const interim of [7, 9]) {
+            it(
+                `undoes an initiative edit while another combatant still leads on tick ${interim}`,
+                withWorldTime(async () => {
+                    const { combat, first, next, start } = await recoveredCombat();
+                    const { combatant: third } = await createCombatant("Third", combat);
+                    await third.update({ initiative: 20 });
+                    await next.update({ initiative: 13 });
+                    await third.update({ initiative: interim });
+                    await passesEventually(() => expectHighlighted(third));
+
+                    await next.update({ initiative: 8 });
+                    await third.update({ defeated: true });
+
+                    await passesEventually(() => expectHighlighted(next));
+                    await expectElapsedSeconds(start, 0.5);
+                    await next.update({ defeated: true });
+                    await passesEventually(() => expectHighlighted(first));
+                    await expectElapsedSeconds(start, 2.5);
+                })
+            );
+        }
+
+        it(
+            "refunds the earlier ticks when another combatant recovers after a paused recovery",
+            withWorldTime(async () => {
+                const { combat, first, next, start } = await combatAtTicks(7, 8);
+                const { combatant: third } = await createCombatant("Third", combat);
+                await third.update({ initiative: 10 });
+                await next.update({ defeated: true });
+                await third.update({ defeated: true });
+                await combat.addTicks(first.id, 5);
+                await pauseWorldTime.set(true);
+                await third.update({ defeated: false });
+                await passesEventually(() => expectHighlighted(third));
+                await expectElapsedSeconds(start, 2.5);
+
+                await pauseWorldTime.set(false);
+                await next.update({ defeated: false });
+
+                await passesEventually(() => expectHighlighted(next));
+                await expectElapsedSeconds(start, 1.5);
+                await next.update({ defeated: true });
+                await third.update({ defeated: true });
+                await passesEventually(() => expectHighlighted(first));
+                await expectElapsedSeconds(start, 2.5);
+            })
+        );
+
         async function combatAfterStepBelowPaidTick() {
             const encounter = await recoveredCombat();
             const { combat, next, start } = encounter;

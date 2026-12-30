@@ -790,8 +790,13 @@ export function foundryTypeDeclarationsTest(context: QuenchBatchContext) {
 
         (
             [
-                ["type", fields.StringField], //technically ForeignDocument but we don't have that class here
+                ["type", fields.StringField],
                 ["system", fields.ObjectField],
+                ["initiative", fields.NumberField],
+                // ForeignDocumentField is represented by its StringField base here.
+                ["tokenId", fields.StringField],
+                ["sceneId", fields.StringField],
+                ["actorId", fields.StringField],
             ] as const
         ).forEach(([key, type]) => {
             it(`should have a schema property ${key}`, () => {
@@ -830,20 +835,6 @@ export function foundryTypeDeclarationsTest(context: QuenchBatchContext) {
                     typeof TestCombatant.prototype[property as keyof typeof TestCombatant.prototype],
                     `combatant property ${property} is not a boolean`
                 ).to.equal("boolean");
-            });
-        });
-        (
-            [
-                ["initiative", fields.NumberField],
-                ["tokenId", fields.StringField], //ForeignDocumentField but we don't have that class here
-                ["sceneId", fields.StringField], //ForeignDocumentField but we don't have that class here
-                ["actorId", fields.StringField], //ForeignDocumentField but we don't have that class here
-            ] as const
-        ).forEach(([key, type]) => {
-            it(`should have a schema property ${key}`, () => {
-                const schema = Combatant.defineSchema();
-                expect(schema, `Did not find key ${key} in schema`).to.have.property(key);
-                expect(schema[key], `${key} is not of type`).to.be.instanceOf(type);
             });
         });
     });

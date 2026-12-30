@@ -7,7 +7,7 @@ import {
     unrecordedTurnChange,
     turnTickChange,
     tickState,
-    withinOtherEdit,
+    shouldReconcileTurn,
 } from "module/combat/recordedTicks";
 import { FoundryCombat } from "module/api/Combat";
 import { elapsedCombatSeconds } from "module/worldTime/time";
@@ -124,12 +124,15 @@ export default class SplittermondCombat extends FoundryCombat {
         }).catch((error) => console.error("Splittermond | Failed to record combat ticks", error));
     }
 
-    async reconcileTurnChange(previousTick, { skipTicks = false, defeatedAt, editId, fromWorldTime = false } = {}) {
+    async reconcileTurnChange(
+        previousTick,
+        { skipTicks = false, defeatedAt, editId, editedTick, fromWorldTime = false } = {}
+    ) {
         if (!this.started || !this.isActive) return;
         const tick = this.actingTick;
         const unchanged = previousTick === tick;
         const combinedDefeat = skipTicks && defeatedAt != null && tick !== null && defeatedAt < tick;
-        if (unchanged && !(combinedDefeat && editId)) return;
+        if (unchanged && !editId) return;
         // All clients need the edited tick immediately if the last acting combatant was defeated.
         if (tick === null && skipTicks && defeatedAt != null) this.lastActingTick = defeatedAt;
         if (!isFirstActiveGM(foundryApi.currentUser, foundryApi.users)) return;
@@ -145,7 +148,7 @@ export default class SplittermondCombat extends FoundryCombat {
         // A recovery can arrive before the player's preceding round has been recorded.
         await this.#pendingTickWrite;
         const record = this.tickRecord;
-        if (withinOtherEdit(record?.edit, record?.paidThrough ?? previousTick, tick, editId)) return;
+        if (!shouldReconcileTurn(record, previousTick, tick, { editId, editedTick, combinedDefeat })) return;
         if (skipTicks && !combinedDefeat) {
             if (previousTick != null) {
                 this.#queueTickWrite((record) => turnTickChange(record, previousTick, tick, { editId }));
@@ -154,15 +157,11 @@ export default class SplittermondCombat extends FoundryCombat {
         }
         if (fromWorldTime || !recordsCombatTime()) {
             if (unchanged) return;
-            this.#queueTickWrite((record) =>
-                unrecordedTurnChange(record, previousTick ?? this.stoppedTick, tick, fromWorldTime)
-            );
+            this.#queueTickWrite((record) => unrecordedTurnChange(record, previousTick ?? this.stoppedTick, tick));
             return;
         }
         // A combined save skips ticks up to the defeat. Only persist the final intervals.
         const from = skipTicks ? defeatedAt : (previousTick ?? this.stoppedTick);
-        // Undoing an edit and marking defeat together can leave the next combatant on the same tick.
-        if (unchanged && (record?.edit?.id !== editId || record.edit.to !== tick)) return;
         const change = skipTicks ? turnTickChange(record, previousTick, from, { editId }) : undefined;
         const { ranges, paidThrough: paid, edit, step } = tickState(change === undefined ? record : change);
         if (paid != null && tick > from && tick < paid) {
@@ -365,8 +364,13 @@ export default class SplittermondCombat extends FoundryCombat {
             const singleEdit = edited && documents.length === 1 ? documents[0] : null;
             const target = singleEdit ?? previous;
             const defeatedAt = target?.isDefeated && !wasDefeated?.has(target) ? initiativeTick(target) : null;
-            const editId = initiativeTick(singleEdit) != null ? singleEdit.id : undefined;
-            void this.reconcileTurnChange(previousTick, { skipTicks: edited && !recovered, defeatedAt, editId });
+            const editedTick = initiativeTick(singleEdit);
+            void this.reconcileTurnChange(previousTick, {
+                skipTicks: edited && !recovered,
+                defeatedAt,
+                editId: editedTick != null ? singleEdit.id : undefined,
+                editedTick,
+            });
         }
     }
 }

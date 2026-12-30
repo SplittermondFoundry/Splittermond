@@ -35,15 +35,35 @@ function isTickMove(move: TickMove | null | undefined): move is TickMove {
 }
 
 // A different combatant can briefly lead inside the gap without using any of the skipped ticks.
-export function withinOtherEdit(edit: TickMove | null | undefined, from: number | null, to: number, id?: string) {
-    if (!isTickMove(edit) || id === edit.id || from == null) return false;
+function withinOtherEdit(edit: TickMove, from: number, to: number, id?: string) {
+    if (id === edit.id) return false;
     return Math.min(from, to) >= edit.from && Math.max(from, to) <= edit.to;
+}
+
+function tickDetails(record: TickRecord): TickDetails {
+    return record && typeof record === "object" && "ranges" in record ? record : { ranges: record };
+}
+
+export function shouldReconcileTurn(
+    record: TickRecord,
+    from: number | null | undefined,
+    to: number,
+    {
+        editId,
+        editedTick,
+        combinedDefeat = false,
+    }: { editId?: string; editedTick?: number | null; combinedDefeat?: boolean } = {}
+) {
+    const { edit, paidThrough } = tickDetails(record);
+    if (!isTickMove(edit) || from == null) return from !== to;
+    // Undoing a single edit can leave the leader unchanged, including when saving defeat at the same time.
+    if (from === to) return edit.id === editId && (editedTick === edit.from || (combinedDefeat && edit.to === to));
+    return !withinOtherEdit(edit, paidThrough ?? from, to, editId);
 }
 
 // Keep the original intervals for one reversible change. Existing gaps must survive its undo.
 export function tickState(record: TickRecord) {
-    const details: TickDetails =
-        record && typeof record === "object" && "ranges" in record ? record : { ranges: record };
+    const details = tickDetails(record);
     const { edit: change, paidThrough, step } = details;
     const edit = isTickMove(change) ? change : null;
     const original = isRecordedTicks(details.ranges) ? details.ranges : null;
@@ -137,12 +157,12 @@ export function recordedTickRange(
     ];
 }
 
-export function unrecordedTurnChange(record: TickRecord, from: number | undefined, to: number, fromWorldTime: boolean) {
+export function unrecordedTurnChange(record: TickRecord, from: number | undefined, to: number) {
     const { paidThrough, ranges } = tickState(record);
     if (from === to) return ranges;
     if (from == null) return null;
-    // Expiry already consumed the elapsed time. Only retire the crossed part of the recorded intervals.
-    if (to < from) return fromWorldTime ? skipRecordedTicks(ranges, to, paidThrough ?? from) : null;
+    // Expiry and recovery while paused leave earlier, already played ticks refundable.
+    if (to < from) return skipRecordedTicks(ranges, to, paidThrough ?? from);
     if (paidThrough != null && to < paidThrough) return;
     return skipRecordedTicks(ranges, paidThrough ?? from, to);
 }
@@ -158,7 +178,7 @@ export function turnTickChange(
     if (!stopped && edit && to < edit.from && withinOtherEdit(edit, from, edit.from, editId)) {
         return { ...cleared, ranges: original, edit, paidThrough: edit.from };
     }
-    const correcting = edit && edit.id === editId && edit.to === from;
+    const correcting = edit && edit.id === editId;
     const start = correcting ? edit.from : from;
     const previous = correcting ? original : ranges;
     const paid = paidThrough ?? start;
@@ -168,7 +188,7 @@ export function turnTickChange(
     const rewind =
         to < paid &&
         (paidThrough != null || previous?.some((tick, i) => i % 2 === 0 && tick < paid && previous[i + 1] > to));
-    if (stopped || (rewind && (paidThrough == null || step))) {
+    if (stopped || (rewind && (paidThrough == null || step || correcting))) {
         return { ...cleared, ranges: remaining, stoppedAt: stopped ? to : null, paidThrough: rewind ? paid : null };
     }
     if (editId && remaining !== previous) {
