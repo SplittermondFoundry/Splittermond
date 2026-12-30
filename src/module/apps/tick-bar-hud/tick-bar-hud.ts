@@ -97,7 +97,7 @@ export default class TickBarHud extends SplittermondApplication {
         this.viewed = firstApplicableCombat;
         if (this.viewed && this.viewed.started) {
             const combat = this.viewed;
-            this.currentTick = Math.round(combat?.currentTick ?? 0);
+            this.currentTick = Math.round(combat.currentTick ?? 0);
 
             if (isNaN(this.currentTick)) {
                 this.currentTick = 0;
@@ -121,9 +121,9 @@ export default class TickBarHud extends SplittermondApplication {
                 }));
 
             const iniData = combat.turns
-                .filter((combatant) => "initiative" in combatant)
-                .filter((combatant) => combatant.initiative != null && !combatant.isDefeated)
-                .map((combatant) => Math.round(combatant.initiative ?? 0))
+                .flatMap(({ initiative, isDefeated }) =>
+                    initiative == null || isDefeated ? [] : [Math.round(initiative)]
+                )
                 .filter((initiative) => initiative < 9999);
             this.minTick = iniData.length ? Math.min(...iniData) : combat.round == null ? -20 : this.currentTick;
             if (!Number.isFinite(this.minTick) || this.minTick < -100) {

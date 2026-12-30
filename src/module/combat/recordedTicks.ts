@@ -137,6 +137,16 @@ export function recordedTickRange(
     ];
 }
 
+export function unrecordedTurnChange(record: TickRecord, from: number | undefined, to: number, fromWorldTime: boolean) {
+    const { paidThrough, ranges } = tickState(record);
+    if (from === to) return ranges;
+    if (from == null) return null;
+    // Expiry already consumed the elapsed time. Only retire the crossed part of the recorded intervals.
+    if (to < from) return fromWorldTime ? skipRecordedTicks(ranges, to, paidThrough ?? from) : null;
+    if (paidThrough != null && to < paidThrough) return;
+    return skipRecordedTicks(ranges, paidThrough ?? from, to);
+}
+
 export function turnTickChange(
     record: TickRecord,
     from: number,
@@ -144,6 +154,10 @@ export function turnTickChange(
     { editId, stopped }: { editId?: string; stopped?: boolean } = {}
 ): TickRecord | undefined {
     const { original, ranges, edit, paidThrough, step } = tickState(record);
+    // A temporary lead before another combatant's edit leaves its skipped interval reversible.
+    if (!stopped && edit && to < edit.from && withinOtherEdit(edit, from, edit.from, editId)) {
+        return { ...cleared, ranges: original, edit, paidThrough: edit.from };
+    }
     const correcting = edit && edit.id === editId && edit.to === from;
     const start = correcting ? edit.from : from;
     const previous = correcting ? original : ranges;

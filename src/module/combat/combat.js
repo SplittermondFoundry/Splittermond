@@ -4,7 +4,7 @@ import { foundryApi } from "../api/foundryApi";
 import {
     roundTickChange,
     defeatTimeDelta,
-    skipRecordedTicks,
+    unrecordedTurnChange,
     turnTickChange,
     tickState,
     withinOtherEdit,
@@ -124,7 +124,7 @@ export default class SplittermondCombat extends FoundryCombat {
         }).catch((error) => console.error("Splittermond | Failed to record combat ticks", error));
     }
 
-    async reconcileTurnChange(previousTick, { skipTicks = false, defeatedAt, editId } = {}) {
+    async reconcileTurnChange(previousTick, { skipTicks = false, defeatedAt, editId, fromWorldTime = false } = {}) {
         if (!this.started || !this.isActive) return;
         const tick = this.actingTick;
         const unchanged = previousTick === tick;
@@ -145,24 +145,18 @@ export default class SplittermondCombat extends FoundryCombat {
         // A recovery can arrive before the player's preceding round has been recorded.
         await this.#pendingTickWrite;
         const record = this.tickRecord;
-        if (withinOtherEdit(record?.edit, previousTick, tick, editId)) return;
+        if (withinOtherEdit(record?.edit, record?.paidThrough ?? previousTick, tick, editId)) return;
         if (skipTicks && !combinedDefeat) {
             if (previousTick != null) {
                 this.#queueTickWrite((record) => turnTickChange(record, previousTick, tick, { editId }));
             }
             return;
         }
-        if (!recordsCombatTime()) {
+        if (fromWorldTime || !recordsCombatTime()) {
             if (unchanged) return;
-            this.#queueTickWrite((record) => {
-                const from = previousTick ?? this.stoppedTick;
-                const { paidThrough, ranges } = tickState(record);
-                if (from === tick) return ranges;
-                if (from == null || tick < from) return null;
-                // A defeat can undo a free rewind. Only skip the ticks beyond the paid endpoint.
-                if (paidThrough != null && tick < paidThrough) return;
-                return skipRecordedTicks(ranges, paidThrough ?? from, tick);
-            });
+            this.#queueTickWrite((record) =>
+                unrecordedTurnChange(record, previousTick ?? this.stoppedTick, tick, fromWorldTime)
+            );
             return;
         }
         // A combined save skips ticks up to the defeat. Only persist the final intervals.

@@ -1432,21 +1432,26 @@ export function combatTest(context: QuenchBatchContext) {
             sinon.assert.notCalled(render);
         });
 
+        async function timedDefeat(tokenless: boolean) {
+            const encounter = await combatAtTicks(7, 8, tokenless);
+            const [effect] = await encounter.first.actor!.createEmbeddedDocuments("ActiveEffect", [
+                {
+                    name: "Timed defeat",
+                    type: "modifier",
+                    statuses: [foundryApi.defeatedStatusId],
+                    flags: { splittermond: { durationMode: "timed" } },
+                    duration: { value: 1, units: "seconds" },
+                },
+            ]);
+            await passesEventually(() => expectHighlighted(encounter.next));
+            return { ...encounter, effect };
+        }
+
         for (const tokenless of [false, true]) {
             it(
                 `follows timed defeat without changing the clock ${tokenless ? "without" : "with"} a scene token`,
                 withWorldTime(async () => {
-                    const { combat, first, next, start } = await combatAtTicks(7, 8, tokenless);
-                    const [effect] = await first.actor!.createEmbeddedDocuments("ActiveEffect", [
-                        {
-                            name: "Timed defeat",
-                            type: "modifier",
-                            statuses: [foundryApi.defeatedStatusId],
-                            flags: { splittermond: { durationMode: "timed" } },
-                            duration: { value: 1, units: "seconds" },
-                        },
-                    ]);
-                    await passesEventually(() => expectHighlighted(next));
+                    const { combat, first, next, start, effect } = await timedDefeat(tokenless);
 
                     await combat.addTicks(next.id, 5);
 
@@ -1470,6 +1475,58 @@ export function combatTest(context: QuenchBatchContext) {
                     await expectElapsedSeconds(start, 2.5);
                     await first.actor!.deleteEmbeddedDocuments("ActiveEffect", [effect.id]);
                     await expectElapsedSeconds(start, 2.5);
+                })
+            );
+
+            it(
+                `does not charge a second defeat after expiry ${tokenless ? "without" : "with"} a scene token`,
+                withWorldTime(async () => {
+                    const { combat, first, next, actor, start } = await timedDefeat(tokenless);
+                    const [other] = await actor.createEmbeddedDocuments("ActiveEffect", [
+                        {
+                            name: "Four seconds",
+                            type: "modifier",
+                            flags: { splittermond: { durationMode: "timed" } },
+                            duration: { value: 4, units: "seconds" },
+                        },
+                    ]);
+                    await combat.addTicks(next.id, 5);
+                    await passesEventually(() => expectHighlighted(first));
+                    await expectElapsedSeconds(start, 2.5);
+
+                    toggleDefeated(first.id);
+
+                    await passesEventually(() => expectHighlighted(next));
+                    await expectElapsedSeconds(start, 2.5);
+                    expect(actor.effects.get(other.id)?.duration.expired).to.be.false;
+                    toggleDefeated(first.id);
+                    await passesEventually(() => expectHighlighted(first));
+                    await expectElapsedSeconds(start, 2.5);
+                })
+            );
+
+            it(
+                `follows edits to defeat duration ${tokenless ? "without" : "with"} a scene token`,
+                withWorldTime(async () => {
+                    const { combat, first, next, start, effect } = await timedDefeat(tokenless);
+                    await foundryApi.time.set(start + 2);
+                    await passesEventually(() => expectHighlighted(first));
+
+                    await effect.update({ "duration.value": 6 });
+
+                    await passesEventually(() => {
+                        expect(first.isDefeated).to.be.true;
+                        expect(combat.combatant).to.equal(next);
+                        expectHighlighted(next);
+                        expectTrackerTick(8);
+                        expect(tickBar()).to.deep.equal([[next.id, 8]]);
+                    });
+                    await effect.update({ "duration.value": 1 });
+                    await passesEventually(() => {
+                        expectHighlighted(first);
+                        expectTrackerTick(7);
+                    });
+                    await expectElapsedSeconds(start, 2);
                 })
             );
 
@@ -1646,14 +1703,16 @@ export function combatTest(context: QuenchBatchContext) {
                 }
             }
 
-            for (const [edit, paused] of [
-                [10, false],
-                [10, true],
-                [13, false],
-                [13, true],
+            for (const [edit, interim, paused] of [
+                [10, 9, false],
+                [10, 9, true],
+                [13, 9, false],
+                [13, 9, true],
+                [10, 7, false],
+                [13, 7, true],
             ] as const) {
                 it(
-                    `can undo the edit to tick ${edit} after saving another combatant's tick and defeat ${save} ${paused ? "while paused" : "with the clock running"}`,
+                    `can undo the edit to tick ${edit} after saving another combatant's tick ${interim} and defeat ${save} ${paused ? "while paused" : "with the clock running"}`,
                     withWorldTime(async () => {
                         const { combat, first, next, start } = await recoveredCombat();
                         const { combatant: third } = await createCombatant("Third", combat);
@@ -1662,7 +1721,7 @@ export function combatTest(context: QuenchBatchContext) {
                         await expectElapsedSeconds(start, 0.5);
 
                         if (paused) await pauseWorldTime.set(true);
-                        await saveDefeat(edit === 10 ? first : third, 9);
+                        await saveDefeat(edit === 10 ? first : third, interim);
                         if (paused) await pauseWorldTime.set(false);
                         await expectElapsedSeconds(start, 0.5);
 

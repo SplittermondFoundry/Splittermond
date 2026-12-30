@@ -51,8 +51,7 @@ export function initializeCombat(config: (typeof CONFIG)["Combat"]) {
     foundryApi.hooks.on(
         "updateActiveEffect",
         (effect: FoundryActiveEffect, changes: object, options: EffectOptions) => {
-            if ("statuses" in changes) onEffect(effect, options);
-            else if ("disabled" in changes || "transfer" in changes) toggle(effect, options);
+            if ("statuses" in changes || hasDefeated(effect)) onEffect(effect, options);
         }
     );
     setTurnMarker(config);
@@ -72,10 +71,9 @@ export function updateCombatOrder(actor: Actor | null, options: EffectOptions & 
         if (!changed) continue;
         const previousTick = combat.lastActingTick;
         combat.setupTurns();
-        // The clock already changed and timed effects refresh the affected trackers together.
-        if (options.fromWorldTime) continue;
-        void combat.reconcileTurnChange(previousTick);
-        if (!changed.token) refreshTracker = true;
+        void combat.reconcileTurnChange(previousTick, { fromWorldTime: options.fromWorldTime });
+        // Timed effects refresh the affected trackers together.
+        if (!options.fromWorldTime && !changed.token) refreshTracker = true;
     }
     // Foundry already refreshes the tracker for scene tokens.
     if (refreshTracker && options.render !== false) foundryApi.refreshCombatTracker(new Set([actor]));

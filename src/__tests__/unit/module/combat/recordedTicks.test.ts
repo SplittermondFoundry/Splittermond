@@ -7,6 +7,7 @@ import {
     roundTickChange,
     skipRecordedTicks,
     turnTickChange,
+    unrecordedTurnChange,
     withinOtherEdit,
 } from "module/combat/recordedTicks";
 import { CombatPauseType } from "module/combat";
@@ -202,6 +203,32 @@ describe("Recorded combat ticks", () => {
         expect(withinOtherEdit(edit, 12, 7, "Ayla")).to.be.false;
         expect(withinOtherEdit(edit, 9, 13)).to.be.false;
     });
+
+    it("retires only the ticks crossed by expiry and keeps unrelated intervals refundable", () => {
+        const record = [0, 3, 5, 9, 11, 15];
+        const expired = unrecordedTurnChange(record, 13, 7, true);
+
+        expect(expired).to.deep.equal([0, 3, 5, 7, 13, 15]);
+        expect(defeatTimeDelta(expired ?? null, 7, 13, CombatPauseType.wait)).to.equal(0);
+        expect(defeatTimeDelta(expired ?? null, 7, 5, CombatPauseType.wait)).to.equal(-1);
+        expect(unrecordedTurnChange(record, 13, 7, false)).to.be.null;
+    });
+
+    for (const to of [10, 12]) {
+        it(`keeps an edit to tick ${to} reversible when another combatant briefly leads before it`, () => {
+            const ranges = [7, 12];
+            const edit = { id: "Bero", from: 8, to };
+
+            const lead = turnTickChange({ ranges, edit }, to, 7, { editId: "Ayla" });
+
+            expect(lead).to.deep.include({ ranges, edit, paidThrough: 8 });
+            const returned = tickState(lead ?? null);
+            expect(withinOtherEdit(returned.edit, returned.paidThrough ?? 7, to)).to.be.true;
+            expect(turnTickChange(lead ?? null, to, 8, { editId: edit.id })).to.deep.equal(ranges);
+            const played = applyStep(lead ?? null, { id: "Ayla", to: 8, delta: 0.5, defeated: false });
+            expect(tickState(played).edit).to.be.null;
+        });
+    }
 
     it("undoes only the last combatant's free edit without filling an older gap", () => {
         const ranges = [7, 9, 10, 12];
