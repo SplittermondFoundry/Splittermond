@@ -17,8 +17,8 @@ import {
     createItemFixture,
     createTokenFixture,
     useScene,
+    withActiveEffect,
     withActor,
-    worldTimeFixture,
 } from "./fixtures";
 
 export function tokenActionBarTests(context: QuenchBatchContext, bar: TokenActionBar) {
@@ -547,29 +547,24 @@ export function tokenActionBarTests(context: QuenchBatchContext, bar: TokenActio
         );
 
         it(
-            "refuses to advance world time when another actor could lose a timed bonus",
-            withActor(
-                withActor(async (actor, other) => {
-                    await other.createEmbeddedDocuments("ActiveEffect", [timedDefenseBonus()]);
+            "removes an expired bonus from the bar without expiring another actor's bonus",
+            withActiveEffect(
+                timedDefenseBonus(),
+                withActiveEffect(timedDefenseBonus(), async (effect, actor, otherEffect, other) => {
+                    await using linked = await createTokenFixture(actor, scene, true);
+                    await select(linked.token, 19);
+                    expect(other.derivedValues.defense.value.display).to.equal("19");
 
-                    expect(() => worldTimeFixture(actor)).to.throw("isolated");
+                    // Advancing world time would also expire unrelated effects.
+                    await effect.update({ "start.time": effect.start!.time - 61, "duration.expired": true });
+
+                    await expectDefense(16);
+                    expect(effect.duration.expired, "Selected actor's effect").to.be.true;
+                    expect(actor.derivedValues.defense.value.display).to.equal("16");
+                    expect(otherEffect.duration.expired, "Other actor's effect").to.be.false;
+                    expect(other.derivedValues.defense.value.display).to.equal("19");
                 })
             )
-        );
-
-        it(
-            "removes a timed bonus from the bar when the effect expires",
-            withActor(async (actor) => {
-                await using linked = await createTokenFixture(actor, scene, true);
-                await actor.createEmbeddedDocuments("ActiveEffect", [timedDefenseBonus()]);
-                await select(linked.token, 19);
-
-                await using clock = worldTimeFixture(actor);
-                await clock.advance(61);
-
-                await expectDefense(16);
-                expect(actor.derivedValues.defense.value.display).to.equal("16");
-            })
         );
 
         it(

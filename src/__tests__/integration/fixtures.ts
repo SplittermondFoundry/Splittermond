@@ -8,10 +8,7 @@ import type SplittermondItem from "module/item/item";
 import type { QuenchBatchContext, QuenchRegisterBatchFunction } from "@ethaks/fvtt-quench";
 
 declare const ui: { combat: { viewed: foundry.documents.Combat | null } };
-declare const game: {
-    messages: Collection<FoundryChatMessage>;
-    time: { worldTime: number; advance(delta: number): Promise<unknown> };
-};
+declare const game: { messages: Collection<FoundryChatMessage> };
 declare const canvas: { ready: boolean };
 declare const foundry: {
     Game: { connect(): Promise<Socket & { disconnect(): void }> };
@@ -106,20 +103,6 @@ export async function withSocket<R>(fn: (socket: Socket) => Promise<R>): Promise
     } finally {
         socket.disconnect();
     }
-}
-
-export function worldTimeFixture(actor: SplittermondActor) {
-    // Rewinding the clock does not reactivate expired effects on other actors or their tokens.
-    if (foundryApi.collections.actors.some((other) => other !== actor)) {
-        throw new Error("Advancing world time requires an isolated test actor");
-    }
-    const start = game.time.worldTime;
-    return {
-        advance: (seconds: number) => game.time.advance(seconds),
-        async [Symbol.asyncDispose]() {
-            if (game.time.worldTime !== start) await game.time.advance(start - game.time.worldTime);
-        },
-    };
 }
 
 export async function createTokenFixture(actor: SplittermondActor, scene: FoundryScene, actorLink = false) {
