@@ -264,6 +264,29 @@ export function combatTest(context: QuenchBatchContext) {
         return encounter;
     }
 
+    // Quench has one client. Receive the player's outgoing round as the GM.
+    async function advanceAsPlayer(combat: SplittermondCombat, id: string, beforeWrite?: () => Promise<void>) {
+        const update = combat.update.bind(combat);
+        const user = sandbox.stub(foundryApi, "currentUser").get(() => ({ isGM: false }));
+        let round: object | undefined;
+        sandbox.stub(combat, "update").callsFake(async (data, options) => {
+            if ("round" in data) {
+                round = { ...data };
+                user.restore();
+            } else if ("flags.splittermond.recordedTicks" in data) {
+                await beforeWrite?.();
+            }
+            return update(data, options);
+        });
+
+        try {
+            await combat.addTicks(id, 5);
+        } finally {
+            if (!round) user.restore();
+        }
+        return round;
+    }
+
     async function expectElapsedSeconds(start: number, seconds: number) {
         // A tracker render can finish before the GM's queued clock correction.
         await queueWorldTimeChange(async () => {
@@ -1293,31 +1316,29 @@ export function combatTest(context: QuenchBatchContext) {
                 toggleDefeated(next.id);
                 await passesEventually(() => expect(tickBar()).to.deep.equal([[first.id, 7]]));
 
-                // Restore the combatant while the GM's flag write is still in flight.
-                const update = combat.update.bind(combat);
-                const user = sandbox.stub(foundryApi, "currentUser").get(() => ({ isGM: false }));
-                let round: object | undefined;
-                sandbox.stub(combat, "update").callsFake(async (data, options) => {
-                    if ("round" in data) {
-                        // Quench has one client. Receive the player's outgoing round as the GM.
-                        round = { ...data };
-                        user.restore();
-                    } else if ("flags.splittermond.recordedTicks" in data) {
-                        toggleDefeated(next.id);
-                        await passesEventually(() => expectHighlighted(next));
-                    }
-                    return update(data, options);
+                const round = await advanceAsPlayer(combat, first.id, async () => {
+                    toggleDefeated(next.id);
+                    await passesEventually(() => expectHighlighted(next));
                 });
-
-                try {
-                    await combat.addTicks(first.id, 5);
-                } finally {
-                    if (!round) user.restore();
-                }
 
                 expect(round).to.deep.equal({ round: 12, turn: 0 });
                 await passesEventually(() => expect(combat.recordedTicks).to.deep.equal([7, 12]));
                 await passesEventually(() => expect(foundryApi.time.worldTime - start).to.equal(0.5));
+            })
+        );
+
+        it(
+            "keeps the player's actual endpoint when the round is clamped to one",
+            withWorldTime(async () => {
+                const { combat, first, next, start } = await combatAtTicks(-6, -4);
+                await next.update({ defeated: true });
+
+                const round = await advanceAsPlayer(combat, first.id);
+
+                expect(round).to.deep.equal({ round: 1, turn: 0 });
+                await passesEventually(() => expect(combat.recordedTicks).to.deep.equal([-6, -1]));
+                await next.update({ defeated: false });
+                await expectElapsedSeconds(start, 1);
             })
         );
 
@@ -1446,6 +1467,26 @@ export function combatTest(context: QuenchBatchContext) {
             await passesEventually(() => expectHighlighted(encounter.next));
             return { ...encounter, effect };
         }
+
+        it(
+            "never refunds ticks before a player's step when a timed defeat expires during that step",
+            withWorldTime(async () => {
+                const { combat, first, next, start } = await timedDefeat(false);
+                await first.update({ initiative: 10 });
+                await next.update({ initiative: 7 });
+                const { combatant: earlier } = await createCombatant("Earlier", combat);
+                await earlier.update({ initiative: 6, defeated: true });
+
+                await advanceAsPlayer(combat, next.id);
+
+                await passesEventually(() => expectHighlighted(first));
+                await expectElapsedSeconds(start, 2.5);
+                await earlier.update({ defeated: false });
+                await passesEventually(() => expectHighlighted(earlier));
+                await expectElapsedSeconds(start, 1);
+                expect(combat.recordedTicks).to.deep.equal([7, 10]);
+            })
+        );
 
         for (const tokenless of [false, true]) {
             it(

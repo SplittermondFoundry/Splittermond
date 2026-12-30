@@ -34,23 +34,23 @@ foundryApi.hooks.on("combatStart", combatStartHook);
 /**
  * @param {SplittermondCombat} instance
  * @param {{round:number,turn:number}} updateData
- * @param {{worldTime:{delta:number},diff?:boolean,splittermondRecordTicks?:boolean,splittermondRerollFrom?:number,splittermondStepId?:string}} updateOptions
+ * @param {{worldTime:{delta:number},diff?:boolean,splittermondStep?:{to:number,defeated:boolean,id?:string,rerollFrom?:number}}} updateOptions
  */
 function combatRoundHook(instance, updateData, updateOptions) {
     updateData.round = instance.calculateCurrentRound();
     updateData.turn = 0;
     updateOptions.worldTime.delta = instance.recordCombatTime(updateData, updateOptions);
     // Even when the round stays the same, this update may carry elapsed time or clear a player's recorded range.
-    if (updateOptions.worldTime.delta !== 0 || updateOptions.splittermondRecordTicks) updateOptions.diff = false;
+    if (updateOptions.worldTime.delta !== 0 || updateOptions.splittermondStep) updateOptions.diff = false;
 }
 foundryApi.hooks.on("combatRound", combatRoundHook);
 
 // Players can advance the round but cannot write Combat flags. Use the elapsed time of the accepted update.
 foundryApi.hooks.on("updateCombat", (combat, _changes, options) => {
-    if (options.splittermondRecordTicks !== true || !isFirstActiveGM(foundryApi.currentUser, foundryApi.users)) return;
+    if (!options.splittermondStep || !isFirstActiveGM(foundryApi.currentUser, foundryApi.users)) return;
     const delta = options.worldTime?.delta;
     if (!Number.isFinite(delta)) return;
-    combat.recordPlayerTicks(delta, options);
+    combat.recordPlayerTicks(delta, options.splittermondStep);
 });
 
 export default class SplittermondCombat extends FoundryCombat {
@@ -90,28 +90,25 @@ export default class SplittermondCombat extends FoundryCombat {
         const { id, from = null, rerollFrom } = this.#roundStep;
         if (from === to) return 0;
         const delta = recordsCombatTime() ? elapsedCombatSeconds(from, to, CombatPauseType.wait) : 0;
-        const range = roundTickChange(this.tickRecord, {
-            id,
-            to,
-            delta,
-            rerollFrom,
-            defeated: this.defeatedTurns.size > 0,
-        });
+        const step = { id, to, rerollFrom, defeated: this.defeatedTurns.size > 0 };
+        const range = roundTickChange(this.tickRecord, { ...step, delta });
         if (range !== undefined) {
             if (foundryApi.currentUser.isGM) updateData[recordedTicksFlag] = range;
-            else {
-                updateOptions.splittermondRecordTicks = true;
-                if (rerollFrom != null) updateOptions.splittermondRerollFrom = rerollFrom;
-                if (id) updateOptions.splittermondStepId = id;
-            }
+            else updateOptions.splittermondStep = step;
         }
         return delta;
     }
 
-    recordPlayerTicks(delta, { splittermondRerollFrom: rerollFrom, splittermondStepId: id }) {
+    recordPlayerTicks(delta, { id, to, rerollFrom, defeated }) {
         if (id != null && !this.combatants.get(id)) return;
-        const step = { id, to: this.currentTick, delta, rerollFrom, defeated: this.defeatedTurns.size > 0 };
-        this.#queueTickWrite((record) => roundTickChange(record, step));
+        if (!Number.isSafeInteger(to) || Math.max(to, 1) !== this.round || typeof defeated !== "boolean") return;
+        // A timed defeat can expire before updateCombat. Apply that free turn change after the accepted step.
+        const tick = this.actingTick;
+        this.#queueTickWrite((record) => {
+            const next = roundTickChange(record, { id, to, delta, rerollFrom, defeated });
+            if (tick === null || tick === to || next === undefined) return next;
+            return unrecordedTurnChange(next, to, tick);
+        });
     }
 
     #queueTickWrite(change) {

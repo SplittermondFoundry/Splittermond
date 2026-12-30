@@ -32,7 +32,7 @@
 - Zustände auf Stufe 0 werden auf der Tickleiste ausgeblendet und lösen keine Beschreibungsmeldungen oder Makros mehr aus.
 - Das Abrechnen von Fokuskosten auf Zauber-Chatkarten wartet jetzt auf die abgeschlossene Abbuchung.
 - Kampftracker und Tickleiste aktualisieren „Besiegt“ sofort, auch bei mehreren Tokens desselben Akteurs und bei Ausrüstungseffekten ohne Szenentoken. Handlungsfähige Figuren bleiben selbst bei großen Tickabständen vor besiegten Figuren.
-  Auch eine geänderte Effektdauer aktualisiert die Zugreihenfolge. Nach Ablauf von „Besiegt“ zählt eine erneute Niederlage die verstrichene Zeit nicht doppelt.
+  Auch eine geänderte Effektdauer aktualisiert die Zugreihenfolge. Läuft „Besiegt“ während eines Spielerzugs ab, bleibt dessen tatsächlicher Tickbereich für spätere Korrekturen erhalten. Eine erneute Niederlage zählt die verstrichene Zeit nicht doppelt.
 - Initiativewürfe im laufenden Kampf zählen ab dem Tick vor dem Wurf. Auch bei mehreren gleichzeitigen Würfen springt der Kampf dadurch nicht mehr zurück. Vorgegebene Wurfformeln und die Sichtbarkeit der Chatnachricht werden berücksichtigt.
 - Bei der Rückkehr besiegter Figuren und beim Korrigieren des letzten Zugs zählt die Weltzeit nur tatsächlich gespielte Ticks, auch nach dem Neuladen. Eine Initiativekorrektur lässt sich auch zurücknehmen, während eine andere Figur am Zug ist.
   Kehrt eine Figur bei pausierter Uhr zurück, bleiben früher gespielte Ticks für weitere Rückkehrer berücksichtigt. Während der Pause gespielte Züge werden nicht nachträglich gezählt.
