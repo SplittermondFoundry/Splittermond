@@ -7,7 +7,6 @@ declare class SplittermondItem extends Item {
     readonly actor: SplittermondActor;
     type: ItemType;
     prepareActorData(): void;
-    willChangeEffects(changed?: object): boolean;
     system: SplittermondItemDataModelType;
 }
 

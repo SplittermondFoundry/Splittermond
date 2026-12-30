@@ -3,6 +3,8 @@ import { Modifier } from "module/activeEffect";
 import { isGenerated } from "module/activeEffect/effectBuilder";
 import type SplittermondActor from "module/actor/actor";
 import SplittermondCharacterSheet from "module/actor/sheets/character-sheet";
+import type { FoundryActiveEffect } from "module/api/ActiveEffect";
+import { foundryApi } from "module/api/foundryApi";
 import type { FoundryScene } from "module/api/foundryTypes";
 import type TokenActionBar from "module/apps/token-action-bar/token-action-bar";
 import { of } from "module/modifiers/expressions/scalar";
@@ -130,25 +132,31 @@ export function tokenActionBarTests(context: QuenchBatchContext, bar: TokenActio
         it(
             "refreshes once when a strength gains, replaces or loses its assigned compendium effect",
             withActor(async (actor) => {
+                await actor.update({ "system.health.consumed.value": 16 });
                 await using linked = await createTokenFixture(actor, scene, true);
                 await select(linked.token, 16);
                 const update = sandbox.spy(bar, "update");
-                const woundModifier = () => actor.woundMalusMod.calculateSync();
+                const expectWounds = (modifier: number) =>
+                    passesEventually(() => {
+                        expect(actor.woundMalusMod.calculateSync()).to.equal(modifier);
+                        const skill = bar.element.querySelector('[data-skill="acrobatics"] div');
+                        expect(skill?.textContent).to.equal(actor.skills.acrobatics.value.display);
+                    });
 
                 const [strength] = await actor.createEmbeddedDocuments("Item", [
                     { type: "strength", name: "Schmerzresistenz" },
                 ]);
-                await passesEventually(() => expect(woundModifier()).to.equal(-1));
+                await expectWounds(-1);
                 expect(update.callCount, "Assigning the effect").to.equal(1);
 
                 update.resetHistory();
                 await strength.update({ name: "Schmerzimmunität" });
-                await passesEventually(() => expect(woundModifier()).to.equal(-100));
+                await expectWounds(-100);
                 expect(update.callCount, "Replacing the effect").to.equal(1);
 
                 update.resetHistory();
                 await strength.update({ name: "Guard" });
-                await passesEventually(() => expect(woundModifier()).to.equal(0));
+                await expectWounds(0);
                 expect(update.callCount, "Removing the effect").to.equal(1);
             })
         );
@@ -164,7 +172,13 @@ export function tokenActionBarTests(context: QuenchBatchContext, bar: TokenActio
                 await select(linked.token, 17);
                 const update = sandbox.spy(bar, "update");
 
+                const original = strength.effects.find(isGenerated)?.id;
+                expect(original, "Initial bonus").to.exist;
                 await strength.update({ name: "Schmerzimmunität", "system.modifier": "defense +2" });
+
+                await passesEventually(() =>
+                    expect(strength.effects.find(isGenerated)?.id, "Rebuilt bonus").to.exist.and.not.equal(original)
+                );
 
                 await expectDefense(18);
                 expect(actor.woundMalusMod.calculateSync()).to.equal(-100);
@@ -172,58 +186,144 @@ export function tokenActionBarTests(context: QuenchBatchContext, bar: TokenActio
             })
         );
 
-        it(
-            "refreshes once when dropped armor already carries its generated defense bonus",
-            withActor(async (actor) => {
-                await using source = await createItemFixture({
-                    type: "armor",
-                    name: "Mail",
-                    system: { equipped: true, defenseBonus: 2 },
-                });
-                await passesEventually(() => expect(source.item.effects.find(isGenerated), "Source bonus").to.exist);
-                const sheet = new SplittermondCharacterSheet({ document: actor });
-                await using _sheet = closeSheetsAfterTest(sheet);
-                await sheet.render({ force: true });
-                await using linked = await createTokenFixture(actor, scene, true);
-                await select(linked.token, 16);
-                const update = sandbox.spy(bar, "update");
-
-                await sheet._onDropDocument(new DragEvent("drop"), source.item);
-
-                await expectRebuiltBonus(actor, source.item.name);
-                await expectDefense(18);
-                expect(update.callCount, "Item drop and effect replacement").to.equal(1);
-            })
-        );
-
-        for (const bonusFirst of [true, false]) {
+        for (const rename of [false, true]) {
             it(
-                `refreshes once when a copied bonus comes ${bonusFirst ? "before" : "after"} plain equipment in one batch`,
+                `shows the effective strength bonus when compendium assignment is canceled on ${rename ? "rename" : "creation"}`,
                 withActor(async (actor) => {
-                    await using source = await createItemFixture({
-                        type: "strength",
-                        name: "Guard",
-                        system: { modifier: "defense +1" },
+                    const [existing] = rename
+                        ? await actor.createEmbeddedDocuments("Item", [
+                              { type: "strength", name: "Schmerzresistenz", system: { modifier: "defense +1" } },
+                          ])
+                        : [];
+                    if (existing)
+                        await passesEventually(() => expect(actor.woundMalusMod.calculateSync()).to.equal(-1));
+                    await using linked = await createTokenFixture(actor, scene, true);
+                    await select(linked.token, existing ? 17 : 16);
+                    const update = sandbox.spy(bar, "update");
+                    let canceled = false;
+                    const hook = foundryApi.hooks.on("preCreateActiveEffect", (effect: FoundryActiveEffect) => {
+                        if (
+                            effect.actor === actor &&
+                            effect.type === "modifier" &&
+                            effect.getFlag("core", "sourceId")
+                        ) {
+                            canceled = true;
+                            return false;
+                        }
+                        return true;
                     });
+                    try {
+                        if (existing) await existing.update({ name: "Schmerzimmunität", "system.quantity": 2 });
+                        else
+                            await actor.createEmbeddedDocuments("Item", [
+                                { type: "strength", name: "Schmerzresistenz", system: { modifier: "defense +2" } },
+                            ]);
+
+                        await passesEventually(() => expect(canceled, "Compendium effect vetoed").to.be.true);
+                        expect(actor.woundMalusMod.calculateSync()).to.equal(0);
+                        expect(actor.derivedValues.defense.value.display).to.equal("18");
+                        await expectDefense(18);
+                        expect(update.callCount).to.equal(1);
+                    } finally {
+                        foundryApi.hooks.off("preCreateActiveEffect", hook);
+                    }
+                })
+            );
+        }
+
+        for (const drop of [
+            { type: "armor", name: "Mail", system: { equipped: true, defenseBonus: 2 }, defense: 18 },
+            { type: "strength", name: "Schmerzresistenz", system: { modifier: "defense +1" }, defense: 17 },
+        ]) {
+            it(
+                `refreshes once when dropping ${drop.type === "armor" ? "armor with a generated bonus" : "a strength missing its compendium effect"}`,
+                withActor(async (actor) => {
+                    const { defense, ...data } = drop;
+                    await using source = await createItemFixture(data);
                     await passesEventually(
                         () => expect(source.item.effects.find(isGenerated), "Source bonus").to.exist
                     );
-                    const strength: object = source.item.toObject();
-                    const equipment = { type: "equipment", name: "Rope" };
+                    if (drop.type === "strength") {
+                        const assigned = () => source.item.effects.find((effect) => effect.type === "modifier");
+                        await passesEventually(() => expect(assigned()).to.exist);
+                        await source.item.deleteEmbeddedDocuments("ActiveEffect", [assigned()!.id]);
+                    }
+                    const sheet = new SplittermondCharacterSheet({ document: actor });
+                    await using _sheet = closeSheetsAfterTest(sheet);
+                    await sheet.render({ force: true });
                     await using linked = await createTokenFixture(actor, scene, true);
                     await select(linked.token, 16);
                     const update = sandbox.spy(bar, "update");
 
-                    await actor.createEmbeddedDocuments(
-                        "Item",
-                        bonusFirst ? [strength, equipment] : [equipment, strength]
-                    );
+                    await sheet._onDropDocument(new DragEvent("drop"), source.item);
 
                     await expectRebuiltBonus(actor, source.item.name);
-                    await expectDefense(17);
-                    expect(update.callCount, "Mixed item creation and effect replacement").to.equal(1);
+                    if (drop.type === "strength") {
+                        await passesEventually(() => expect(actor.woundMalusMod.calculateSync()).to.equal(-1));
+                    }
+                    await expectDefense(defense);
+                    expect(update.callCount, "Item drop and effect replacement").to.equal(1);
                 })
             );
+        }
+
+        it(
+            "skips unrelated inventory changes and refreshes a weapon toggle without a defense change",
+            withActor(async (actor) => {
+                const [weapon] = await actor.createEmbeddedDocuments("Item", [
+                    {
+                        type: "weapon",
+                        name: "Sword",
+                        system: { equipped: false, skill: "blades", attribute1: "agility", attribute2: "strength" },
+                    },
+                ]);
+                await using linked = await createTokenFixture(actor, scene, true);
+                await select(linked.token, 16);
+                const toggle = () => bar.element.querySelector(`.toggle-equipped[data-item-id="${weapon.id}"]`);
+                expect(toggle()?.classList.contains("equipped")).to.be.false;
+                const update = sandbox.spy(bar, "update");
+
+                await actor.createEmbeddedDocuments("Item", [{ type: "equipment", name: "Rope" }]);
+                expect(update.callCount, "Unchanged bar").to.equal(0);
+                await weapon.update({ "system.equipped": true });
+
+                await passesEventually(() => expect(toggle()?.classList.contains("equipped")).to.be.true);
+                await expectDefense(16);
+                expect(update.callCount).to.equal(1);
+            })
+        );
+
+        for (const bonusFirst of [true, false]) {
+            for (const assigned of [false, true]) {
+                it(
+                    `refreshes once when a copied bonus comes ${bonusFirst ? "before" : "after"} ${assigned ? "an assigned strength" : "plain equipment"} in one batch`,
+                    withActor(async (actor) => {
+                        await using source = await createItemFixture({
+                            type: "strength",
+                            name: "Guard",
+                            system: { modifier: "defense +1" },
+                        });
+                        await passesEventually(
+                            () => expect(source.item.effects.find(isGenerated), "Source bonus").to.exist
+                        );
+                        const strength: object = source.item.toObject();
+                        const other = assigned
+                            ? { type: "strength", name: "Schmerzresistenz", system: { modifier: "defense +1" } }
+                            : { type: "equipment", name: "Rope" };
+                        await using linked = await createTokenFixture(actor, scene, true);
+                        await select(linked.token, 16);
+                        const update = sandbox.spy(bar, "update");
+
+                        await actor.createEmbeddedDocuments("Item", bonusFirst ? [strength, other] : [other, strength]);
+
+                        await expectRebuiltBonus(actor, source.item.name);
+                        if (assigned)
+                            await passesEventually(() => expect(actor.woundMalusMod.calculateSync()).to.equal(-1));
+                        await expectDefense(assigned ? 18 : 17);
+                        expect(update.callCount, "Mixed item creation and effect replacement").to.equal(1);
+                    })
+                );
+            }
         }
 
         it(
