@@ -3,6 +3,7 @@ import { elapsedCombatSeconds, secondsPerTick } from "module/worldTime/time";
 // Pairs of sorted endpoints. A defeat can skip ticks between two recorded steps.
 type RecordedTicks = readonly number[];
 type TickMove = { id: string; from: number; to: number };
+type InitiativeEdit = { editId?: string; editedTick?: number | null };
 type TickDetails = {
     ranges: RecordedTicks | null;
     paidThrough?: number | null;
@@ -40,30 +41,26 @@ function withinOtherEdit(edit: TickMove, from: number, to: number, id?: string) 
     return Math.min(from, to) >= edit.from && Math.max(from, to) <= edit.to;
 }
 
-function tickDetails(record: TickRecord): TickDetails {
-    return record && typeof record === "object" && "ranges" in record ? record : { ranges: record };
-}
-
 export function shouldReconcileTurn(
-    record: TickRecord,
+    { edit, paidThrough, original }: ReturnType<typeof tickState>,
     from: number | null | undefined,
     to: number,
-    {
-        editId,
-        editedTick,
-        combinedDefeat = false,
-    }: { editId?: string; editedTick?: number | null; combinedDefeat?: boolean } = {}
+    { editId, editedTick, combinedDefeat = false }: InitiativeEdit & { combinedDefeat?: boolean } = {}
 ) {
-    const { edit, paidThrough } = tickDetails(record);
-    if (!isTickMove(edit) || from == null) return from !== to;
-    // Undoing a single edit can leave the leader unchanged, including when saving defeat at the same time.
-    if (from === to) return edit.id === editId && (editedTick === edit.from || (combinedDefeat && edit.to === to));
+    if (!edit || from == null) return from !== to;
+    if (from === to) {
+        if (edit.id !== editId || editedTick == null) return false;
+        // A temporary leader can hide a correction to the next turn. Ignore edits beyond the recorded ticks.
+        const end = original ? original[original.length - 1] : edit.to;
+        return combinedDefeat || (to < edit.to && Math.min(editedTick, end) !== Math.min(edit.to, end));
+    }
     return !withinOtherEdit(edit, paidThrough ?? from, to, editId);
 }
 
 // Keep the original intervals for one reversible change. Existing gaps must survive its undo.
 export function tickState(record: TickRecord) {
-    const details = tickDetails(record);
+    const details: TickDetails =
+        record && typeof record === "object" && "ranges" in record ? record : { ranges: record };
     const { edit: change, paidThrough, step } = details;
     const edit = isTickMove(change) ? change : null;
     const original = isRecordedTicks(details.ranges) ? details.ranges : null;
@@ -171,7 +168,7 @@ export function turnTickChange(
     record: TickRecord,
     from: number,
     to: number,
-    { editId, stopped }: { editId?: string; stopped?: boolean } = {}
+    { editId, editedTick, stopped }: InitiativeEdit & { stopped?: boolean } = {}
 ): TickRecord | undefined {
     const { original, ranges, edit, paidThrough, step } = tickState(record);
     // A temporary lead before another combatant's edit leaves its skipped interval reversible.
@@ -179,6 +176,9 @@ export function turnTickChange(
         return { ...cleared, ranges: original, edit, paidThrough: edit.from };
     }
     const correcting = edit && edit.id === editId;
+    if (correcting && from === to && editedTick != null && editedTick > edit.from) {
+        return { ...cleared, ranges: original, edit: { ...edit, to: editedTick }, paidThrough: paidThrough ?? null };
+    }
     const start = correcting ? edit.from : from;
     const previous = correcting ? original : ranges;
     const paid = paidThrough ?? start;

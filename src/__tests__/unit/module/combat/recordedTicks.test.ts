@@ -195,7 +195,7 @@ describe("Recorded combat ticks", () => {
     });
 
     it("protects the pending correction only while another turn stays inside its gap", () => {
-        const record = { ranges: [7, 12], edit: { id: "Bero", from: 8, to: 12 } };
+        const record = tickState({ ranges: [7, 12], edit: { id: "Bero", from: 8, to: 12 } });
 
         expect(shouldReconcileTurn(record, 12, 9, { editId: "Ayla" })).to.be.false;
         expect(shouldReconcileTurn(record, 9, 12)).to.be.false;
@@ -205,14 +205,31 @@ describe("Recorded combat ticks", () => {
     });
 
     it("only accepts the matching correction when the leading tick stays unchanged", () => {
-        const record = { ranges: [7, 12], edit: { id: "Bero", from: 8, to: 12 }, paidThrough: 8 };
+        const record = tickState({ ranges: [7, 12], edit: { id: "Bero", from: 8, to: 12 }, paidThrough: 8 });
 
         expect(shouldReconcileTurn(record, 7, 7, { editId: "Bero", editedTick: 8 })).to.be.true;
         expect(shouldReconcileTurn(record, 7, 7, { editId: "Ayla", editedTick: 8 })).to.be.false;
+        expect(shouldReconcileTurn(record, 7, 7, { editId: "Bero", editedTick: 12 })).to.be.false;
         expect(shouldReconcileTurn(record, 7, 7, { editId: "Bero", editedTick: 13 })).to.be.false;
         const combined = { editId: "Bero", editedTick: 8, combinedDefeat: true };
         expect(shouldReconcileTurn(record, 9, 9, combined)).to.be.true;
     });
+
+    for (const [before, after] of [
+        [12, 10],
+        [10, 12],
+    ]) {
+        it(`resizes the skipped interval from 8–${before} to 8–${after} without losing a paid tick`, () => {
+            const record = { ranges: [7, 12], edit: { id: "Bero", from: 8, to: before }, paidThrough: 8 };
+            const correction = { editId: "Bero", editedTick: after };
+
+            expect(shouldReconcileTurn(tickState(record), 7, 7, correction)).to.be.true;
+            const changed = turnTickChange(record, 7, 7, correction);
+
+            expect(changed).to.deep.include({ edit: { ...record.edit, to: after }, paidThrough: 8 });
+            expect(tickState(changed ?? null).ranges).to.deep.equal(after === 10 ? [7, 8, 10, 12] : [7, 8]);
+        });
+    }
 
     it("retires only the ticks crossed in either direction without recording time", () => {
         const record = [0, 3, 5, 9, 11, 15];
@@ -232,7 +249,7 @@ describe("Recorded combat ticks", () => {
             const lead = turnTickChange({ ranges, edit }, to, 7, { editId: "Ayla" });
 
             expect(lead).to.deep.include({ ranges, edit, paidThrough: 8 });
-            expect(shouldReconcileTurn(lead ?? null, 7, to)).to.be.false;
+            expect(shouldReconcileTurn(tickState(lead ?? null), 7, to)).to.be.false;
             expect(turnTickChange(lead ?? null, to, 8, { editId: edit.id })).to.deep.equal(ranges);
             expect(turnTickChange(lead ?? null, 7, 7, { editId: edit.id })).to.deep.include({
                 ranges,

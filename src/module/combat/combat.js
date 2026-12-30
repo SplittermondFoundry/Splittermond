@@ -142,27 +142,35 @@ export default class SplittermondCombat extends FoundryCombat {
             });
             return;
         }
+        // While another combatant leads, a correction can only skip up to the next active turn.
+        const next = this.turns[1];
+        if (unchanged && !combinedDefeat && editedTick != null && next && !next.isDefeated) {
+            editedTick = Math.min(editedTick, initiativeTick(next) ?? editedTick);
+        }
         // A recovery can arrive before the player's preceding round has been recorded.
         await this.#pendingTickWrite;
         const record = this.tickRecord;
-        if (!shouldReconcileTurn(record, previousTick, tick, { editId, editedTick, combinedDefeat })) return;
+        const state = tickState(record);
+        const correction = { editId, editedTick, combinedDefeat };
+        if (!shouldReconcileTurn(state, previousTick, tick, correction)) return;
         if (skipTicks && !combinedDefeat) {
             if (previousTick != null) {
-                this.#queueTickWrite((record) => turnTickChange(record, previousTick, tick, { editId }));
+                this.#queueTickWrite((record) => turnTickChange(record, previousTick, tick, correction));
             }
-            return;
-        }
-        if (fromWorldTime || !recordsCombatTime()) {
-            if (unchanged) return;
-            this.#queueTickWrite((record) => unrecordedTurnChange(record, previousTick ?? this.stoppedTick, tick));
             return;
         }
         // A combined save skips ticks up to the defeat. Only persist the final intervals.
         const from = skipTicks ? defeatedAt : (previousTick ?? this.stoppedTick);
         const change = skipTicks ? turnTickChange(record, previousTick, from, { editId }) : undefined;
-        const { ranges, paidThrough: paid, edit, step } = tickState(change === undefined ? record : change);
+        const { ranges, paidThrough: paid, edit, step } = change === undefined ? state : tickState(change);
         if (paid != null && tick > from && tick < paid) {
             if (change !== undefined) this.#queueTickWrite(() => change);
+            return;
+        }
+        if (fromWorldTime || !recordsCombatTime()) {
+            this.#queueTickWrite((current) =>
+                unrecordedTurnChange(change === undefined ? current : change, from, tick)
+            );
             return;
         }
         if (paid != null || edit || step || change !== undefined) this.#queueTickWrite(() => ranges);

@@ -1707,25 +1707,39 @@ export function combatTest(context: QuenchBatchContext) {
             return encounter;
         }
 
-        for (const interim of [7, 9]) {
-            it(
-                `undoes an initiative edit while another combatant still leads on tick ${interim}`,
-                withWorldTime(async () => {
-                    const { combat, first, next, start } = await recoveredCombat();
-                    const { combatant: third } = await createCombatant("Third", combat);
-                    await third.update({ initiative: 20 });
-                    await next.update({ initiative: 13 });
-                    await third.update({ initiative: interim });
-                    await passesEventually(() => expectHighlighted(third));
+        async function combatWithInterimTurn(edit: number, interim: number) {
+            const encounter = await recoveredCombat();
+            const { combatant: third } = await createCombatant("Third", encounter.combat);
+            await third.update({ initiative: 20 });
+            await encounter.next.update({ initiative: edit });
+            await third.update({ initiative: interim });
+            await passesEventually(() => expectHighlighted(third));
+            return { ...encounter, third };
+        }
 
-                    await next.update({ initiative: 8 });
+        for (const [edit, interim, correction, seconds] of [
+            [13, 7, 8, 2.5],
+            [13, 9, 8, 2.5],
+            [13, 7, 10, 1.5],
+            [13, 9, 10, 1.5],
+            [10, 7, 13, 0.5],
+            [10, 9, 13, 0.5],
+        ]) {
+            it(
+                correction === 8
+                    ? `undoes an initiative edit while another combatant still leads on tick ${interim}`
+                    : `corrects initiative from ${edit} to ${correction} while another combatant leads on tick ${interim}`,
+                withWorldTime(async () => {
+                    const { first, next, third, start } = await combatWithInterimTurn(edit, interim);
+
+                    await next.update({ initiative: correction });
                     await third.update({ defeated: true });
 
-                    await passesEventually(() => expectHighlighted(next));
+                    await passesEventually(() => expectHighlighted(correction < 12 ? next : first));
                     await expectElapsedSeconds(start, 0.5);
                     await next.update({ defeated: true });
                     await passesEventually(() => expectHighlighted(first));
-                    await expectElapsedSeconds(start, 2.5);
+                    await expectElapsedSeconds(start, seconds);
                 })
             );
         }
@@ -1791,6 +1805,24 @@ export function combatTest(context: QuenchBatchContext) {
                     await combatant.update({ initiative });
                     await combatant.update({ defeated: true });
                 }
+            }
+
+            for (const edit of [10, 13]) {
+                it(
+                    `restores the paid ticks after correcting ${edit} to 8 and saving defeat ${save} while paused on 9`,
+                    withWorldTime(async () => {
+                        const { first, next, third, start } = await combatWithInterimTurn(edit, 9);
+                        await pauseWorldTime.set(true);
+
+                        await saveDefeat(next, 8);
+
+                        await expectElapsedSeconds(start, 0.5);
+                        await pauseWorldTime.set(false);
+                        await third.update({ defeated: true });
+                        await passesEventually(() => expectHighlighted(first));
+                        await expectElapsedSeconds(start, 2);
+                    })
+                );
             }
 
             for (const [edit, interim, paused] of [

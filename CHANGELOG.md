@@ -31,14 +31,11 @@
 - Angsterfüllt erzwingt auf Stufe 0 keine Sicherheitswürfe mehr.
 - Zustände auf Stufe 0 werden auf der Tickleiste ausgeblendet und lösen keine Beschreibungsmeldungen oder Makros mehr aus.
 - Das Abrechnen von Fokuskosten auf Zauber-Chatkarten wartet jetzt auf die abgeschlossene Abbuchung.
-- Kampftracker und Tickleiste aktualisieren „Besiegt“ sofort, auch bei mehreren Tokens desselben Akteurs und bei Ausrüstungseffekten ohne Szenentoken. Handlungsfähige Figuren bleiben selbst bei großen Tickabständen vor besiegten Figuren.
-  Auch eine geänderte Effektdauer aktualisiert die Zugreihenfolge. Läuft „Besiegt“ während eines Spielerzugs ab, bleibt dessen tatsächlicher Tickbereich für spätere Korrekturen erhalten. Eine erneute Niederlage zählt die verstrichene Zeit nicht doppelt.
-- Initiativewürfe im laufenden Kampf zählen ab dem Tick vor dem Wurf. Auch bei mehreren gleichzeitigen Würfen springt der Kampf dadurch nicht mehr zurück. Vorgegebene Wurfformeln und die Sichtbarkeit der Chatnachricht werden berücksichtigt.
-- Bei der Rückkehr besiegter Figuren und beim Korrigieren des letzten Zugs zählt die Weltzeit nur tatsächlich gespielte Ticks, auch nach dem Neuladen. Eine Initiativekorrektur lässt sich auch zurücknehmen, während eine andere Figur am Zug ist.
-  Kehrt eine Figur bei pausierter Uhr zurück, bleiben früher gespielte Ticks für weitere Rückkehrer berücksichtigt. Während der Pause gespielte Züge werden nicht nachträglich gezählt.
-- Solange niemand handeln kann, bleibt die Uhr stehen. Der letzte Tick bleibt auch nach dem Neuladen erhalten, selbst wenn alle Initiativen einzeln gelöscht oder alle Figuren aus dem laufenden Kampf entfernt wurden. Der Wiedereinstieg mit festem Tick kostet keine zusätzliche Zeit. Spieler können ihre Figuren selbst vorrücken oder bereithalten.
-- Die Tickleiste folgt dem Wechsel zwischen Kämpfen derselben Szene und zeigt neue Teilnehmer mit vorgegebenem Tick sofort an.
-- „Abwarten“ und „Bereithalten“ zeigen nur sichtbare, nicht besiegte Figuren. Der Wiedereinstieg erfolgt auch bei einer verborgenen handelnden Figur auf dem aktuellen Tick.
+- Kampftracker und Tickleiste aktualisieren „Besiegt“ sofort, auch bei mehreren Tokens desselben Akteurs und beim Ablauf von Effekten. Handlungsfähige Figuren bleiben vor besiegten Figuren.
+- Bei der Rückkehr besiegter Figuren und bei Initiativekorrekturen zählt die Weltzeit nur tatsächlich gespielte Ticks, auch wenn zwischenzeitlich eine andere Figur am Zug war oder die Uhr pausierte. Kann niemand handeln, bleibt der letzte Tick auch nach dem Neuladen erhalten.
+- Initiativewürfe im laufenden Kampf zählen ab dem Tick vor dem Wurf und berücksichtigen die gewählte Wurfformel und Sichtbarkeit.
+- Die Tickleiste folgt dem Kampfwechsel auf derselben Szene und zeigt neue Teilnehmer mit festem Tick sofort an. „Abwarten“ und „Bereithalten“ zeigen nur sichtbare, handlungsfähige Figuren.
+- Spieler können ihre Figuren selbst vorrücken, bereithalten und auf dem aktuellen Tick wieder einsteigen.
 
 ## 14.3.1
 
