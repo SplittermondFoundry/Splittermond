@@ -31,34 +31,24 @@ export function chatActionFeature(config: ChatMessageConfig) {
         prohibitActionOnChatCard(app, html, data)
     );
 
-    foundryApi.socket.on(socketEvent, (data) => {
-        if (!(
-            data &&
-            typeof data === "object" &&
-            "type" in data &&
-            "messageId" in data &&
-            typeof data.messageId === "string" &&
-            "userId" in data
-        )) {
+    foundryApi.socket.on(socketEvent, async (data) => {
+        if (!data || typeof data !== "object" || !("type" in data) || data.type !== "chatAction") return;
+        if (!("messageId" in data) || typeof data.messageId !== "string" || !("userId" in data)) {
             console.debug("Splittermond | Received invalid socket event data", data);
-            return Promise.resolve();
+            return;
         }
-        if (data.type === "chatAction") {
-            if (!foundryApi.currentUser.isGM) {
-                console.debug("Splittermond | Discarded chat action event, due to not being the GM", data);
-                return Promise.resolve();
-            }
-            const isResponsibleGM = isFirstActiveGM(foundryApi.currentUser, foundryApi.users);
-            if (!isResponsibleGM) {
-                console.debug("Splittermond | Discarded chatAction event, due to not being the responsible GM", data);
-                return Promise.resolve();
-            }
+        if (!foundryApi.currentUser.isGM) {
+            console.debug("Splittermond | Discarded chat action event, due to not being the GM", data);
+            return;
+        }
+        if (!isFirstActiveGM(foundryApi.currentUser, foundryApi.users)) {
+            console.debug("Splittermond | Discarded chatAction event, due to not being the responsible GM", data);
+            return;
+        }
 
-            const { messageId, userId } = data;
-            console.debug(`Splittermond | Handling chat action event from ${userId}`, data);
-            return handleChatAction(data, messageId);
-        }
-        return Promise.resolve();
+        const { messageId, userId } = data;
+        console.debug(`Splittermond | Handling chat action event from ${userId}`, data);
+        await handleChatAction(data, messageId);
     });
 
     config.documentClass = SplittermondChatMessage;

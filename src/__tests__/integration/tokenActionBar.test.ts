@@ -324,6 +324,48 @@ export function tokenActionBarTests(context: QuenchBatchContext, bar: TokenActio
         );
 
         it(
+            "ignores a bonus to a trained magic school without spells",
+            withActor(async (actor) => {
+                await actor.update({ "system.skills.deathmagic.points": 3 });
+                await using linked = await createTokenFixture(actor, scene, true);
+                await select(linked.token, 16);
+                const update = sandbox.spy(bar, "update");
+                const initial = actor.skills.deathmagic.value.display;
+
+                await actor.createEmbeddedDocuments("Item", [
+                    { type: "strength", name: "Affinity", system: { modifier: "deathmagic +1" } },
+                ]);
+
+                await expectRebuiltBonus(actor, "Affinity");
+                expect(actor.skills.deathmagic.value.display).not.to.equal(initial);
+                expect(update.callCount, "No spell header to update").to.equal(0);
+            })
+        );
+
+        it(
+            "updates the spell header when an item changes the school bonus",
+            withActor(async (actor) => {
+                await actor.createEmbeddedDocuments("Item", [
+                    { type: "spell", name: "Spell", system: { skill: "deathmagic", level: 1 } },
+                ]);
+                await using linked = await createTokenFixture(actor, scene, true);
+                await select(linked.token, 16);
+                const header = () => bar.element.querySelector(".spell-header h3")?.textContent;
+                const initial = header();
+                expect(initial).to.contain(`(${actor.skills.deathmagic.value.display})`);
+
+                await actor.createEmbeddedDocuments("Item", [
+                    { type: "strength", name: "Affinity", system: { modifier: "deathmagic +1" } },
+                ]);
+
+                await passesEventually(() => {
+                    expect(header()).not.to.equal(initial);
+                    expect(header()).to.contain(`(${actor.skills.deathmagic.value.display})`);
+                });
+            })
+        );
+
+        it(
             "does not recalculate spell costs for unrelated inventory changes but shows cost reductions",
             withActor(async (actor) => {
                 await actor.createEmbeddedDocuments("Item", [

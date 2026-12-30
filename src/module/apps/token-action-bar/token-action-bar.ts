@@ -142,21 +142,10 @@ export default class TokenActionBar extends SplittermondApplication {
     }
 
     private itemData(currentActor: SplittermondActor) {
-        const skills = {
-            general: splittermond.skillGroups.general
-                .filter(
-                    (skillId) =>
-                        ["acrobatics", "athletics", "determination", "stealth", "perception", "endurance"].includes(
-                            skillId
-                        ) || currentActor.skills[skillId].points > 0
-                )
-                .map((skillId) => currentActor.skills[skillId])
-                .map((skill) => this.toTokenBarSkill(skill)),
-            magic: splittermond.skillGroups.magic
-                .filter((skillId) => currentActor.skills[skillId].points > 0)
-                .map((skillId) => currentActor.skills[skillId])
-                .map((skill) => this.toTokenBarSkill(skill)),
-        };
+        const essential: readonly SplittermondSkill[] = splittermond.skillGroups.essential;
+        const general = splittermond.skillGroups.general
+            .filter((skillId) => essential.includes(skillId) || currentActor.skills[skillId].points > 0)
+            .map((skillId) => this.toTokenBarSkill(currentActor.skills[skillId]));
 
         const attacks = currentActor.attacks.map((attack) => {
             const { id, img, name, skill, weaponSpeed, range, damage, isPrepared, featureList } = attack.toObject();
@@ -184,7 +173,7 @@ export default class TokenActionBar extends SplittermondApplication {
                 system: { equipped: "equipped" in system && !!system.equipped },
             }));
 
-        return { skills, attacks, weapons } satisfies TokenActionBarTemplateData;
+        return { general, attacks, weapons };
     }
 
     // An item and its effects can arrive in separate requests. Compare the displayed values
@@ -201,14 +190,14 @@ export default class TokenActionBar extends SplittermondApplication {
     }
 
     private spellValues(actor: SplittermondActor) {
-        if (!actor.spells.length) return;
+        const spells = actor.spells.filter((spell) => actor.skills[spell.system.skill]);
+        if (!spells.length) return;
         const { focus, spellCostReduction, spellEnhancedCostReduction } = actor.system;
-        const spells = actor.spells.filter((spell) => spell.skill);
-        const skills = new Set(spells.map((spell) => spell.skill));
+        const skills = new Set(spells.map((spell) => spell.system.skill));
         // Spell edits refresh the bar directly. Other items can change focus, skill values and reductions.
         return [
             focus.available.value,
-            Array.from(skills, (skill) => skill.value.display),
+            Array.from(skills, (id) => actor.skills[id].value.display),
             spellCostReduction?.modifiers.size ? spells.map((spell) => spell.costs) : undefined,
             spellEnhancedCostReduction?.modifiers.size ? spells.map((spell) => spell.enhancementCosts) : undefined,
         ];
@@ -242,7 +231,12 @@ export default class TokenActionBar extends SplittermondApplication {
             data.actorId = this._currentActor.id;
             data.img = this._currentActor.isToken ? this._currentActor.token.texture.src : this._currentActor.img;
             const items = this.itemData(currentActor);
-            data.skills = items.skills;
+            data.skills = {
+                general: items.general,
+                magic: splittermond.skillGroups.magic
+                    .filter((skillId) => currentActor.skills[skillId].points > 0)
+                    .map((skillId) => this.toTokenBarSkill(currentActor.skills[skillId])),
+            };
             data.attacks = items.attacks;
             data.weapons = items.weapons;
             this.lastItemValues = this.itemValues(currentActor, items);
