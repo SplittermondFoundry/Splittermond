@@ -15,6 +15,7 @@ import type SplittermondWeaponItem from "module/item/weapon";
 import { AttackRollMessage } from "module/util/chat/rollMessages/attackChatMessage/AttackRollMessage";
 import type { AttackCheckReport } from "module/util/chat/rollMessages/attackChatMessage/interfaces";
 import type { DamageMessage } from "module/util/chat/damageChatMessage/DamageMessage";
+import sinon from "sinon";
 
 declare const game: any;
 declare const Hooks: Hooks;
@@ -342,6 +343,23 @@ export function chatActionFeatureTest(context: QuenchBatchContext) {
             );
         }
     });
+    it("ignores item notifications but reports malformed chat actions on the system socket", async () => {
+        await withSocket(async (sender) => {
+            const ready = { type: "itemEffectsReady", itemUuid: crypto.randomUUID() };
+            const invalid = { type: "chatAction", userId: crypto.randomUUID() };
+            const debug = sinon.spy(console, "debug");
+            try {
+                sender.emit("system.splittermond", ready);
+                sender.emit("system.splittermond", invalid);
+
+                await passesEventually(() => expect(debug.calledWith(sinon.match.string, invalid)).to.be.true);
+                expect(debug.calledWith(sinon.match.string, ready), "Item notification logged by chat").to.be.false;
+            } finally {
+                debug.restore();
+            }
+        });
+    });
+
     describe("chat feature API tests", () => {
         let renderCallbackId: number | undefined;
         afterEach(() => {

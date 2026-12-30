@@ -163,6 +163,20 @@ export function dataModelTest(context: QuenchBatchContext) {
         });
 
         it(
+            "preserves the synthetic actor UUID when restoring an unlinked token",
+            withUnlinkedToken(async (token) => {
+                const original = token.actor;
+                await original.update({ name: "Local name" });
+
+                const restored = await token.delta!.restore();
+
+                expect(restored).to.equal(token.actor);
+                expect(restored.uuid).to.equal(original.uuid);
+                expect(restored.name).to.equal(foundryApi.getActor(original.id)?.name);
+            })
+        );
+
+        it(
             "should get a token by id and scene",
             withUnlinkedToken(async (sampleToken) => {
                 const sceneId = sampleToken.parent.id;

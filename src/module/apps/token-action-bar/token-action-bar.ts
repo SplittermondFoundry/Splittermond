@@ -1,4 +1,7 @@
 import { foundryApi } from "module/api/foundryApi";
+import { compendiumAssignment, onItemEffectsReady } from "module/activeEffect/compendiumEffectAssignment";
+import type { User } from "module/api/foundryTypes";
+import type { FoundryActiveEffect } from "module/api/ActiveEffect";
 import { settings } from "module/settings";
 import {
     ApplicationContextOptions,
@@ -53,6 +56,8 @@ settings
 
 export default class TokenActionBar extends SplittermondApplication {
     private _currentActor: SplittermondActor | null;
+    private updatePending = false;
+    private lastItemValues?: string;
     static PARTS = {
         app: {
             template: `${TEMPLATE_BASE_PATH}/apps/action-bar.hbs`,
@@ -100,7 +105,11 @@ export default class TokenActionBar extends SplittermondApplication {
     }
 
     async update() {
+        // A batch fires one hook per document. Read the latest speaker and values once.
+        if (this.updatePending) return;
+        this.updatePending = true;
         setTimeout(async () => {
+            this.updatePending = false;
             if (!showActionBarGetter()) {
                 this._currentActor = null;
                 await this.render(true);
@@ -132,6 +141,74 @@ export default class TokenActionBar extends SplittermondApplication {
         }, 100);
     }
 
+    private itemData(currentActor: SplittermondActor) {
+        const essential: readonly SplittermondSkill[] = splittermond.skillGroups.essential;
+        const general = splittermond.skillGroups.general
+            .filter((skillId) => essential.includes(skillId) || currentActor.skills[skillId].points > 0)
+            .map((skillId) => this.toTokenBarSkill(currentActor.skills[skillId]));
+
+        const attacks = currentActor.attacks.map((attack) => {
+            const { id, img, name, skill, weaponSpeed, range, damage, isPrepared, featureList } = attack.toObject();
+            return {
+                id,
+                img,
+                name,
+                damage,
+                isPrepared,
+                skill: { label: skill.label, value: skill.value },
+                weaponSpeed,
+                range: `${range}`,
+                featureList,
+            };
+        });
+
+        const weapons = currentActor.items
+            .filter((item) => ["weapon", "shield"].includes(item.type))
+            .sort((a, b) => a.sort - b.sort)
+            .map(({ id, name, img, type, system }) => ({
+                _id: id,
+                name,
+                img,
+                type,
+                system: { equipped: "equipped" in system && !!system.equipped },
+            }));
+
+        return { general, attacks, weapons };
+    }
+
+    // An item and its effects can arrive in separate requests. Compare the displayed values
+    // without assuming that a follow-up effect will be created.
+    private itemValues(actor: SplittermondActor, items = this.itemData(actor)) {
+        const { defense, bodyresist, mindresist } = actor.derivedValues;
+        return JSON.stringify([
+            defense.value.display,
+            bodyresist.value.display,
+            mindresist.value.display,
+            items,
+            this.spellValues(actor),
+        ]);
+    }
+
+    private spellValues(actor: SplittermondActor) {
+        const spells = actor.spells.filter((spell) => actor.skills[spell.system.skill]);
+        if (!spells.length) return;
+        const { focus, spellCostReduction, spellEnhancedCostReduction } = actor.system;
+        const skills = new Set(spells.map((spell) => spell.system.skill));
+        // Spell edits refresh the bar directly. Other items can change focus, skill values and reductions.
+        return [
+            focus.available.value,
+            Array.from(skills, (id) => actor.skills[id].value.display),
+            spellCostReduction?.modifiers.size ? spells.map((spell) => spell.costs) : undefined,
+            spellEnhancedCostReduction?.modifiers.size ? spells.map((spell) => spell.enhancementCosts) : undefined,
+        ];
+    }
+
+    updateForItem(spellChanged: boolean) {
+        const actor = this._currentActor;
+        if (actor && !this.updatePending && (spellChanged || this.itemValues(actor) !== this.lastItemValues))
+            this.update();
+    }
+
     private get hotbar() {
         const hotbar: HTMLElement | null = document.querySelector("#hotbar");
         return new ElementToggler(hotbar);
@@ -153,35 +230,16 @@ export default class TokenActionBar extends SplittermondApplication {
             data.name = this._currentActor.isToken ? this._currentActor.token.name : this._currentActor.name;
             data.actorId = this._currentActor.id;
             data.img = this._currentActor.isToken ? this._currentActor.token.texture.src : this._currentActor.img;
+            const items = this.itemData(currentActor);
             data.skills = {
-                general: splittermond.skillGroups.general
-                    .filter(
-                        (skillId) =>
-                            ["acrobatics", "athletics", "determination", "stealth", "perception", "endurance"].includes(
-                                skillId
-                            ) || currentActor.skills[skillId].points > 0
-                    )
-                    .map((skillId) => currentActor.skills[skillId])
-                    .map((skill) => this.toTokenBarSkill(skill)),
+                general: items.general,
                 magic: splittermond.skillGroups.magic
                     .filter((skillId) => currentActor.skills[skillId].points > 0)
-                    .map((skillId) => currentActor.skills[skillId])
-                    .map((skill) => this.toTokenBarSkill(skill)),
+                    .map((skillId) => this.toTokenBarSkill(currentActor.skills[skillId])),
             };
-
-            data.attacks = this._currentActor.attacks
-                .map((a) => a.toObject())
-                .map((a) => ({
-                    ...a,
-                    skill: { label: a.skill.label, value: a.skill.value },
-                    weaponSpeed: `${a.weaponSpeed}`,
-                    range: `${a.range}`,
-                }));
-
-            data.weapons = this._currentActor.items
-                .filter((item) => ["weapon", "shield"].includes(item.type))
-                .sort((a, b) => a.sort - b.sort)
-                .map((w) => w.toObject());
+            data.attacks = items.attacks;
+            data.weapons = items.weapons;
+            this.lastItemValues = this.itemValues(currentActor, items);
 
             data.spells = this._currentActor.spells
                 .filter((spell: SplittermondSpellItem) => spell.skill && spell.skill.id)
@@ -342,31 +400,85 @@ export async function initTokenActionBar(splittermond: Record<string, unknown>) 
     theInstance = new TokenActionBar();
     splittermond.tokenActionBar = theInstance;
 
-    type Controlled = unknown;
-    foundryApi.hooks.on("controlToken", (__: TokenDocument, ___: Controlled) => {
+    foundryApi.hooks.on("controlToken", () => {
         theInstance?.update();
     });
 
-    type Updates = unknown;
-    foundryApi.hooks.on("updateActor", (actor: SplittermondActor, __: Updates) => {
-        if (actor.id === theInstance?.currentActor?.id) theInstance?.update();
+    foundryApi.hooks.on("updateToken", (token: TokenDocument, changed: object) => {
+        if (!("actorLink" in changed || "actorId" in changed) || !showActionBarGetter()) return;
+        const speaker = foundryApi.getSpeaker({});
+        if (token.id === speaker.token && token.parent.id === speaker.scene) theInstance?.update();
     });
 
-    type Scene = unknown;
-    foundryApi.hooks.on("updateToken", (__: Scene, token: TokenDocument, ___: Updates) => {
-        if (token._id == theInstance?.currentActor?.id) theInstance?.update();
+    function affectsCurrentActor(actor: Actor | null) {
+        const current = theInstance?.currentActor;
+        if (!actor || !current) return false;
+        // Restoring a token's delta replaces its actor but keeps the token-specific UUID.
+        return actor.uuid === current.uuid || (current.isToken && actor === foundryApi.getActor(current.id));
+    }
+
+    const assigning = new Map<string, { actor: Actor; userId: string }>();
+    let checkingItems = false;
+    let spellChanged = false;
+
+    // A batch can include other items before the one that assigns an effect.
+    function checkItems() {
+        if (checkingItems) return;
+        checkingItems = true;
+        queueMicrotask(() => {
+            checkingItems = false;
+            for (const { actor } of assigning.values()) if (affectsCurrentActor(actor)) return;
+            theInstance?.updateForItem(spellChanged);
+            spellChanged = false;
+        });
+    }
+
+    function finishAssignment(uuid: string) {
+        const pending = assigning.get(uuid);
+        if (!pending) return;
+        assigning.delete(uuid);
+        if (affectsCurrentActor(pending.actor)) checkItems();
+    }
+    onItemEffectsReady(finishAssignment);
+    foundryApi.hooks.on("userConnected", (user: User, connected: boolean) => {
+        if (connected) return;
+        for (const [uuid, pending] of assigning) {
+            if (user.id === pending.userId) finishAssignment(uuid);
+        }
     });
 
-    foundryApi.hooks.on("updateItem", (source, __: SplittermondItem) => {
-        if (source?.parent?.id == theInstance?.currentActor?.id) theInstance?.update();
-    });
+    function updateForItem(item: SplittermondItem, userId?: string) {
+        if (!affectsCurrentActor(item.actor)) return;
+        if (userId && compendiumAssignment(item)) {
+            assigning.set(item.uuid, { actor: item.actor, userId });
+        }
+        // Spell edits can also change text and icons outside the calculated item values.
+        if (item.type === "spell") spellChanged = true;
+        checkItems();
+    }
 
-    foundryApi.hooks.on("createItem", (source, __: SplittermondItem) => {
-        if (source?.parent?.id === theInstance?.currentActor?.id) theInstance?.update();
-    });
+    function updateForEffect(effect: FoundryActiveEffect) {
+        if (!affectsCurrentActor(effect.actor)) return;
+        if (effect.item) checkItems();
+        else theInstance?.update();
+    }
 
-    foundryApi.hooks.on("deleteItem", (source, __: SplittermondItem) => {
-        if (source?.parent?.id == theInstance?.currentActor?.id) theInstance?.update();
+    foundryApi.hooks.on("updateActor", (actor: Actor) => {
+        if (affectsCurrentActor(actor)) theInstance?.update();
     });
+    foundryApi.hooks.on("createItem", (item: SplittermondItem, _options: object, userId: string) =>
+        updateForItem(item, userId)
+    );
+    foundryApi.hooks.on("updateItem", (item: SplittermondItem, changed: object, _options: object, userId: string) =>
+        updateForItem(item, "name" in changed ? userId : undefined)
+    );
+    foundryApi.hooks.on("deleteItem", (item: SplittermondItem) => {
+        assigning.delete(item.uuid);
+        updateForItem(item);
+    });
+    foundryApi.hooks.on("createActiveEffect", updateForEffect);
+    foundryApi.hooks.on("updateActiveEffect", updateForEffect);
+    foundryApi.hooks.on("deleteActiveEffect", updateForEffect);
+
     return theInstance.update();
 }

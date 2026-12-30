@@ -10,7 +10,19 @@ import type { QuenchBatchContext, QuenchRegisterBatchFunction } from "@ethaks/fv
 declare const ui: { combat: { viewed: foundry.documents.Combat | null } };
 declare const game: { messages: Collection<FoundryChatMessage> };
 declare const canvas: { ready: boolean };
-declare const foundry: { Game: { connect(): Promise<Socket & { disconnect(): void }> } };
+declare const foundry: {
+    Game: { connect(): Promise<Socket & { disconnect(): void }> };
+    documents: {
+        collections: {
+            CompendiumCollection: {
+                createCompendium(data: { type: "Actor"; label: string }): Promise<{
+                    collection: string;
+                    deleteCompendium(): Promise<void>;
+                }>;
+            };
+        };
+    };
+};
 declare const Scene: FoundryScene;
 declare const User: User & FoundryDocument;
 
@@ -19,6 +31,21 @@ export type BatchRegistrar = (name: string, batch: QuenchRegisterBatchFunction) 
 export async function createActor() {
     const actor = await Actor.create({ type: "character", name: `Test Actor${nextId()}` });
     return actor as SplittermondActor;
+}
+
+export async function createActorPackFixture() {
+    const pack = await foundry.documents.collections.CompendiumCollection.createCompendium({
+        type: "Actor",
+        label: `Test Actor Pack ${nextId()}`,
+    });
+    return {
+        createActor: (id: string) =>
+            foundryApi.createActor(
+                { _id: id, type: "character", name: "Pack Actor" },
+                { pack: pack.collection, keepId: true }
+            ),
+        [Symbol.asyncDispose]: () => pack.deleteCompendium(),
+    };
 }
 
 export async function createItemFixture(data: object) {
@@ -78,12 +105,12 @@ export async function withSocket<R>(fn: (socket: Socket) => Promise<R>): Promise
     }
 }
 
-async function createToken(actor: SplittermondActor, scene: FoundryScene) {
-    return (
+export async function createTokenFixture(actor: SplittermondActor, scene: FoundryScene, actorLink = false) {
+    const token = (
         await scene.createEmbeddedDocuments("Token", [
             {
                 type: "base",
-                actorLink: false,
+                actorLink,
                 actorId: actor.id,
                 // Center fixture tokens to avoid camera jumps toward the scene's upper-left corner.
                 x: scene.dimensions.width / 2,
@@ -91,6 +118,12 @@ async function createToken(actor: SplittermondActor, scene: FoundryScene) {
             },
         ])
     )[0] as TokenDocument;
+    return {
+        token,
+        async [Symbol.asyncDispose]() {
+            await scene.deleteEmbeddedDocuments("Token", [token.id]);
+        },
+    };
 }
 
 export function withActor<P extends Array<any>, R>(
@@ -195,12 +228,8 @@ export function withPlayer<P extends Array<any>, R>(fn: (player: User, ...args: 
 export function withUnlinkedToken<P extends unknown[], R>(fn: (token: TokenDocument, ...args: P) => Promise<R>) {
     return withScene(
         withActor(async (actor, scene, ...args: P) => {
-            const token = await createToken(actor, scene);
-            try {
-                return await fn(token, ...args);
-            } finally {
-                await scene.deleteEmbeddedDocuments("Token", [token.id]);
-            }
+            await using fixture = await createTokenFixture(actor, scene);
+            return await fn(fixture.token, ...args);
         })
     );
 }
