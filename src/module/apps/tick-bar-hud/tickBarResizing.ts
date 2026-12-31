@@ -8,28 +8,37 @@ import { foundryApi } from "../../api/foundryApi";
 export const foundryUISelectors = {
     sidebar: "#sidebar",
     sidebarContent: "#sidebar-content",
-    sidebarButtons: "#sidebar menu button",
-    sidebarExpansionToggle: "#sidebar menu button.collapse[data-action='toggleState']",
     controlPanel: "#ui-left-column-1",
 } as const;
 
 export function initMaxWidthTransitionForTickBarHud(tickBarHud: SplittermondApplication) {
-    // Initial positioning
-    positionTickBarHudBetweenElements(tickBarHud);
-    // Reuse the empirically determined sidebar transition delays from the live listeners below.
-    window.setTimeout(() => positionTickBarHudBetweenElements(tickBarHud), 300);
-    window.setTimeout(() => positionTickBarHudBetweenElements(tickBarHud), 800);
+    let pendingFrame: number | undefined;
+    function schedulePosition() {
+        pendingFrame ??= requestAnimationFrame(() => {
+            pendingFrame = undefined;
+            positionTickBarHudBetweenElements(tickBarHud);
+        });
+    }
 
-    foundryApi.hooks.on("splittermond.tickBarHudRendered", (app: SplittermondApplication) =>
-        positionTickBarHudBetweenElementsImmediately(app)
+    schedulePosition();
+    // Foundry may still be restoring the sidebar during startup.
+    const startupTimers = [300, 800].map((delay) => window.setTimeout(schedulePosition, delay));
+    const rendered = "splittermond.tickBarHudRendered";
+    const hookId = foundryApi.hooks.on(rendered, positionTickBarHudBetweenElements);
+    window.addEventListener("resize", schedulePosition);
+    const stopObserving = observeSidebar(tickBarHud.element.ownerDocument, schedulePosition);
+
+    tickBarHud.addEventListener(
+        "close",
+        () => {
+            stopObserving?.();
+            window.removeEventListener("resize", schedulePosition);
+            foundryApi.hooks.off(rendered, hookId);
+            startupTimers.forEach((timer) => window.clearTimeout(timer));
+            if (pendingFrame !== undefined) cancelAnimationFrame(pendingFrame);
+        },
+        { once: true }
     );
-
-    // Listen for window resize
-    window.addEventListener("resize", () => positionTickBarHudBetweenElements(tickBarHud));
-
-    initSidebarToggleListener(tickBarHud);
-    initSidebarExpansionListener(tickBarHud);
-    initSidebarMutationObserver(tickBarHud);
 }
 
 /**
@@ -37,98 +46,41 @@ export function initMaxWidthTransitionForTickBarHud(tickBarHud: SplittermondAppl
  * Transition properties are given in the Less file
  */
 function positionTickBarHudBetweenElements(tickBarHud: SplittermondApplication) {
-    try {
-        const tickBarElement = tickBarHud.element.querySelector(".tick-bar-hud") as HTMLElement;
-        const availableWidth = calculateAvailableWidth(tickBarHud);
-        requestAnimationFrame(() => (tickBarElement.style.maxWidth = `${availableWidth}px`));
-    } catch (e) {}
-}
-
-function positionTickBarHudBetweenElementsImmediately(tickBarHud: SplittermondApplication) {
-    try {
-        const tickBarElement = tickBarHud.element.querySelector(".tick-bar-hud") as HTMLElement;
-        const availableWidth = calculateAvailableWidth(tickBarHud);
-        tickBarElement.style.maxWidth = `${availableWidth}px`;
-    } catch (e) {}
-}
-
-function calculateAvailableWidth(tickBarHud: SplittermondApplication): number {
     const paddingForTickBar = 30;
     const doc = tickBarHud.element.ownerDocument;
-    if (!doc) throw new Error("Invalid tickBarHud");
-
-    const leftColumn = doc.querySelector(foundryUISelectors.controlPanel) as HTMLElement;
-    const sidebar = doc.querySelector(foundryUISelectors.sidebar) as HTMLElement;
-    const tickBarElement = tickBarHud.element.querySelector(".tick-bar-hud") as HTMLElement;
+    const leftColumn = doc.querySelector(foundryUISelectors.controlPanel);
+    const sidebar = doc.querySelector(foundryUISelectors.sidebar);
+    const tickBarElement = tickBarHud.element.querySelector<HTMLElement>(".tick-bar-hud");
 
     if (!leftColumn || !sidebar || !tickBarElement) {
         console.warn("Splittermond | Could not find necessary Foundry UI elements to position Tick Bar HUD");
-        throw new Error();
+        return;
     }
 
-    const leftColumnRect = leftColumn.getBoundingClientRect();
-    const leftEdge = leftColumnRect.right;
-
-    const sidebarRect = sidebar.getBoundingClientRect();
-    const rightEdge = sidebarRect.left;
-
-    return rightEdge - leftEdge - paddingForTickBar;
+    const leftEdge = leftColumn.getBoundingClientRect().right;
+    const rightEdge = sidebar.getBoundingClientRect().left;
+    tickBarElement.style.maxWidth = `${rightEdge - leftEdge - paddingForTickBar}px`;
 }
 
-function initSidebarToggleListener(tickBarHud: SplittermondApplication) {
-    tickBarHud.element.ownerDocument
-        .querySelector(foundryUISelectors.sidebarExpansionToggle)
-        ?.addEventListener("click", () => {
-            // The 300 ms and 800 ms delays were determined empirically from Foundry's sidebar transition.
-            setTimeout(() => {
-                positionTickBarHudBetweenElements(tickBarHud);
-            }, 300);
-            //Fallback to place our bar in the correct position in case the first timeout was too early
-            setTimeout(() => {
-                positionTickBarHudBetweenElements(tickBarHud);
-            }, 800);
-        });
-}
-
-function initSidebarExpansionListener(tickBarHud: SplittermondApplication) {
-    tickBarHud.element.ownerDocument.querySelectorAll(foundryUISelectors.sidebarButtons).forEach((el) => {
-        if (el.matches(foundryUISelectors.sidebarExpansionToggle)) {
-            return;
-        }
-        el.addEventListener("click", () => {
-            const sidebarContent = tickBarHud.element.ownerDocument.querySelector(foundryUISelectors.sidebarContent);
-            if (sidebarContent?.classList.contains("expanded")) {
-                return;
-            }
-            // The 300 ms and 800 ms delays were determined empirically from Foundry's sidebar transition.
-            setTimeout(() => {
-                positionTickBarHudBetweenElements(tickBarHud);
-            }, 300);
-            //Fallback to place our bar in the correct position in case the first timeout was too early
-            setTimeout(() => {
-                positionTickBarHudBetweenElements(tickBarHud);
-            }, 800);
-        });
-    });
-}
-
-function initSidebarMutationObserver(tickBarHud: SplittermondApplication) {
-    const sidebar = tickBarHud.element.ownerDocument?.querySelector(foundryUISelectors.sidebar);
+function observeSidebar(doc: Document, schedulePosition: () => void) {
+    const sidebar = doc.querySelector(foundryUISelectors.sidebar);
     if (!sidebar) return;
 
-    // Create MutationObserver to watch for sidebar class changes
-    const observer = new MutationObserver((mutations) => {
-        // Only reposition if the mutation isn't from our own style changes
-        const isOurChange = mutations.some(
-            (mutation) => mutation.target === tickBarHud.element.querySelector(".tick-bar-hud")
-        );
-        if (!isOurChange) {
-            // Small delay to ensure DOM changes are complete
-            requestAnimationFrame(() => positionTickBarHudBetweenElements(tickBarHud));
-        }
+    // Foundry changes the outer sidebar's width while its content keeps the same width.
+    let width = sidebar.getBoundingClientRect().width;
+    const resizeObserver = new window.ResizeObserver(() => {
+        const nextWidth = sidebar.getBoundingClientRect().width;
+        if (nextWidth === width) return;
+        width = nextWidth;
+        schedulePosition();
     });
-    observer.observe(sidebar, {
-        attributes: true,
-        attributeFilter: ["class", "style"],
-    });
+    resizeObserver.observe(sidebar, { box: "border-box" });
+
+    const mutationObserver = new MutationObserver(schedulePosition);
+    mutationObserver.observe(sidebar, { attributes: true, attributeFilter: ["class", "style"] });
+
+    return () => {
+        resizeObserver.disconnect();
+        mutationObserver.disconnect();
+    };
 }
