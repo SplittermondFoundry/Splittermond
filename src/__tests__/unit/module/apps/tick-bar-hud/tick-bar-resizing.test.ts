@@ -50,18 +50,6 @@ async function setupTickBarHud() {
     // @ts-expect-error element is readonly
     underTest.element = dom.window.document.querySelector("#tick-bar-hud-application") as HTMLElement;
 
-    Object.defineProperty(global, "window", { value: dom.window, writable: true });
-    global.MutationObserver = dom.window.MutationObserver;
-
-    afterEach(() => {
-        dom.window.close();
-        Object.defineProperty(global, "window", { value: undefined, writable: true });
-        //@ts-ignore
-        global.requestAnimationFrame = undefined;
-        //@ts-ignore
-        global.MutationObserver = undefined;
-    });
-
     return { underTest, dom };
 }
 
@@ -69,7 +57,24 @@ describe("tick-bar-resizing", () => {
     let sandbox: sinon.SinonSandbox;
     let requestAnimationFrameStub: sinon.SinonStub;
 
-    beforeEach(() => {
+    let underTest: TickBarHud;
+    let dom: JSDOM;
+    const originalGlobals = new Map<string, PropertyDescriptor | undefined>();
+
+    function mockGlobal(
+        name: "window" | "MutationObserver" | "requestAnimationFrame" | "cancelAnimationFrame",
+        value: unknown
+    ) {
+        const original = Object.getOwnPropertyDescriptor(globalThis, name);
+        originalGlobals.set(name, original);
+        Object.defineProperty(globalThis, name, {
+            value,
+            writable: true,
+            configurable: original?.configurable ?? true,
+        });
+    }
+
+    beforeEach(async () => {
         sandbox = sinon.createSandbox();
         const combat = createCombat(sandbox, { isActive: true, started: true });
         addNewCombatant(sandbox, combat, { initiative: 10, visible: true, name: "Fighter" });
@@ -78,9 +83,21 @@ describe("tick-bar-resizing", () => {
         sandbox.stub(foundryApi, "currentScene").get(() => ({ id: "sceneId" }));
         requestAnimationFrameStub = sandbox.stub().returns(1);
 
-        global.requestAnimationFrame = requestAnimationFrameStub;
+        ({ underTest, dom } = await setupTickBarHud());
+        mockGlobal("window", dom.window);
+        mockGlobal("MutationObserver", dom.window.MutationObserver);
+        mockGlobal("requestAnimationFrame", requestAnimationFrameStub);
     });
-    afterEach(() => sandbox.restore());
+
+    afterEach(() => {
+        sandbox.restore();
+        dom?.window.close();
+        for (const [name, original] of originalGlobals) {
+            if (original) Object.defineProperty(globalThis, name, original);
+            else Reflect.deleteProperty(globalThis, name);
+        }
+        originalGlobals.clear();
+    });
 
     function runFrame() {
         expect(requestAnimationFrameStub.callCount, "one pending frame").to.equal(1);
@@ -90,8 +107,7 @@ describe("tick-bar-resizing", () => {
     }
 
     describe("initMaxWidthTransitionForTickBarHud", () => {
-        it("recalculates the available space when the window resizes", async () => {
-            const { underTest, dom } = await setupTickBarHud();
+        it("recalculates the available space when the window resizes", () => {
             const sidebar = dom.window.document.querySelector("#sidebar")!;
             const bounds = sandbox.stub(sidebar, "getBoundingClientRect").returns(new dom.window.DOMRect(1252, 0, 348));
             const bar = underTest.element.querySelector<HTMLElement>(".tick-bar-hud")!;
@@ -106,8 +122,7 @@ describe("tick-bar-resizing", () => {
             expect(parseFloat(bar.style.maxWidth)).to.equal(initialWidth - 50);
         });
 
-        it("should initialize mutation observer for sidebar changes", async () => {
-            const { underTest, dom } = await setupTickBarHud();
+        it("should initialize mutation observer for sidebar changes", () => {
             const sidebar = underTest.element.ownerDocument.querySelector(foundryUISelectors.sidebar) as HTMLElement;
 
             const observeStub = sandbox.stub(dom.window.MutationObserver.prototype, "observe");
@@ -121,8 +136,7 @@ describe("tick-bar-resizing", () => {
             });
         });
 
-        it("should reposition after timeout", async () => {
-            const { underTest, dom } = await setupTickBarHud();
+        it("should reposition after timeout", () => {
             const leftColumn = underTest.element.ownerDocument.querySelector(
                 foundryUISelectors.controlPanel
             ) as HTMLElement;
@@ -147,7 +161,6 @@ describe("tick-bar-resizing", () => {
 
     describe("positionTickBarHudBetweenElements", () => {
         it("should calculate correct max width when all elements present", async () => {
-            const { underTest } = await setupTickBarHud();
             const leftColumn = underTest.element.ownerDocument.querySelector(
                 foundryUISelectors.controlPanel
             ) as HTMLElement;
@@ -166,8 +179,7 @@ describe("tick-bar-resizing", () => {
             expect(tickBarElement.style.maxWidth).to.equal("520px");
         });
 
-        it("should handle missing sidebar element gracefully", async () => {
-            const { underTest } = await setupTickBarHud();
+        it("should handle missing sidebar element gracefully", () => {
             const sidebar = underTest.element.ownerDocument.querySelector(foundryUISelectors.sidebar) as HTMLElement;
             sidebar.remove();
 
@@ -175,8 +187,7 @@ describe("tick-bar-resizing", () => {
             expect(runFrame).not.to.throw();
         });
 
-        it("should handle missing tick bar element gracefully", async () => {
-            const { underTest } = await setupTickBarHud();
+        it("should handle missing tick bar element gracefully", () => {
             const tickBarElement = underTest.element.querySelector(".tick-bar-hud") as HTMLElement;
             tickBarElement.remove();
 
@@ -188,8 +199,7 @@ describe("tick-bar-resizing", () => {
             expect(consoleWarnStub.firstCall?.firstArg).to.include("Could not find necessary Foundry UI elements");
         });
 
-        it("should handle missing left column element gracefully", async () => {
-            const { underTest } = await setupTickBarHud();
+        it("should handle missing left column element gracefully", () => {
             underTest.element.ownerDocument.querySelector(foundryUISelectors.controlPanel)!.remove();
             const bar = underTest.element.querySelector<HTMLElement>(".tick-bar-hud")!;
             const consoleWarnStub = sandbox.spy(console, "warn");
@@ -204,8 +214,7 @@ describe("tick-bar-resizing", () => {
 
     describe("sidebar interactions", () => {
         for (const action of ["toggleState", "tab"]) {
-            it(`follows the actual width change after ${action} without delayed retries`, async () => {
-                const { underTest, dom } = await setupTickBarHud();
+            it(`follows the actual width change after ${action} without delayed retries`, () => {
                 const sidebar = dom.window.document.querySelector("#sidebar")!;
                 const bounds = sandbox
                     .stub(sidebar, "getBoundingClientRect")
@@ -225,8 +234,7 @@ describe("tick-bar-resizing", () => {
             });
         }
 
-        it("leaves the tick bar alone when switching tabs without resizing", async () => {
-            const { underTest, dom } = await setupTickBarHud();
+        it("leaves the tick bar alone when switching tabs without resizing", () => {
             const sidebar = dom.window.document.querySelector("#sidebar")!;
             sidebar.querySelector("#sidebar-content")!.classList.add("expanded");
             initMaxWidthTransitionForTickBarHud(underTest);
@@ -242,8 +250,7 @@ describe("tick-bar-resizing", () => {
     });
 
     describe("sidebar resize observer", () => {
-        it("follows late expansion and collapse without a click or window resize", async () => {
-            const { underTest, dom } = await setupTickBarHud();
+        it("follows late expansion and collapse without a click or window resize", () => {
             const sidebar = dom.window.document.querySelector("#sidebar")!;
             const bounds = sandbox
                 .stub(sidebar, "getBoundingClientRect")
@@ -265,8 +272,7 @@ describe("tick-bar-resizing", () => {
             expect(parseFloat(bar.style.maxWidth), "collapsed sidebar releases the space").to.equal(collapsedWidth);
         });
 
-        it("keeps a single observation across renders and ignores unchanged widths", async () => {
-            const { underTest, dom } = await setupTickBarHud();
+        it("keeps a single observation across renders and ignores unchanged widths", () => {
             const sidebar = dom.window.document.querySelector("#sidebar")!;
             const bounds = sandbox
                 .stub(sidebar, "getBoundingClientRect")
@@ -291,7 +297,6 @@ describe("tick-bar-resizing", () => {
         });
 
         it("ignores sidebar and window changes and releases the render hook after close", async () => {
-            const { underTest, dom } = await setupTickBarHud();
             const listeners = sandbox.spy(underTest, "addEventListener");
             const disconnect = sandbox.spy(TestResizeObserver.prototype, "disconnect");
             sandbox.stub(foundryApi.hooks, "on").returns(42);
@@ -311,15 +316,14 @@ describe("tick-bar-resizing", () => {
             expect(off.calledOnceWithExactly("splittermond.tickBarHudRendered", 42)).to.be.true;
         });
 
-        it("cancels the pending frame and both startup retries on early close", async () => {
-            const { underTest, dom } = await setupTickBarHud();
+        it("cancels the pending frame and both startup retries on early close", () => {
             const listeners = sandbox.spy(underTest, "addEventListener");
             const timers = sandbox.stub(dom.window, "setTimeout");
             timers.onFirstCall().returns(2);
             timers.onSecondCall().returns(3);
             const clear = sandbox.spy(dom.window, "clearTimeout");
             const cancel = sandbox.spy();
-            sandbox.define(global, "cancelAnimationFrame", cancel);
+            mockGlobal("cancelAnimationFrame", cancel);
             initMaxWidthTransitionForTickBarHud(underTest);
 
             for (const listener of listeners.withArgs("close").getCalls()) {
@@ -334,7 +338,6 @@ describe("tick-bar-resizing", () => {
     describe("sidebar mutation observer", () => {
         for (const attribute of ["class", "style"]) {
             it(`repositions once for a sidebar ${attribute} change and a simultaneous resize`, async () => {
-                const { underTest, dom } = await setupTickBarHud();
                 const sidebar = dom.window.document.querySelector("#sidebar")!;
                 const bounds = sandbox
                     .stub(sidebar, "getBoundingClientRect")
@@ -356,7 +359,6 @@ describe("tick-bar-resizing", () => {
         }
 
         it("ignores changes to the tick bar itself", async () => {
-            const { underTest, dom } = await setupTickBarHud();
             const bar = underTest.element.querySelector<HTMLElement>(".tick-bar-hud")!;
             initMaxWidthTransitionForTickBarHud(underTest);
             runFrame();
