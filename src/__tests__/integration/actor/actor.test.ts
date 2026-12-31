@@ -15,6 +15,7 @@ import { SpellDataModel } from "module/item/dataModel/SpellDataModel";
 import { FoundryDialog } from "module/api/Application";
 import SplittermondActorSheet from "module/actor/sheets/actor-sheet";
 import { createItemFixture, createItemPackFixture, deleteTestMessages, withActor } from "../fixtures";
+import { closeSheetsAfterTest } from "../cleanup";
 import type { FoundryChatMessage } from "module/api/ChatMessage";
 import SplittermondCharacterSheet from "module/actor/sheets/character-sheet";
 import { passesEventually } from "../../util";
@@ -467,34 +468,111 @@ export function actorTest(context: QuenchBatchContext) {
                 }
 
                 const sheet = new SplittermondSpellSheet({ document: spell });
+                await using _sheet = closeSheetsAfterTest(sheet);
+                await sheet.render({ force: true });
+                expect(sheet.element.querySelector(".genesis-spell-warning")?.textContent).to.include(partial.page);
+                expect(sheet.element.querySelector(".genesis-spell-additional")?.textContent).to.include(extra.school);
+                sheet.changeTab("properties", "primary");
+                const field = (name: string) =>
+                    sheet.element.querySelector<HTMLInputElement>(`[name="system.${name}"]`)!;
+                const change = (name: string, value: string) => {
+                    const input = field(name);
+                    input.value = value;
+                    input.dispatchEvent(new Event("change", { bubbles: true }));
+                };
+                expect(field("castDuration.innateDuration").value).to.equal("");
+                change("costs", "3V1");
+                await passesEventually(() => expect(spell.importIssues).to.deep.equal(["missingDuration"]));
+                expect(spell.genesisSpell?.missingOptions).to.equal(true);
+                expect(spell.degreeOfSuccessOptions.castDuration).to.equal(false);
+                expect(field("castDuration.innateDuration").value).to.equal("");
+                change("castDuration.innateDuration", "1T");
+                await passesEventually(() => {
+                    expect(spell.incomplete).to.equal(false);
+                    expect(sheet.element.querySelector(".genesis-spell-warning")).to.equal(null);
+                });
+                expect(spell.costs).to.equal("3V1");
+            })
+        );
+
+        it(
+            "updates a separate relic in place when Genesis later also supplies the regular spell",
+            withActor(async (actor) => {
+                await actor.importFromJSON(source(extra), true);
+                const [relic] = actor.spells;
+                await relic.update({ "system.skillLevel": 3, "system.costType": null });
+                await using entry = await createItemFixture(fireSpell);
+
+                await actor.importFromJSON(source({ ...partial, name: entry.item.name }, extra), true);
+
+                expect(relic.incomplete).to.equal(false);
+                expect(relic.system.costs).to.equal(fireSpell.system.costs);
+                expect(relic.system.damage.stringInput).to.equal("2W6");
+                expect(relic.system.damageType).to.equal("fire");
+                expect(relic.system.costType).to.equal(null);
+                expect(relic.system.skill).to.equal("arcanelore");
+                expect(relic.system.skillLevel).to.equal(3);
+                expect(relic.genesisSpell?.grade).to.equal(-1);
+                const regular = actor.spells.find((s) => s.system.skill === "shadowmagic")!;
+                expect(regular.genesisSpell?.additional).to.equal(undefined);
+
+                await actor.importFromJSON(source(extra, partial), true);
+
+                expect(actor.spells.map((s) => s.id)).to.have.members([regular.id, relic.id]);
+                expect(regular.genesisSpell?.additional).to.equal(undefined);
+                expect(relic.system.skillLevel).to.equal(3);
+            })
+        );
+
+        it(
+            "uses the exported school link again on confirmed overwrite of a separate relic",
+            withActor(async (actor) => {
+                await actor.importFromJSON(source(extra), true);
+                const prompt = sinon.stub(FoundryDialog, "prompt").resolves("overwrite");
                 try {
-                    await sheet.render({ force: true });
-                    expect(sheet.element.querySelector(".genesis-spell-warning")?.textContent).to.include(partial.page);
-                    expect(sheet.element.querySelector(".genesis-spell-additional")?.textContent).to.include(
-                        extra.school
-                    );
-                    sheet.changeTab("properties", "primary");
-                    const field = (name: string) =>
-                        sheet.element.querySelector<HTMLInputElement>(`[name="system.${name}"]`)!;
-                    const change = (name: string, value: string) => {
-                        const input = field(name);
-                        input.value = value;
-                        input.dispatchEvent(new Event("change", { bubbles: true }));
-                    };
-                    expect(field("castDuration.innateDuration").value).to.equal("");
-                    change("costs", "3V1");
-                    await passesEventually(() => expect(spell.importIssues).to.deep.equal(["missingDuration"]));
-                    expect(spell.genesisSpell?.missingOptions).to.equal(true);
-                    expect(spell.degreeOfSuccessOptions.castDuration).to.equal(false);
-                    expect(field("castDuration.innateDuration").value).to.equal("");
-                    change("castDuration.innateDuration", "1T");
-                    await passesEventually(() => {
-                        expect(spell.incomplete).to.equal(false);
-                        expect(sheet.element.querySelector(".genesis-spell-warning")).to.equal(null);
-                    });
-                    expect(spell.costs).to.equal("3V1");
+                    await actor.importFromJSON(source(partial, extra), false);
+
+                    expect(prompt.calledOnce).to.equal(true);
+                    expect(actor.spells).to.have.length(1);
+                    expect(actor.spells[0].system.skill).to.equal("shadowmagic");
+                    expect(actor.spells[0].genesisSpell?.additional?.grade).to.equal(-1);
                 } finally {
-                    await sheet.close();
+                    prompt.restore();
+                }
+            })
+        );
+
+        it(
+            "removes a previous school link when the relic becomes a separate spell",
+            withActor(async (actor) => {
+                await actor.importFromJSON(source(partial, extra), true);
+                const [regular] = actor.spells;
+                expect(regular.genesisSpell?.additional?.grade).to.equal(-1);
+
+                await actor.importFromJSON(source(partial, { ...extra, value: extra.value + 1 }), true);
+
+                expect(actor.spells).to.have.length(2);
+                expect(regular.genesisSpell?.additional).to.equal(undefined);
+                const relic = actor.spells.find((s) => s.system.skill === "arcanelore")!;
+                expect(relic.genesisSpell?.value).to.equal(extra.value + 1);
+            })
+        );
+
+        it(
+            "warns instead of choosing between separate relics for the same additional school",
+            withActor(async (actor) => {
+                await actor.importFromJSON(source(extra, { ...extra, value: extra.value + 1 }), true);
+                const before = actor.spells.map((s) => s.toObject());
+                const warnings = sinon.spy(foundryApi, "warnUser");
+                try {
+                    await actor.importFromJSON(source(partial, extra), true);
+
+                    expect(warnings.calledWith("splittermond.genesisImport.ambiguousSpells")).to.equal(true);
+                    expect(
+                        actor.spells.filter((s) => s.system.skill === "arcanelore").map((s) => s.toObject())
+                    ).to.deep.equal(before);
+                } finally {
+                    warnings.restore();
                 }
             })
         );
@@ -545,6 +623,7 @@ export function actorTest(context: QuenchBatchContext) {
                 const sheet = new SplittermondSpellSheet({ document: spell });
                 const warning = sinon.spy(foundryApi, "warnUser");
                 try {
+                    await using _sheet = closeSheetsAfterTest(sheet);
                     await sheet.render({ force: true });
                     sheet.changeTab("properties", "primary");
                     const input = sheet.element.querySelector<HTMLInputElement>(
@@ -559,7 +638,6 @@ export function actorTest(context: QuenchBatchContext) {
                     expect(sheet.rendered).to.equal(true);
                 } finally {
                     warning.restore();
-                    await sheet.close();
                 }
                 expect(spell.incomplete).to.equal(false);
 
@@ -693,8 +771,9 @@ export function actorTest(context: QuenchBatchContext) {
             withActor(async (actor) => {
                 await actor.importFromJSON(source(partial), true);
                 const [spell] = actor.spells;
-                const sheet = new SplittermondSpellSheet({ document: spell });
-                try {
+                {
+                    const sheet = new SplittermondSpellSheet({ document: spell });
+                    await using _sheet = closeSheetsAfterTest(sheet);
                     await sheet.render({ force: true });
                     sheet.changeTab("properties", "primary");
                     const range = () =>
@@ -703,8 +782,6 @@ export function actorTest(context: QuenchBatchContext) {
                     await passesEventually(() => expect(spell.degreeOfSuccessOptions.range).to.equal(true));
                     range().click();
                     await passesEventually(() => expect(spell.degreeOfSuccessOptions.range).to.equal(false));
-                } finally {
-                    await sheet.close();
                 }
 
                 await actor.importFromJSON(source(complete), true);
@@ -911,16 +988,15 @@ export function actorTest(context: QuenchBatchContext) {
             withActor(async (actor) => {
                 await actor.importFromJSON(source(partial), true);
                 const [spell] = actor.spells;
-                const sheet = new SplittermondSpellSheet({ document: spell });
-                try {
+                {
+                    const sheet = new SplittermondSpellSheet({ document: spell });
+                    await using _sheet = closeSheetsAfterTest(sheet);
                     await sheet.render({ force: true });
                     sheet.changeTab("properties", "primary");
                     const field = sheet.element.querySelector<HTMLSelectElement>('[name="system.damageType"]')!;
                     field.value = "null";
                     field.dispatchEvent(new Event("change", { bubbles: true }));
                     await passesEventually(() => expect(spell.system.damageType).to.equal(null));
-                } finally {
-                    await sheet.close();
                 }
                 await actor.importFromJSON(source(partial), true);
                 await using entry = await createItemFixture(fireSpell);

@@ -1,23 +1,43 @@
 import type SplittermondSpellItem from "module/item/spell";
 import {
+    type GenesisSpellOrigin,
     genesisSpellFlags,
     spellIssues,
     validSpellCosts,
     validSpellDifficulty,
     validSpellGrade,
 } from "module/item/genesisSpell";
-import { type genesisSpellImport, hasSpellDescription } from "./spellImport";
+import { type GenesisSpell, genesisSpellImport, groupGenesisSpells, hasSpellDescription } from "./spellImport";
 import type { DataModelConstructorInput, DeepPartial } from "module/api/DataModel";
 import type { SpellDataModelType } from "module/item/dataModel/SpellDataModel";
 import { spellLibrary } from "./spellLibrary";
 import { toRollFormula } from "module/util/damage/util";
 import type { ImportedItem } from "./characterImport";
 
-type Spell = NonNullable<ReturnType<typeof genesisSpellImport>>;
+function sameOrigin(origin: GenesisSpellOrigin | undefined, id: string, school: string, grade: number) {
+    return !!origin && origin.id === id && origin.school === school && origin.grade === grade;
+}
 
-export function matchSpells(existing: SplittermondSpellItem[], spells: Spell[]) {
+function importSpells(existing: SplittermondSpellItem[], entries: GenesisSpell[]) {
+    const spells: { spell: NonNullable<ReturnType<typeof genesisSpellImport>>; updateOnly: boolean }[] = [];
+    for (const { spell, additional } of groupGenesisSpells(entries)) {
+        const primary = genesisSpellImport(spell, additional);
+        if (!primary) continue;
+        spells.push({ spell: primary, updateOnly: false });
+        // A confirmed overwrite uses the export grouping. Updates must also match an existing standalone relic.
+        if (!additional) continue;
+        const { id, school, schoolGrade } = additional;
+        if (existing.some((item) => sameOrigin(item.genesisSpell, id, school, schoolGrade))) {
+            const relic = genesisSpellImport(additional);
+            if (relic) spells.push({ spell: relic, updateOnly: true });
+        }
+    }
+    return spells;
+}
+
+export function matchSpells(existing: SplittermondSpellItem[], entries: GenesisSpell[]) {
     const unmatched = new Set(existing.map((item) => item.id));
-    const matches = spells.map((spell) => {
+    const matches = importSpells(existing, entries).map(({ spell, updateOnly }) => {
         const origin = spell.flags.splittermond.genesisSpell;
         const candidates = existing.filter((item) => {
             const previous = item.genesisSpell;
@@ -39,6 +59,7 @@ export function matchSpells(existing: SplittermondSpellItem[], spells: Spell[]) 
         const current = found.length === 1 ? found[0] : undefined;
         return {
             spell,
+            updateOnly,
             current,
             ambiguous: found.length > 1,
             incomplete: spellIssues(spell.system, origin).length > 0,
@@ -57,6 +78,7 @@ type SpellMatch = ReturnType<typeof matchSpells>["matches"][number];
 const textFields = ["source", "range", "effectDuration", "enhancementCosts", "enhancementDescription"] as const;
 
 export async function prepareSpells(matches: SpellMatch[], update: boolean): Promise<ImportedItem[]> {
+    if (!update) matches = matches.filter((match) => !match.updateOnly);
     const lookup = await spellLibrary(matches.map(({ spell }) => spell.name));
     return matches.map((match) => {
         const { spell } = match;
@@ -64,7 +86,17 @@ export async function prepareSpells(matches: SpellMatch[], update: boolean): Pro
         const current = update ? match.current : undefined;
         const previous = current?.genesisSpell;
         const system: SpellChanges = { ...spell.system };
-        if (previous?.additional) {
+        const additional = origin.additional ?? previous?.additional;
+        const separate =
+            additional &&
+            matches.some(({ spell, updateOnly }) => {
+                if (origin.additional && !updateOnly) return false;
+                const other = spell.flags.splittermond.genesisSpell;
+                return sameOrigin(other, origin.id, additional.school, additional.grade);
+            });
+        if (separate) {
+            delete origin.additional;
+        } else if (previous?.additional) {
             origin.additional = { ...(origin.additional ?? previous.additional), retained: !origin.additional };
         }
         if (current) {
@@ -105,7 +137,7 @@ export async function prepareSpells(matches: SpellMatch[], update: boolean): Pro
             ...spell,
             ...(current && { _id: current.id, name: current.name }),
             system,
-            flags: genesisSpellFlags(origin),
+            flags: genesisSpellFlags({ ...origin, ...(separate && previous?.additional && { "-=additional": null }) }),
         };
     });
 }

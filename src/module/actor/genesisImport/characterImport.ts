@@ -9,7 +9,6 @@ import type { SplittermondItemDataModelType } from "module/item";
 import { isMember } from "module/util/util";
 import { genesisBiographyImport } from "./biographyImport";
 import { genesisEquipmentImport } from "./equipmentImport";
-import { genesisSpellImport, groupGenesisSpells } from "./spellImport";
 import type { GenesisCharacter, GenesisMastery } from "./types";
 
 export interface ImportedItem {
@@ -112,9 +111,6 @@ export function genesisCharacterImport(actor: SplittermondActor, data: GenesisCh
             system: { value: resource.value, description: resource.description },
         });
     }
-    const spells = groupGenesisSpells(data.spells)
-        .map(({ spell, additional }) => genesisSpellImport(spell, additional))
-        .filter((spell) => spell !== null);
     items.push(...genesisEquipmentImport(data));
 
     const system = {
@@ -127,5 +123,5 @@ export function genesisCharacterImport(actor: SplittermondActor, data: GenesisCh
         experience: { free: data.freeExp, spent: data.investedExp },
         skills,
     };
-    return { system, items, spells, assignments };
+    return { system, items, assignments };
 }

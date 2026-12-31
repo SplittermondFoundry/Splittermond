@@ -32,8 +32,8 @@ export async function importGenesis(
     updateActor: boolean | undefined,
     importDocument: (json: string) => Promise<SplittermondActor>
 ) {
-    const { system, items, spells, assignments } = genesisCharacterImport(actor, data);
-    const { matches, unmatched } = matchSpells(actor.spells, spells);
+    const { system, items, assignments } = genesisCharacterImport(actor, data);
+    const { matches, unmatched } = matchSpells(actor.spells, data.spells);
     const atRisk =
         unmatched.size > 0 ||
         matches.some(({ current, incomplete, spell }) => {
