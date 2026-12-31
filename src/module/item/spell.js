@@ -56,6 +56,12 @@ export default class SplittermondSpellItem extends AttackableItem(SplittermondIt
             if (origin.missingOptions && selection && Object.values(selection).some(Boolean)) {
                 supplied.missingOptions = false;
             }
+            // The sheet submits both selects even on unrelated edits. Until the first formula, only changes count.
+            const typeSupplied = (key) =>
+                changes.system.damage?.stringInput ||
+                (key in changes.system && changes.system[key] !== this.system[key]);
+            if (origin.missingDamageType && typeSupplied("damageType")) supplied.missingDamageType = false;
+            if (origin.missingCostType && typeSupplied("costType")) supplied.missingCostType = false;
             if (Object.keys(supplied).length) {
                 foundryApi.utils.mergeObject(changes, { flags: { splittermond: { genesisSpell: supplied } } });
             }

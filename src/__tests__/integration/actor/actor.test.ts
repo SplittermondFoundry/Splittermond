@@ -639,7 +639,7 @@ export function actorTest(context: QuenchBatchContext) {
         );
 
         it(
-            "keeps a legacy single tick and empty selection on partial updates with and without a library spell",
+            "keeps legacy casting time, options and damage types on partial updates with and without a library spell",
             withActor(async (actor) => {
                 await actor.createEmbeddedDocuments("Item", [
                     {
@@ -660,10 +660,12 @@ export function actorTest(context: QuenchBatchContext) {
                 expect(spell.incomplete).to.equal(false);
                 expect(spell.castDuration.value).to.equal(1);
 
-                await using entry = await createItemFixture(template);
+                await using entry = await createItemFixture(fireSpell);
                 await actor.importFromJSON(source({ ...partial, name: entry.item.name }), true);
                 expect(spell.castDuration.value).to.equal(1);
                 expect(Object.values(spell.degreeOfSuccessOptions)).not.to.include(true);
+                expect(spell.system.damageType).to.equal("physical");
+                expect(spell.system.costType).to.equal("V");
             })
         );
 
@@ -866,6 +868,67 @@ export function actorTest(context: QuenchBatchContext) {
                 await actor.importFromJSON(source(spellData), true);
                 expect(spell.system.damageType).to.equal("physical");
                 expect(spell.system.costType).to.equal("V");
+            })
+        );
+
+        it(
+            "fills both damage types when the first dice and matching template arrive together on update",
+            withActor(async (actor) => {
+                await actor.importFromJSON(source(partial), true);
+                const [spell] = actor.spells;
+                await using entry = await createItemFixture(fireSpell);
+
+                await actor.importFromJSON(
+                    source({ ...complete, name: entry.item.name, longDescription: "2d6 Schaden" }),
+                    true
+                );
+
+                expect(spell.system.damage.stringInput).to.equal("2d6");
+                expect(spell.system.damageType).to.equal("fire");
+                expect(spell.system.costType).to.equal("E");
+            })
+        );
+
+        it(
+            "keeps explicit defaults when a template supplies the first damage formula",
+            withActor(async (actor) => {
+                await actor.importFromJSON(source(partial), true);
+                const [spell] = actor.spells;
+                await spell.update({ "system.damageType": "fire", "system.costType": "E" });
+                await spell.update({ "system.damageType": "physical", "system.costType": "V" });
+                await using entry = await createItemFixture(fireSpell);
+
+                await actor.importFromJSON(source({ ...partial, name: entry.item.name }), true);
+
+                expect(spell.system.damage.stringInput).to.equal("2W6");
+                expect(spell.system.damageType).to.equal("physical");
+                expect(spell.system.costType).to.equal("V");
+            })
+        );
+
+        it(
+            "keeps a damage type cleared on the sheet while filling the untouched damage category",
+            withActor(async (actor) => {
+                await actor.importFromJSON(source(partial), true);
+                const [spell] = actor.spells;
+                const sheet = new SplittermondSpellSheet({ document: spell });
+                try {
+                    await sheet.render({ force: true });
+                    sheet.changeTab("properties", "primary");
+                    const field = sheet.element.querySelector<HTMLSelectElement>('[name="system.damageType"]')!;
+                    field.value = "null";
+                    field.dispatchEvent(new Event("change", { bubbles: true }));
+                    await passesEventually(() => expect(spell.system.damageType).to.equal(null));
+                } finally {
+                    await sheet.close();
+                }
+                await actor.importFromJSON(source(partial), true);
+                await using entry = await createItemFixture(fireSpell);
+
+                await actor.importFromJSON(source({ ...partial, name: entry.item.name }), true);
+
+                expect(spell.system.damageType).to.equal(null);
+                expect(spell.system.costType).to.equal("E");
             })
         );
 

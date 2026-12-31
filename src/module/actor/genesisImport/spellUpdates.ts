@@ -85,7 +85,7 @@ export async function prepareSpells(matches: SpellMatch[], update: boolean): Pro
         const entry = lookup(spell.name, origin.id);
         if (entry) {
             const template = entry.system;
-            fillGaps(system, current?.system, template, origin.id);
+            fillGaps(system, current, template, origin.id);
             if (origin.missingOptions && hasTemplateOptions(entry)) {
                 system.degreeOfSuccessOptions = template.degreeOfSuccessOptions;
                 origin.missingOptions = false;
@@ -95,6 +95,11 @@ export async function prepareSpells(matches: SpellMatch[], update: boolean): Pro
                 system.castDuration = template.castDuration.toObject();
                 origin.missingDuration = false;
             }
+        }
+        // Only a new spell without dice has known defaults. Older spells may have explicit choices.
+        if (!current && !system.damage?.stringInput) {
+            origin.missingDamageType = true;
+            origin.missingCostType = true;
         }
         return {
             ...spell,
@@ -143,12 +148,12 @@ function damageFormula(value: string) {
 
 function fillGaps(
     system: SpellChanges,
-    saved: SpellDataModelType | undefined,
+    current: SplittermondSpellItem | undefined,
     template: SpellDataModelType,
     id: string
 ) {
     // Only copy missing details. School and grade always belong to the character.
-    const existing = { ...saved, ...system };
+    const existing = { ...current?.system, ...system };
     for (const key of [...textFields, "effectArea", "spellType"] as const) {
         if (!existing[key]?.trim() && template[key]?.trim()) system[key] = template[key];
     }
@@ -161,11 +166,11 @@ function fillGaps(
     }
     const damage = existing.damage?.stringInput;
     const templateDamage = template.damage.stringInput;
-    // Genesis supplies dice, but no damage or cost type. Keep existing choices on reimport.
-    if (templateDamage && (!damage || (!saved && damageFormula(damage) === damageFormula(templateDamage)))) {
+    // Genesis supplies dice, but no damage or cost type.
+    if (templateDamage && (!damage || damageFormula(damage) === damageFormula(templateDamage))) {
         if (!damage) system.damage = template.damage.toObject();
-        if (!saved?.damageType || saved.damageType === "physical") system.damageType = template.damageType;
-        if (!saved?.costType || saved.costType === "V") system.costType = template.costType;
+        if (!current || current.genesisSpell?.missingDamageType) system.damageType = template.damageType;
+        if (!current || current.genesisSpell?.missingCostType) system.costType = template.costType;
     }
     if (!existing.features?.internalFeatureList?.length && template.features.internalFeatureList.length) {
         system.features = template.features.toObject();
