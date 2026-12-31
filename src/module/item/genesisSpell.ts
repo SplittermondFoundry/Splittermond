@@ -11,6 +11,7 @@ interface GenesisSchool {
 export interface GenesisSpellOrigin extends GenesisSchool {
     id: string;
     missingDuration: boolean;
+    missingOptions?: boolean;
     additional?: GenesisSchool & { retained?: boolean };
 }
 

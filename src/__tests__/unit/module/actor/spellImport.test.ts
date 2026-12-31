@@ -33,6 +33,15 @@ describe("Genesis Spell Import", () => {
         expect(imported?.flags.splittermond.genesisSpell).to.include({ id: spell.id, missingDuration: true });
     });
 
+    it("records missing options without blocking an otherwise complete spell", () => {
+        const spell = { ...getSpell("Blenden"), school: "Arkane Kunde", enhancementOptions: "  " };
+
+        const imported = genesisSpellImport(spell)!;
+
+        expect(imported.flags.splittermond.genesisSpell).to.include({ missingOptions: true });
+        expect(spellIssues(imported.system, imported.flags.splittermond.genesisSpell)).to.deep.equal([]);
+    });
+
     it("replaces only the matching Genesis licence notice, keeping additional text", () => {
         const notice =
             "Du hast keine Lizenz beim Uhrwerk Verlag gekauft.\r\nKey: spell.shadowarrow.descr\r\nsiehe Grundregelwerk, S.242";
@@ -107,6 +116,7 @@ describe("Genesis Spell Import", () => {
                         grade: spell.schoolGrade,
                         value: spell.value,
                         missingDuration: false,
+                        missingOptions: false,
                     },
                 },
             },
@@ -167,6 +177,7 @@ describe("Genesis Spell Import", () => {
                         grade: spell.schoolGrade,
                         value: spell.value,
                         missingDuration: false,
+                        missingOptions: false,
                     },
                 },
             },

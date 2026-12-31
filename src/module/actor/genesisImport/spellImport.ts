@@ -82,6 +82,7 @@ export function genesisSpellImport(genesisSpell: GenesisSpell, additional?: Gene
             id: genesisSpell.id,
             ...schoolData(genesisSpell),
             missingDuration: !duration,
+            missingOptions: !genesisSpell.enhancementOptions?.trim(),
             ...(additional && { additional: schoolData(additional) }),
         }),
         img: itemIcon(splittermond.icons.spell, genesisSpell.id),

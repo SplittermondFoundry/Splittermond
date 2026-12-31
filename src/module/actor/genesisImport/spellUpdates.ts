@@ -68,16 +68,27 @@ export async function prepareSpells(matches: SpellMatch[], update: boolean): Pro
         }
         if (current) {
             preserveExisting(system, current.system, origin.id, match.incomplete);
+            // An empty selection may be deliberate. Only fill a recorded gap.
+            if (!previous?.missingOptions) {
+                delete system.degreeOfSuccessOptions;
+                origin.missingOptions = false;
+            }
             if (match.incomplete) {
-                const needsDuration = previous?.missingDuration ?? isDefaultDuration(current.system.castDuration);
+                // A legacy spell's single tick may have been entered deliberately.
+                const needsDuration = previous?.missingDuration === true;
                 if (!needsDuration || origin.missingDuration) delete system.castDuration;
                 origin.missingDuration &&= needsDuration;
             }
         }
 
-        const template = lookup(spell.name, origin.id);
-        if (template) {
+        const entry = lookup(spell.name, origin.id);
+        if (entry) {
+            const template = entry.system;
             fillGaps(system, current?.system, template, origin.id);
+            if (origin.missingOptions && !entry.genesisSpell?.missingOptions) {
+                system.degreeOfSuccessOptions = template.degreeOfSuccessOptions;
+                origin.missingOptions = false;
+            }
             // A template's 1T is indistinguishable from the mandatory model default.
             if (origin.missingDuration && !isDefaultDuration(template.castDuration)) {
                 system.castDuration = template.castDuration.toObject();
@@ -100,8 +111,6 @@ function isDefaultDuration(duration: SpellDataModelType["castDuration"]) {
 }
 
 function preserveExisting(system: SpellChanges, saved: SpellDataModelType, id: string, incomplete: boolean) {
-    // An empty selection can be an intentional manual choice.
-    delete system.degreeOfSuccessOptions;
     delete system.features;
     for (const key of textFields) {
         if (!system[key]?.trim() || (incomplete && saved[key])) delete system[key];
@@ -144,8 +153,5 @@ function fillGaps(
     }
     if (!existing.features?.internalFeatureList?.length && template.features.internalFeatureList.length) {
         system.features = template.features.toObject();
-    }
-    if (!saved && !Object.values(system.degreeOfSuccessOptions ?? {}).some(Boolean)) {
-        system.degreeOfSuccessOptions = template.degreeOfSuccessOptions;
     }
 }

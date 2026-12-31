@@ -384,6 +384,11 @@ export function actorTest(context: QuenchBatchContext) {
                 expect(spell.system.description).to.include("Bibliothek");
                 expect(spell.castDuration.value).to.equal(5);
                 expect(spell.incomplete).to.equal(false);
+                expect(spell.degreeOfSuccessOptions.damage).to.equal(true);
+
+                await actor.importFromJSON(source(complete), true);
+                expect(spell.degreeOfSuccessOptions.damage).to.equal(true);
+                expect(spell.degreeOfSuccessOptions.range).to.equal(false);
             })
         );
 
@@ -556,6 +561,68 @@ export function actorTest(context: QuenchBatchContext) {
         );
 
         it(
+            "keeps a legacy single tick and empty selection on partial updates with and without a library spell",
+            withActor(async (actor) => {
+                await actor.createEmbeddedDocuments("Item", [
+                    {
+                        type: "spell",
+                        name: complete.name,
+                        system: {
+                            skill: "shadowmagic",
+                            skillLevel: 2,
+                            costs: "4",
+                            castDuration: { value: 1, unit: "T" },
+                            degreeOfSuccessOptions: { castDuration: false },
+                        },
+                    },
+                ]);
+                const [spell] = actor.spells;
+
+                await actor.importFromJSON(source(partial), true);
+                expect(spell.incomplete).to.equal(false);
+                expect(spell.castDuration.value).to.equal(1);
+
+                await using entry = await createItemFixture(template);
+                await actor.importFromJSON(source({ ...partial, name: entry.item.name }), true);
+                expect(spell.castDuration.value).to.equal(1);
+                expect(Object.values(spell.degreeOfSuccessOptions)).not.to.include(true);
+            })
+        );
+
+        it(
+            "waits for options when the library spell also lacks them",
+            withActor(async (actor) => {
+                await using entry = await createItemFixture({
+                    ...template,
+                    system: { ...template.system, degreeOfSuccessOptions: { castDuration: false } },
+                    flags: { splittermond: { genesisSpell: { id: complete.id, missingOptions: true } } },
+                });
+                await actor.importFromJSON(source(partial), true);
+                const [spell] = actor.spells;
+                expect(spell.incomplete).to.equal(false);
+
+                await entry.item.update({ "system.degreeOfSuccessOptions.damage": true });
+                await actor.importFromJSON(source(partial), true);
+
+                expect(spell.degreeOfSuccessOptions.damage).to.equal(true);
+            })
+        );
+
+        it(
+            "respects a manual choice to turn every option off before the missing options arrive",
+            withActor(async (actor) => {
+                await actor.importFromJSON(source(partial), true);
+                const [spell] = actor.spells;
+                await spell.update({ "system.degreeOfSuccessOptions.range": true });
+                await spell.update({ "system.degreeOfSuccessOptions.range": false });
+
+                await actor.importFromJSON(source(complete), true);
+
+                expect(Object.values(spell.degreeOfSuccessOptions)).not.to.include(true);
+            })
+        );
+
+        it(
             "fills empty costs on a legacy spell without replacing its known duration",
             withActor(async (actor) => {
                 await actor.createEmbeddedDocuments("Item", [
@@ -675,7 +742,7 @@ export function actorTest(context: QuenchBatchContext) {
         );
 
         it(
-            "fills a previously missing duration and focus in place on a full update",
+            "fills missing duration, focus and options in place on a full update",
             withActor(async (actor) => {
                 await actor.importFromJSON(source(partial), true);
                 const [spell] = actor.spells;
@@ -684,6 +751,12 @@ export function actorTest(context: QuenchBatchContext) {
                 expect(spell.incomplete).to.equal(false);
                 expect(spell.system.costs).to.equal(complete.focus);
                 expect(spell.castDuration.value).to.equal(7);
+                expect(spell.degreeOfSuccessOptions).to.include({
+                    castDuration: true,
+                    consumedFocus: true,
+                    exhaustedFocus: true,
+                    range: true,
+                });
             })
         );
 

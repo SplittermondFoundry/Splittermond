@@ -42,6 +42,6 @@ export async function spellLibrary(names: string[]) {
     return (name: string, id: string) => {
         const item = library.get(spellName(name));
         if (item?.genesisSpell?.id && id && item.genesisSpell.id !== id) return;
-        return item?.system;
+        return item;
     };
 }

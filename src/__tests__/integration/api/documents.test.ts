@@ -39,6 +39,27 @@ export function documentsApiTest(context: QuenchBatchContext) {
         })
     );
 
+    it(
+        "persists a flag added during item pre-update alongside other changes",
+        withActor(async (actor) => {
+            const [item] = await actor.createEmbeddedDocuments("Item", [
+                {
+                    type: "spell",
+                    name: "Quench spell",
+                    flags: { splittermond: { genesisSpell: { missingOptions: true } } },
+                    system: { degreeOfSuccessOptions: { castDuration: false } },
+                },
+            ]);
+
+            await actor.updateEmbeddedDocuments("Item", [
+                { _id: item.id, "system.degreeOfSuccessOptions.range": true, "flags.splittermond.test": true },
+            ]);
+
+            expect(item.getFlag("splittermond", "genesisSpell")).to.deep.equal({ missingOptions: false });
+            expect(item.getFlag("splittermond", "test")).to.equal(true);
+        })
+    );
+
     describe("foundryApi.documents.traverseEmbeddedDocuments", function () {
         this.timeout(5000);
 
