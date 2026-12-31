@@ -7,10 +7,121 @@ import { ModifierHelper } from "module/modifierHelper/ModifierHelper";
 import { skillGroups } from "module/config/skillGroups";
 import { createHtml } from "../../../handlebarHarness";
 import { foundryApi } from "module/api/foundryApi";
-import { source, module, definitions, localize, definition, setupModifierHelperTests } from "./testUtils";
+import { source, modifierModule, definitions, localize, definition, setupModifierHelperTests } from "./testUtils";
 
 describe("Modifier helper", () => {
     const sandbox = setupModifierHelperTests();
+
+    for (const initial of [
+        "defense +2",
+        "item.damage 2W6+1",
+        "defense ${attributes.strength.value}",
+        "focus.reduction K1V1",
+    ]) {
+        it(`uses one value control for ${initial} without a mode switch`, async () => {
+            const helper = new ModifierHelper({ definitions, initial, validate: () => [], apply: () => true });
+            const context = await helper._prepareContext({});
+            using dom = new DisposableJSDOM(createHtml("templates/apps/modifier-helper.hbs", context));
+            const input = dom.window.document.querySelector<HTMLInputElement>("[name=modifierValue]")!;
+            expect(input.type).to.equal("text");
+            expect(input.value).to.equal(context.value);
+            expect(dom.window.document.querySelector("[name=valueMode]")).to.equal(null);
+            expect(modifierModule.addModifier(source, context.preview, "innate").diagnostics).to.be.empty;
+        });
+    }
+
+    describe("wound level choices", () => {
+        for (const value of ["1", "3", "5", "+3", "3.0"]) {
+            it(`restores ${value} in a fixed choice control and builds all supported counts`, async () => {
+                const helper = new ModifierHelper({
+                    definitions,
+                    initial: `actor.woundMalus.nbrLevels ${value}`,
+                    validate: () => [],
+                    apply: () => true,
+                });
+                const context = await helper._prepareContext({});
+                using dom = new DisposableJSDOM(createHtml("templates/apps/modifier-helper.hbs", context));
+                Object.defineProperty(helper, "element", { value: dom.window.document.body });
+                await helper._onRender(context);
+                const select = helper.element.querySelector<HTMLSelectElement>("select[name=modifierValue]")!;
+                expect(select, "fixed value selection").not.to.equal(null);
+                expect(helper.element.querySelector("input[name=modifierValue]")).to.equal(null);
+                expect(
+                    [...select.options]
+                        .filter((option) => option.value && !option.disabled)
+                        .map((option) => option.value)
+                ).to.deep.equal(["1", "3", "5"]);
+                expect(select.value).to.equal(String(Number(value)));
+                expect(select.querySelector('[value="1"]')!.textContent).to.include("Zerbrechlich");
+                expect(select.querySelector('[value="3"]')!.textContent).to.include("Schwächlich");
+                for (const count of ["1", "3", "5"]) {
+                    select.value = count;
+                    select.dispatchEvent(new dom.window.Event("change", { bubbles: true }));
+                    const raw = helper.element.querySelector<HTMLOutputElement>("output")!.value;
+                    expect(raw).to.equal(`actor.woundmalus.nbrLevels +${count}`);
+                    expect(modifierModule.addModifier(source, raw, "innate").diagnostics).to.be.empty;
+                }
+            });
+        }
+
+        it("preserves an unsupported existing value visibly and blocks applying until a valid count is chosen", async () => {
+            const apply = sinon.spy((_raw: string) => true);
+            const helper = new ModifierHelper({
+                definitions,
+                initial: "woundmalus.nbrLevels 2",
+                validate: () => [],
+                apply,
+            });
+            const context = await helper._prepareContext({});
+            using dom = new DisposableJSDOM(createHtml("templates/apps/modifier-helper.hbs", context));
+            Object.defineProperty(helper, "element", { value: dom.window.document.body });
+            sandbox.stub(foundryApi, "warnUser");
+            sandbox.stub(helper, "close").resolves();
+            await helper._onRender(context);
+            const select = helper.element.querySelector<HTMLSelectElement>("select[name=modifierValue]")!;
+            expect(select, "fixed value selection").not.to.equal(null);
+            expect(select.value).to.equal("2");
+            expect(select.selectedOptions[0].disabled).to.equal(true);
+            expect(select.getAttribute("aria-invalid")).to.equal("true");
+            await ModifierHelper.DEFAULT_OPTIONS.actions.applyModifier.call(helper);
+            expect(apply.called).to.equal(false);
+            select.value = "3";
+            select.dispatchEvent(new dom.window.Event("change", { bubbles: true }));
+            expect(select.getAttribute("aria-invalid")).to.equal("false");
+            await ModifierHelper.DEFAULT_OPTIONS.actions.applyModifier.call(helper);
+            expect(apply.calledOnceWithExactly("actor.woundmalus.nbrLevels +3")).to.equal(true);
+        });
+    });
+
+    it("updates the preview for numbers, references and rolls in the same field", async () => {
+        const helper = new ModifierHelper({
+            definitions,
+            initial: "item.damage +2",
+            validate: (raw) => modifierModule.addModifier(source, raw, "innate").diagnostics,
+            apply: () => true,
+        });
+        const context = await helper._prepareContext({});
+        using dom = new DisposableJSDOM(createHtml("templates/apps/modifier-helper.hbs", context));
+        Object.defineProperty(helper, "element", { value: dom.window.document.body });
+        const render = sandbox.stub(helper, "render").resolves(helper);
+        await helper._onRender(context);
+        const field = helper.element.querySelector<HTMLInputElement>("[name=modifierValue]")!;
+
+        for (const [value, expected] of [
+            ["2.5", "+2.5"],
+            ["-2", "-2"],
+            ["${attributes.strength.value}", "${attributes.strength.value}"],
+            ["2W6+1", "2W6+1"],
+        ]) {
+            field.value = value;
+            field.dispatchEvent(new dom.window.Event("input", { bubbles: true }));
+            expect(field.getAttribute("aria-invalid"), value).to.equal("false");
+            expect(helper.element.querySelector<HTMLOutputElement>("output")!.value).to.equal(
+                `item.damage ${expected}`
+            );
+        }
+        expect(render.called).to.equal(false);
+    });
 
     it("keeps DOM references unique and stable without crypto.randomUUID", async () => {
         sandbox.stub(crypto, "randomUUID").value(undefined);
@@ -114,7 +225,11 @@ describe("Modifier helper", () => {
         );
         for (const option of options) {
             expect(option.textContent, option.value).not.to.include("splittermond.");
-            const result = module.addModifier(source, `check.result category="${option.textContent}" +1`, "innate");
+            const result = modifierModule.addModifier(
+                source,
+                `check.result category="${option.textContent}" +1`,
+                "innate"
+            );
             expect(result.diagnostics, option.textContent ?? option.value).to.be.empty;
             expect(result.modifiers[0].modifier.attributes.category).to.equal(option.value);
         }
@@ -129,7 +244,7 @@ describe("Modifier helper", () => {
                 using dom = new DisposableJSDOM(createHtml("templates/apps/modifier-helper.hbs", context));
                 expect(dom.window.document.querySelector("[data-attribute=skill]")).to.equal(null);
                 expect(context.preview).to.equal("actor.splinterpoints +2");
-                expect(module.addModifier(source, initial, "innate").diagnostics).to.be.empty;
+                expect(modifierModule.addModifier(source, initial, "innate").diagnostics).to.be.empty;
             });
         }
 
@@ -403,7 +518,7 @@ describe("Modifier helper", () => {
         const helper = new ModifierHelper({
             definitions,
             initial: 'item.damage item="Test" spellType="fire" +2',
-            validate: (raw) => module.addModifier(source, raw, "innate").diagnostics ?? [],
+            validate: (raw) => modifierModule.addModifier(source, raw, "innate").diagnostics ?? [],
             apply: () => true,
         });
         const context = await helper._prepareContext({});
@@ -426,7 +541,7 @@ describe("Modifier helper", () => {
         const helper = new ModifierHelper({
             definitions,
             initial: 'item.damage features="Scharf 5" +5',
-            validate: (raw) => module.addModifier(source, raw, "innate").diagnostics ?? [],
+            validate: (raw) => modifierModule.addModifier(source, raw, "innate").diagnostics ?? [],
             apply: () => true,
         });
         const context = await helper._prepareContext({});
@@ -442,7 +557,9 @@ describe("Modifier helper", () => {
         expect(value.getAttribute("aria-describedby")!.split(" ")).to.include(hint!.id);
         expect(value.getAttribute("aria-invalid")).to.equal("false");
         expect(features.getAttribute("aria-invalid")).to.equal("false");
-        expect(context.fields.find((field) => field.key === "features")?.label).to.equal("Merkmale des Zusatzschadens");
+        const featureField = context.fields.find((field) => field.key === "features");
+        expect(featureField?.label).to.equal("Merkmale des Zusatzschadens");
+        expect(featureField?.hint).to.include("W6: 3, W10: 5");
         for (const [input, visible] of [
             ["-2", true],
             ["2.5", true],
@@ -552,7 +669,7 @@ describe("Modifier helper", () => {
             expect(dom.window.document.querySelectorAll("[name=modifierValue]")).to.have.length(1);
             const raw = buildModifier(definition("item.damage"), { value, attributes: {} });
             expect(raw).to.equal(`item.damage ${value.replace(/\s+/g, "")}`);
-            expect(module.addModifier(source, raw!, "innate").diagnostics).to.be.empty;
+            expect(modifierModule.addModifier(source, raw!, "innate").diagnostics).to.be.empty;
         }
         const helper = new ModifierHelper({
             definitions,

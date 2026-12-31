@@ -8,7 +8,7 @@ import { createHtml } from "../../../handlebarHarness";
 import { foundryApi } from "module/api/foundryApi";
 import { buildFeatureAdjustment, defaultFeatureAdjustment } from "module/modifierHelper/featureAdjustments";
 import { validFeatureCount } from "module/modifierHelper/featureImprovementRules";
-import { source, module, definitions, localize, definition, setupModifierHelperTests } from "./testUtils";
+import { source, modifierModule, definitions, localize, definition, setupModifierHelperTests } from "./testUtils";
 
 describe("Modifier helper", () => {
     const sandbox = setupModifierHelperTests();
@@ -266,10 +266,12 @@ describe("Modifier helper", () => {
                     input,
                     definitions
                 );
-                expect(result).to.equal(expected);
-                expect(module.addModifier(source, result!, "innate").diagnostics ?? []).to.be.empty;
+                expect(result).to.deep.equal({ kind: "created", text: expected });
+                expect(modifierModule.addModifier(source, expected, "innate").diagnostics).to.be.empty;
                 input.enabled = false;
-                expect(buildFeatureAdjustment({ value, attributes: { feature } }, input, definitions)).to.equal("");
+                expect(buildFeatureAdjustment({ value, attributes: { feature } }, input, definitions)).to.deep.equal({
+                    kind: "skipped",
+                });
             });
         }
         for (const feature of ["Gehärtet", "Stabil", "Standfestigkeit", "Wattiert", "Wuchtig", "Extension feature"]) {
@@ -280,7 +282,7 @@ describe("Modifier helper", () => {
                         defaultFeatureAdjustment(true),
                         definitions
                     )
-                ).to.equal("");
+                ).to.deep.equal({ kind: "skipped" });
             });
         }
         for (const [feature, maximum] of [
@@ -314,7 +316,7 @@ describe("Modifier helper", () => {
                         input,
                         definitions
                     )
-                ).to.equal(`item.mergeFeature feature="Scharf" +${target}`);
+                ).to.deep.equal({ kind: "created", text: `item.mergeFeature feature="Scharf" +${target}` });
             });
         }
         for (const [die, current] of [
@@ -336,7 +338,7 @@ describe("Modifier helper", () => {
                         definitions,
                         error
                     )
-                ).to.equal(null);
+                ).to.deep.equal({ kind: "invalid" });
                 expect(error.firstCall.args[0]).to.equal("currentLevel");
             });
         }
@@ -350,7 +352,7 @@ describe("Modifier helper", () => {
                         input,
                         definitions
                     )
-                ).to.equal(null);
+                ).to.deep.equal({ kind: "invalid" });
             });
         }
         it("requires a damage type for protection and refuses an unregistered mechanical path", () => {
@@ -361,14 +363,14 @@ describe("Modifier helper", () => {
                     input,
                     definitions
                 )
-            ).to.equal(null);
+            ).to.deep.equal({ kind: "invalid" });
             expect(
                 buildFeatureAdjustment(
                     { value: "1", attributes: { feature: "Verbesserter Kritischer Schaden" } },
                     input,
                     definitions.filter((entry) => entry.path !== "item.addFeature")
                 )
-            ).to.equal(null);
+            ).to.deep.equal({ kind: "invalid" });
         });
         it("keeps the single-effect contract while showing prerequisites and manual limitations", async () => {
             for (const feature of ["Verbesserte Defensive", "Gehärtet", "Kälteschutz"]) {
@@ -421,7 +423,7 @@ describe("Modifier helper", () => {
                 const entry = definition(path);
                 const raw = buildModifier(entry, { value: "", attributes: { feature } });
                 expect(raw).to.equal(`${path} feature="${feature}" +1`);
-                expect(module.addModifier(source, raw!, "innate").diagnostics ?? []).to.be.empty;
+                expect(modifierModule.addModifier(source, raw!, "innate").diagnostics ?? []).to.be.empty;
                 for (const value of ["3", "0", "2,3"])
                     expect(buildModifier(entry, { value, attributes: { feature } })).to.equal(raw);
             });

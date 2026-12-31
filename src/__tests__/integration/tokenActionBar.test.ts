@@ -8,7 +8,7 @@ export function tokenActionBarTests({ describe, it, expect }: QuenchBatchContext
         it(
             "lets the canvas receive pointer input through padding, column space and gaps between controls",
             withActor(async (actor) => {
-                const [spell] = await actor.createEmbeddedDocuments("Item", [
+                const createdDocuments = await actor.createEmbeddedDocuments("Item", [
                     { type: "spell", name: "Test spell", system: { skill: "lightmagic" } },
                     {
                         type: "weapon",
@@ -16,6 +16,8 @@ export function tokenActionBarTests({ describe, it, expect }: QuenchBatchContext
                         system: { equipped: true, skill: "blades", attribute1: "agility", attribute2: "strength" },
                     },
                 ]);
+                const spell = createdDocuments.find((item) => item.type === "spell");
+                if (!spell) throw new Error("Created items must include the prepared spell");
                 await actor.update({ "system.preparedAction.spell": spell.id });
 
                 await withTokenActionBar(bar, actor, async () => {
@@ -57,7 +59,7 @@ export function tokenActionBarTests({ describe, it, expect }: QuenchBatchContext
         it(
             "keeps the portrait, prepared actions, defenses and menu headings reachable",
             withActor(async (actor) => {
-                const [spell] = await actor.createEmbeddedDocuments("Item", [
+                const createdDocuments = await actor.createEmbeddedDocuments("Item", [
                     { type: "spell", name: "Test spell", system: { skill: "lightmagic" } },
                     {
                         type: "weapon",
@@ -65,6 +67,8 @@ export function tokenActionBarTests({ describe, it, expect }: QuenchBatchContext
                         system: { equipped: true, skill: "blades", attribute1: "agility", attribute2: "strength" },
                     },
                 ]);
+                const spell = createdDocuments.find((item) => item.type === "spell");
+                if (!spell) throw new Error("Created items must include the prepared spell");
                 await actor.update({ "system.preparedAction.spell": spell.id });
 
                 await withTokenActionBar(bar, actor, async () => {

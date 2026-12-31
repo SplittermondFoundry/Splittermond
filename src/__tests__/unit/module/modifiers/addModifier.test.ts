@@ -15,6 +15,7 @@ import { of as ofCost, times } from "module/modifiers/expressions/cost";
 import { stubRollApi } from "../../RollMock";
 import { InverseModifier } from "module/activeEffect";
 import { ModifierRegistry } from "module/modifiers/ModifierRegistry";
+import { CheckRequireModifierHandler } from "module/check/CheckRequireModifierHandler";
 import { ItemModifierHandler } from "module/item/ItemModifierHandler";
 import { CostModifierHandler } from "module/util/costs/CostModifierHandler";
 import { registerActorModifiers } from "module/actor/modifiers/actorModifierRegistration";
@@ -24,6 +25,7 @@ function setupAddModifierFunction() {
     const costModifierRegistry = new ModifierRegistry();
     costModifierRegistry.addHandler(CostModifierHandler.config.topLevelPath, CostModifierHandler);
     modifierRegistry.addHandler(ItemModifierHandler.config.topLevelPath, ItemModifierHandler);
+    modifierRegistry.addHandler(CheckRequireModifierHandler.config.topLevelPath, CheckRequireModifierHandler);
     registerActorModifiers(modifierRegistry);
     return initAddModifier(modifierRegistry, costModifierRegistry);
 }
@@ -111,6 +113,21 @@ describe("addModifier", () => {
     afterEach(() => {
         sandbox.restore();
     });
+
+    for (const [raw, attribute] of [
+        ['item.damage item="Test" spellType="fire" +2', "spellType"],
+        ['item.damage skill="acrobatics" spellType="fire" +2', "skill"],
+        ['check.require skill="acrobatics"', "rollType"],
+        ["defense nonsense", "value"],
+    ]) {
+        it(`identifies the invalid field ${attribute} without notifying the owner`, () => {
+            const source = { name: "Validation", uuid: item.uuid, actor: null, isOwner: false };
+            const result = addModifier(source, raw, "innate");
+            expect(result.diagnostics).not.to.be.empty;
+            expect(result).to.have.nested.property("diagnostics[0].attribute", attribute);
+            expect(reportErrorStub.called).to.equal(false);
+        });
+    }
 
     it("should add basic modifier", () => {
         const result = addModifier(item, "BonusCap +2");

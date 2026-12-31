@@ -233,7 +233,6 @@
                 "woundmalus_nbrlevels": "Sets the number of health levels directly to 1, 3 or 5. Other positive values are not supported.",
                 "woundmalus_mod": "Negative values reduce wound penalties, down to a minimum of 0.",
                 "woundmalus_levelmod": "Shifts the calculated wound level without changing health points. +1 means one level more severely wounded.",
-                "initiativewoundmalus": "Currently has no effect on initiative when entered as a modifier; the internal initiative wound penalty still works. Use initiative for general initiative changes.",
                 "focusregeneration_bonus": "Adds points to focus regeneration during rest.",
                 "healthregeneration_bonus": "Adds points to health regeneration during rest.",
                 "tickmalus": "Changes the general tick penalty.",

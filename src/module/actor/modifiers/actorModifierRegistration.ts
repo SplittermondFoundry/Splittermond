@@ -46,7 +46,8 @@ export function registerActorModifiers(registry: ModifierRegistry<ScalarModifier
         "healthregeneration.bonus",
     ].forEach((segment) => {
         const fullId = `actor.${segment}` as Lowercase<string>;
-        const options = { hasEffect: segment !== "woundmalus" };
+        // Entered base paths resolve to actor.*; the internal wound penalties use unprefixed groups.
+        const options = { hasEffect: segment !== "woundmalus" && segment !== "initiativewoundmalus" };
         registry.addHandler(segment, BasicModifierHandler(segment, fullId, options));
         registry.addHandler(fullId, BasicModifierHandler(fullId, undefined, options));
     });

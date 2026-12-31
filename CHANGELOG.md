@@ -7,12 +7,13 @@
   Merkmalsvorschläge berücksichtigen Waffen, Rüstungen und Schilde; der Objektname und begrenzte Stufenauswahlen werden passend vorbelegt.
   Ungültige Zahlenwerte für Merkmalsstufen werden vor der Übernahme am Eingabefeld angezeigt.
   Bei der Magiepatzerreduktion werden nur Magieschulen und Arkane Kunde vorgeschlagen und Dezimalwerte abgewiesen.
+  Für Wundabzüge stehen nur die wirksamen Varianten zur Auswahl.
   Beim erneuten Öffnen einer Auswahl bleibt der gewählte Eintrag sichtbar, auch in eingeklappten Kategorien.
   Die Oberfläche steht auf Deutsch und Englisch zur Verfügung; Fehlermeldungen nennen das betroffene Attribut.
 
 ### Fixes
 
-- Der Modifikator-Helfer lässt sich auch über HTTP-Verbindungen ohne `crypto.randomUUID()` öffnen.
+- Bei neuen Gegenständen bleibt der eingegebene Modifikator beim Öffnen des Helfers und beim Hinzufügen erhalten.
 - Der Waffenbogen lässt sich im Kampfbereich von Charakteren und NSC auch über den sekundären Angriff öffnen.
 - Primäre und sekundäre Angriffe lassen sich wieder als Makros auf die Hotbar ziehen und von dort ausführen.
 - Leere Bereiche der Token-Aktionsleiste lassen Mausaktionen auf der darunterliegenden Spielfläche zu.

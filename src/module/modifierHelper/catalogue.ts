@@ -11,35 +11,51 @@ import { isFeatureAvailable } from "./featureChoices";
 
 export interface ModifierDefinition extends ConfigSegment {
     path: string;
-    cost: boolean;
+    isCostModifier: boolean;
     pathSelection?: { attribute: string; variants: (ModifierChoice & { definition: ModifierDefinition })[] };
 }
 
-export function modifierCatalogue(
+export function buildModifierCatalogue(
     scalarConfigs: readonly Config[],
     costConfigs: readonly Config[]
 ): ModifierDefinition[] {
     const definitions = new Map<string, ModifierDefinition>();
-    function visit(path: string, segment: ConfigSegment, cost: boolean, inheritedAlias?: string) {
-        const helperAlias = segment.helperAlias ?? inheritedAlias;
-        if (segment.hasEffect)
-            definitions.set(path.toLowerCase(), {
-                ...segment,
-                path,
-                cost,
-                helperAlias,
-                optionalAttributes: Object.fromEntries(
-                    Object.entries(segment.optionalAttributes).filter(([, options]) => options?.hidden !== "always")
-                ),
-            });
-        for (const [name, child] of Object.entries(segment.subSegments ?? {})) {
-            visit(`${path}.${name}`, child, cost, helperAlias ? `${helperAlias}.${name}` : undefined);
-        }
+    for (const config of [...scalarConfigs].sort(bySpecificity)) {
+        collectDefinitions(definitions, config.topLevelPath, config, false);
     }
-    const bySpecificity = (a: Config, b: Config) => a.topLevelPath.split(".").length - b.topLevelPath.split(".").length;
-    [...scalarConfigs].sort(bySpecificity).forEach((config) => visit(config.topLevelPath, config, false));
-    [...costConfigs].sort(bySpecificity).forEach((config) => visit(config.topLevelPath, config, true));
+    for (const config of [...costConfigs].sort(bySpecificity)) {
+        collectDefinitions(definitions, config.topLevelPath, config, true);
+    }
     return groupDefinitions([...definitions.values()]);
+}
+
+function bySpecificity(a: Config, b: Config) {
+    return a.topLevelPath.split(".").length - b.topLevelPath.split(".").length;
+}
+
+function collectDefinitions(
+    definitions: Map<string, ModifierDefinition>,
+    path: string,
+    segment: ConfigSegment,
+    isCostModifier: boolean,
+    inheritedAlias?: string
+) {
+    const helperAlias = segment.helperAlias ?? inheritedAlias;
+    if (segment.hasEffect) {
+        definitions.set(path.toLowerCase(), {
+            ...segment,
+            path,
+            isCostModifier,
+            helperAlias,
+            optionalAttributes: Object.fromEntries(
+                Object.entries(segment.optionalAttributes).filter(([, options]) => options?.hidden !== "always")
+            ),
+        });
+    }
+    for (const [name, child] of Object.entries(segment.subSegments ?? {})) {
+        const childAlias = helperAlias ? `${helperAlias}.${name}` : undefined;
+        collectDefinitions(definitions, `${path}.${name}`, child, isCostModifier, childAlias);
+    }
 }
 
 function groupDefinitions(definitions: ModifierDefinition[]): ModifierDefinition[] {

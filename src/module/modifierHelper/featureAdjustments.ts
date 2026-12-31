@@ -1,6 +1,7 @@
 import { buildModifier, type ModifierInput } from "./buildModifier";
 import type { ModifierDefinition } from "./catalogue";
-import { featureAdjustment } from "./featureImprovementRules";
+import { sharpnessLimit } from "module/util/damage/util";
+import { featureAdjustment, type FeatureAdjustment } from "./featureImprovementRules";
 
 export interface FeatureAdjustmentInput {
     enabled: boolean;
@@ -11,41 +12,42 @@ export function defaultFeatureAdjustment(multiple: boolean): FeatureAdjustmentIn
     return { enabled: multiple, attributes: { currentLevel: "0", die: "6" } };
 }
 
+const companionPaths = {
+    feature: "item.addFeature",
+    sharpness: "item.mergeFeature",
+    speed: "item.weaponspeed",
+    handicap: "handicap",
+    skill: "actor.skills",
+    resistance: "resistance",
+} as const;
+
 export function featureAdjustmentDefinition(
-    feature: string,
+    adjustment: FeatureAdjustment,
     definitions: readonly ModifierDefinition[]
 ): ModifierDefinition | undefined {
-    const adjustment = featureAdjustment(feature);
-    const path =
-        adjustment &&
-        {
-            feature: "item.addFeature",
-            sharpness: "item.mergeFeature",
-            speed: "item.weaponspeed",
-            handicap: "handicap",
-            skill: "actor.skills",
-            resistance: "resistance",
-            manual: "",
-        }[adjustment.kind];
-    const definition = definitions.find((entry) => entry.path.toLowerCase() === path?.toLowerCase());
+    if (adjustment.kind === "manual") return undefined;
+    const path = companionPaths[adjustment.kind].toLowerCase();
+    const definition = definitions.find((entry) => entry.path.toLowerCase() === path);
     if (!definition) return undefined;
-    return adjustment?.kind === "skill"
+    return adjustment.kind === "skill"
         ? { ...definition, requiredAttributes: { value: null, skill: null, emphasis: null } }
         : definition;
 }
+
+type AdjustmentResult = { kind: "skipped" } | { kind: "invalid" } | { kind: "created"; text: string };
 
 export function buildFeatureAdjustment(
     featureInput: ModifierInput,
     input: FeatureAdjustmentInput,
     definitions: readonly ModifierDefinition[],
     onError: (attribute: string, messageKey: string) => void = () => {}
-): string | null {
+): AdjustmentResult {
     const adjustment = featureAdjustment(featureInput.attributes.feature);
-    const definition = featureAdjustmentDefinition(featureInput.attributes.feature, definitions);
-    if (!adjustment || adjustment.kind === "manual" || !input.enabled) return "";
+    if (!adjustment || adjustment.kind === "manual" || !input.enabled) return { kind: "skipped" };
+    const definition = featureAdjustmentDefinition(adjustment, definitions);
     if (!definition) {
         onError("enabled", "splittermond.modifierHelper.adjustments.unavailable");
-        return null;
+        return { kind: "invalid" };
     }
     const count = adjustment.countMax ? Number(featureInput.value) : 1;
     const attributes: Record<string, string> = {};
@@ -53,9 +55,13 @@ export function buildFeatureAdjustment(
     if (["feature", "sharpness", "speed"].includes(adjustment.kind)) {
         for (const key of ["item", "itemType", "skill"]) attributes[key] = featureInput.attributes[key] ?? "";
         if (adjustment.target) attributes.feature = adjustment.target;
-        value = adjustment.kind === "speed" ? -1 : count * (adjustment.increment ?? 1);
     }
-    if (adjustment.kind === "sharpness") {
+    if (adjustment.kind === "speed") {
+        value = -1;
+    } else if (adjustment.kind === "feature") {
+        const increment = adjustment.increment ?? 1;
+        value = count * increment;
+    } else if (adjustment.kind === "sharpness") {
         const current = Number(input.attributes.currentLevel);
         const die = Number(input.attributes.die);
         if (
@@ -63,10 +69,10 @@ export function buildFeatureAdjustment(
             !Number.isInteger(current) ||
             current < 0 ||
             ![6, 10].includes(die) ||
-            current >= die / 2
+            current >= sharpnessLimit(die)
         ) {
             onError("currentLevel", "splittermond.modifierHelper.adjustments.sharpnessLimit");
-            return null;
+            return { kind: "invalid" };
         }
         // Merges are applied before additions. An add(+1) + merge(2) pair would incorrectly yield at least 3.
         value = Math.max(2, current + 1);
@@ -76,5 +82,6 @@ export function buildFeatureAdjustment(
         attributes.emphasis = input.attributes.emphasis ?? "";
     }
     if (adjustment.kind === "resistance") attributes.damageType = input.attributes.damageType ?? "";
-    return buildModifier(definition, { value: String(value), attributes }, onError);
+    const text = buildModifier(definition, { value: String(value), attributes }, onError);
+    return text === null ? { kind: "invalid" } : { kind: "created", text };
 }

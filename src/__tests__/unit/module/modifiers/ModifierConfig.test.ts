@@ -1,6 +1,6 @@
 import { expect } from "chai";
 import { makeConfig } from "module/modifiers/ModifierConfig";
-import { modifierCatalogue } from "module/modifierHelper/catalogue";
+import { buildModifierCatalogue } from "module/modifierHelper/catalogue";
 import { attributeField } from "module/modifierHelper/attributeField";
 import sinon from "sinon";
 import { foundryApi } from "module/api/foundryApi";
@@ -40,7 +40,7 @@ describe("Modifier attribute configuration", () => {
                 },
             },
         });
-        const [definition] = modifierCatalogue([config], []);
+        const [definition] = buildModifierCatalogue([config], []);
 
         const field = attributeField(definition, "rollType", "standard", "roll-type");
 
@@ -60,7 +60,7 @@ describe("Modifier attribute configuration", () => {
             subSegments: { damage: {} },
         });
 
-        const catalogue = modifierCatalogue([config], []);
+        const catalogue = buildModifierCatalogue([config], []);
 
         expect(catalogue.map(({ path }) => path)).to.deep.equal(["item.damage"]);
     });

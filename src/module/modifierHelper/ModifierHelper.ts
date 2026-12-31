@@ -254,12 +254,12 @@ export class ModifierHelper extends SplittermondApplication {
             value: valueChoices.length ? normalizedValue : this.input.value,
             valueChoices,
             unsupportedValue: !!valueChoices.length && !!value && !valueChoices.some((choice) => choice.selected),
-            valuePlaceholder: selected?.cost
+            valuePlaceholder: selected?.isCostModifier
                 ? "K1V1"
                 : selected?.path === "item.damage"
                   ? foundryApi.localize("splittermond.modifierHelper.damageValueExample")
                   : "2",
-            valueLabel: selected?.cost ? "splittermond.modifierHelper.costValue" : featureValue.valueLabel,
+            valueLabel: selected?.isCostModifier ? "splittermond.modifierHelper.costValue" : featureValue.valueLabel,
             multiple: this.helperOptions.multiple ?? false,
             hasResult: !!this.group || this.drafts.length > 0,
             fields,
@@ -343,7 +343,9 @@ export class ModifierHelper extends SplittermondApplication {
             )
             .forEach((input) => {
                 input.addEventListener("input", () => this.updatePreview());
-                input.addEventListener("change", () => this.updatePreview());
+                // A text field's change on blur would replace the draft button before its click.
+                if (input.matches("select, [type=checkbox]"))
+                    input.addEventListener("change", () => this.updatePreview());
             });
         this.updatePreview();
     }
@@ -487,9 +489,10 @@ export class ModifierHelper extends SplittermondApplication {
                           message: foundryApi.localize(key),
                       });
                   })
-                : null;
-            if (companion)
-                this.helperOptions.validate(companion).forEach((error) =>
+                : ({ kind: "invalid" } as const);
+            const companionText = companion.kind === "created" ? companion.text : null;
+            if (companionText !== null)
+                this.helperOptions.validate(companionText).forEach((error) =>
                     errors.push({
                         ...error,
                         scope: "attribute",
@@ -499,11 +502,11 @@ export class ModifierHelper extends SplittermondApplication {
             const element = this.element.querySelector<HTMLElement>(`[data-feature-adjustment="${id ?? "primary"}"]`);
             const preview = element?.querySelector<HTMLElement>("[data-adjustment-preview]");
             if (preview)
-                preview.textContent = companion || foundryApi.localize("splittermond.modifierHelper.incomplete");
+                preview.textContent = companionText ?? foundryApi.localize("splittermond.modifierHelper.incomplete");
             element
                 ?.querySelector<HTMLElement>("[data-adjustment-fields]")
                 ?.toggleAttribute("hidden", !adjustment.enabled);
-            return companion === "" ? [raw] : [raw, companion];
+            return companion.kind === "skipped" ? [raw] : [raw, companionText];
         });
     }
 

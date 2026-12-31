@@ -6,7 +6,7 @@ import { renderModifierDrafts } from "module/modifierHelper/modifierDrafts";
 import { createHtml } from "../../../handlebarHarness";
 import { foundryApi } from "module/api/foundryApi";
 import { parseModifiers } from "module/modifiers/parsing";
-import { source, module, definitions, localize, setupModifierHelperTests } from "./testUtils";
+import { source, modifierModule, definitions, localize, setupModifierHelperTests } from "./testUtils";
 
 describe("Modifier helper", () => {
     const sandbox = setupModifierHelperTests();
@@ -60,7 +60,7 @@ describe("Modifier helper", () => {
                 definitions,
                 initial: "defense +2",
                 multiple: true,
-                validate: (raw) => module.addModifier(source, raw, "innate").diagnostics ?? [],
+                validate: (raw) => modifierModule.addModifier(source, raw, "innate").diagnostics ?? [],
                 apply,
             });
             Object.defineProperty(helper, "element", { value: root });
@@ -478,6 +478,23 @@ describe("Modifier helper", () => {
             expect(preview()).to.equal("defense +5, speed +3");
             await finish();
             expect(apply.calledOnceWithExactly("defense +5, speed +3")).to.equal(true);
+        });
+
+        it("keeps the draft buttons under the pointer when the value field loses focus", async () => {
+            await add();
+            await selectGroup("speed");
+            const input = root.querySelector<HTMLInputElement>("[name=modifierValue]")!;
+            input.focus();
+            changeValue("3");
+            const editButton = root.querySelector<HTMLButtonElement>('[data-action=editModifier][data-index="0"]')!;
+            const removeButton = root.querySelector<HTMLButtonElement>('[data-action=removeModifier][data-index="0"]')!;
+
+            input.dispatchEvent(new dom.window.Event("change", { bubbles: true }));
+            input.blur();
+
+            expect(editButton.isConnected, "edit target").to.equal(true);
+            expect(removeButton.isConnected, "remove target").to.equal(true);
+            expect(preview()).to.equal("defense +2, speed +3");
         });
 
         it("preserves an unfinished entry until it is corrected or explicitly removed", async () => {

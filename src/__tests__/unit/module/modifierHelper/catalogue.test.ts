@@ -2,7 +2,7 @@ import { expect } from "chai";
 import { DisposableJSDOM } from "__tests__/unit/DisposableJSDOM";
 import { initializeModifiers } from "module/modifiers";
 import { makeConfig } from "module/modifiers/ModifierConfig";
-import { modifierCatalogue, attributeChoices, modifierDescription } from "module/modifierHelper/catalogue";
+import { buildModifierCatalogue, attributeChoices, modifierDescription } from "module/modifierHelper/catalogue";
 import { buildModifier, readModifierInput } from "module/modifierHelper/buildModifier";
 import { ModifierHelper } from "module/modifierHelper/ModifierHelper";
 import {
@@ -17,7 +17,7 @@ import { createHtml } from "../../../handlebarHarness";
 import { BarebonesModifierHandler } from "module/actor/modifiers/BarebonesModifierHandler";
 import { SkillFilterHandler } from "module/actor/modifiers/ActorModifierHandlers";
 import { damageTypes } from "module/config/damageTypes";
-import { source, module, definitions, definition, sampleValue, setupModifierHelperTests } from "./testUtils";
+import { source, modifierModule, definitions, definition, sampleValue, setupModifierHelperTests } from "./testUtils";
 
 describe("Modifier helper", () => {
     const sandbox = setupModifierHelperTests();
@@ -33,10 +33,10 @@ describe("Modifier helper", () => {
             );
             const raw = buildModifier(entry, { value: sampleValue(entry), attributes });
             expect(raw, entry.path).not.to.be.null;
-            const result = module.addModifier(source, raw!, "innate");
+            const result = modifierModule.addModifier(source, raw!, "innate");
             expect(result.diagnostics, raw!).to.be.empty;
             expect(result.modifiers.length + result.costModifiers.length, raw!).to.be.greaterThan(0);
-            expect(result.costModifiers.length > 0).to.equal(entry.cost);
+            expect(result.costModifiers.length > 0).to.equal(entry.isCostModifier);
             const canonical = canonicalDefinition(entry, definitions);
             const group = modifierGroups(definitions).find((candidate) =>
                 candidate.entries.some((leaf) => leaf.definition === canonical)
@@ -67,7 +67,7 @@ describe("Modifier helper", () => {
                     attributes[key] = choice.value;
                     const raw = buildModifier(entry, { value: sampleValue(entry), attributes });
                     expect(raw, `${entry.path} ${key}=${choice.value}`).not.to.be.null;
-                    const result = module.addModifier(source, raw!, "innate");
+                    const result = modifierModule.addModifier(source, raw!, "innate");
                     expect(result.diagnostics, raw!).to.be.empty;
                 }
             });
@@ -87,7 +87,7 @@ describe("Modifier helper", () => {
             },
         });
         added.modifierRegistry.addHandler("extension", Handler);
-        const discovered = modifierCatalogue(
+        const discovered = buildModifierCatalogue(
             added.modifierRegistry.getConfigurations({ global: () => {}, forAttribute: () => {} }, source, null),
             []
         );
@@ -98,7 +98,7 @@ describe("Modifier helper", () => {
     });
 
     it("does not inherit parent attributes onto a subpath", () => {
-        const entries = modifierCatalogue(
+        const entries = buildModifierCatalogue(
             [
                 makeConfig({
                     topLevelPath: "test",
@@ -115,7 +115,7 @@ describe("Modifier helper", () => {
         const duration = definition("item.castDuration");
         expect(attributeChoices(duration, "skill").map((choice) => choice.value)).not.to.include("athletics");
 
-        const result = module.addModifier(source, 'item.castDuration unit="T" skill="athletics" +1', "innate");
+        const result = modifierModule.addModifier(source, 'item.castDuration unit="T" skill="athletics" +1', "innate");
 
         expect(result.diagnostics).to.deep.equal([]);
         expect(result.modifiers[0].modifier.attributes.skill).to.equal("athletics");
@@ -132,7 +132,7 @@ describe("Modifier helper", () => {
                 },
             })
         );
-        const [entry] = modifierCatalogue(
+        const [entry] = buildModifierCatalogue(
             added.modifierRegistry.getConfigurations({ global: () => {}, forAttribute: () => {} }, source, "innate"),
             []
         );
@@ -150,7 +150,7 @@ describe("Modifier helper", () => {
         const reduction = definition("focus.reduction");
         expect(attributeChoices(reduction, "skill").map((choice) => choice.value)).not.to.include("athletics");
 
-        const result = module.addModifier(source, 'focus.reduction skill="athletics" 1', "innate");
+        const result = modifierModule.addModifier(source, 'focus.reduction skill="athletics" 1', "innate");
 
         expect(result.diagnostics).not.to.be.empty;
         expect(result.diagnostics).to.have.length(1);
@@ -288,16 +288,28 @@ describe("Modifier helper", () => {
             expect(selected.preview).to.equal("");
             for (const path of ["woundmalus", "actor.woundmalus"]) {
                 expect(definitions.some((entry) => entry.path === path)).to.equal(false);
-                expect(module.addModifier(source, `${path} +1`, "innate").diagnostics).to.be.empty;
+                expect(modifierModule.addModifier(source, `${path} +1`, "innate").diagnostics).to.be.empty;
             }
         });
+
+        for (const path of ["initiativewoundmalus", "actor.initiativewoundmalus"]) {
+            it(`omits the ineffective ${path} choice but still accepts existing input`, () => {
+                const result = modifierModule.addModifier(source, `${path} +1`, "innate");
+
+                expect(definitions.map((entry) => entry.path)).not.to.include(path);
+                expect(result.diagnostics).to.be.empty;
+                expect(result.modifiers.map(({ modifier }) => modifier.groupId)).to.deep.equal([
+                    "actor.initiativewoundmalus",
+                ]);
+            });
+        }
 
         for (const entry of definitions.filter((entry) => entry.helperAlias)) {
             it(`preserves the handler result when replacing alias ${entry.path}`, () => {
                 const canonical = canonicalDefinition(entry, definitions);
                 expect(canonical.path.toLowerCase()).to.equal(entry.helperAlias!.toLowerCase());
                 const process = (path: string) =>
-                    module
+                    modifierModule
                         .addModifier(source, `${path} +2`, "innate")
                         .modifiers.map(({ modifier, implementation }) => ({
                             implementation,
@@ -327,7 +339,7 @@ describe("Modifier helper", () => {
         });
 
         it("discovers new nested variants without maintaining a second list", () => {
-            const entries = modifierCatalogue(
+            const entries = buildModifierCatalogue(
                 [
                     makeConfig({
                         topLevelPath: "extension",
@@ -354,7 +366,7 @@ describe("Modifier helper", () => {
         });
 
         it("discovers future item functions and their nested variants as separate families", () => {
-            const entries = modifierCatalogue(
+            const entries = buildModifierCatalogue(
                 [
                     makeConfig({
                         topLevelPath: "item",
@@ -373,7 +385,10 @@ describe("Modifier helper", () => {
         });
 
         it("keeps an alias visible if its target is not registered", () => {
-            const entries = modifierCatalogue([makeConfig({ topLevelPath: "extension", helperAlias: "missing" })], []);
+            const entries = buildModifierCatalogue(
+                [makeConfig({ topLevelPath: "extension", helperAlias: "missing" })],
+                []
+            );
             expect(modifierGroups(entries)[0].entries[0].definition).to.equal(entries[0]);
         });
     });
@@ -394,7 +409,7 @@ describe("Modifier helper", () => {
                 const entry = definition(family);
                 const raw = buildModifier(entry, { value: "2", attributes: { damageType } });
                 expect(raw).to.equal(`${family}.${damageType} +2`);
-                expect(module.addModifier(source, raw!, "innate").diagnostics).to.be.empty;
+                expect(modifierModule.addModifier(source, raw!, "innate").diagnostics).to.be.empty;
                 const restored = readModifierInput(raw!, definitions)!;
                 expect(restored.definition.path).to.equal(family);
                 expect(restored.input.attributes).to.deep.equal({ damageType });
@@ -410,7 +425,7 @@ describe("Modifier helper", () => {
     }
 
     it("discovers new grouped variants from handler metadata rather than a fixed helper list", () => {
-        const entries = modifierCatalogue(
+        const entries = buildModifierCatalogue(
             [
                 makeConfig({
                     topLevelPath: "extension.newType",
@@ -430,7 +445,7 @@ describe("Modifier helper", () => {
     });
 
     it("uses the most specific registration regardless of registration order", () => {
-        const entries = modifierCatalogue(
+        const entries = buildModifierCatalogue(
             [
                 makeConfig({ topLevelPath: "test.child", requiredAttributes: { value: null, specific: null } }),
                 makeConfig({ topLevelPath: "test", subSegments: { child: { optionalAttributes: { general: null } } } }),

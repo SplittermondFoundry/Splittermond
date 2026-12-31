@@ -1,4 +1,4 @@
-interface FeatureAdjustment {
+export interface FeatureAdjustment {
     kind: "feature" | "sharpness" | "speed" | "handicap" | "skill" | "resistance" | "manual";
     hint?: string;
     target?: string;

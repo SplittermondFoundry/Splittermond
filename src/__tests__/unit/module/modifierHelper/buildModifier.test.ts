@@ -1,32 +1,13 @@
 import { expect } from "chai";
 import sinon from "sinon";
-import { DisposableJSDOM } from "__tests__/unit/DisposableJSDOM";
 import { buildModifier, readModifierInput } from "module/modifierHelper/buildModifier";
-import { ModifierHelper } from "module/modifierHelper/ModifierHelper";
-import { createHtml } from "../../../handlebarHarness";
-import { foundryApi } from "module/api/foundryApi";
 import { parseModifiers } from "module/modifiers/parsing";
 import { parseFeatures } from "module/item/dataModel/propertyModels/ItemFeaturesModel";
 import { syncEvaluate } from "module/modifiers/expressions/scalar";
-import { source, module, definitions, localize, definition, setupModifierHelperTests } from "./testUtils";
+import { source, modifierModule, definitions, localize, definition, setupModifierHelperTests } from "./testUtils";
 
 describe("Modifier helper", () => {
-    const sandbox = setupModifierHelperTests();
-
-    for (const [raw, attribute] of [
-        ['item.damage item="Test" spellType="fire" +2', "spellType"],
-        ['item.damage skill="acrobatics" spellType="fire" +2', "skill"],
-        ['check.require skill="acrobatics"', "rollType"],
-        ["defense nonsense", "value"],
-    ]) {
-        it(`identifies the invalid field ${attribute} without notifying the owner`, () => {
-            const report = sandbox.stub(foundryApi, "reportError");
-            const result = module.addModifier(source, raw, "innate");
-            expect(result.diagnostics).not.to.be.empty;
-            expect(result).to.have.nested.property("diagnostics[0].attribute", attribute);
-            expect(report.called).to.equal(false);
-        });
-    }
+    setupModifierHelperTests();
 
     it("preserves commas, spaces and an embedded quote in a text attribute", () => {
         const text = 'Schwert "Nord", alt';
@@ -56,7 +37,7 @@ describe("Modifier helper", () => {
             it(`retains the literal feature level ${path} ${value} through the feature consumer`, () => {
                 const raw = buildModifier(definition(path), { value, attributes: { feature: "Scharf" } });
                 expect(raw).not.to.equal(null);
-                const result = module.addModifier(source, raw!, "innate");
+                const result = modifierModule.addModifier(source, raw!, "innate");
                 expect(result.diagnostics).to.be.empty;
                 const modifier = result.modifiers[0].modifier;
                 expect(parseFeatures(`${modifier.attributes.feature} ${syncEvaluate(modifier.value)}`)).to.deep.equal([
@@ -69,8 +50,26 @@ describe("Modifier helper", () => {
             const value = "${attributes.strength.value}";
             const raw = buildModifier(definition(path), { value, attributes: { feature: "Scharf" } });
             expect(raw).to.equal(`${path} feature="Scharf" ${value}`);
-            expect(module.addModifier(source, raw!, "innate").diagnostics).to.be.empty;
+            expect(modifierModule.addModifier(source, raw!, "innate").diagnostics).to.be.empty;
         });
+    }
+
+    for (const [path, reason] of [
+        ["item.addFeature", "featureLevel"],
+        ["item.mergeFeature", "featureLevel"],
+        ["lowerfumbleresult", "fumbleLevels"],
+    ]) {
+        for (const value of ["NaN", "Infinity", "+Infinity", "-Infinity", "1e309", "-1e309"]) {
+            it(`rejects the non-finite level ${value} on ${path} at the value field`, () => {
+                const error = sinon.spy();
+                const raw = buildModifier(definition(path), { value, attributes: { feature: "Scharf" } }, error);
+
+                expect(raw).to.equal(null);
+                expect(error.calledOnceWithExactly("value", `splittermond.modifierHelper.errors.${reason}`)).to.equal(
+                    true
+                );
+            });
+        }
     }
 
     for (const value of ["1.5", "-0.5", "+2.25", "1e-1"]) {
@@ -88,7 +87,7 @@ describe("Modifier helper", () => {
         it(`preserves supported magic fumble values: ${value}`, () => {
             const raw = buildModifier(definition("lowerfumbleresult"), { value, attributes: { skill: "arcanelore" } });
             expect(raw).not.to.equal(null);
-            expect(module.addModifier(source, raw!, "innate").diagnostics).to.be.empty;
+            expect(modifierModule.addModifier(source, raw!, "innate").diagnostics).to.be.empty;
         });
     }
 
@@ -142,100 +141,19 @@ describe("Modifier helper", () => {
         it(`uses the familiar trailing value notation for ${path} ${value}`, () => {
             const raw = buildModifier(definition(path), { value, attributes: {} });
             expect(raw).to.equal(expected);
-            expect(module.addModifier(source, raw!, "innate").diagnostics).to.be.empty;
+            expect(modifierModule.addModifier(source, raw!, "innate").diagnostics).to.be.empty;
         });
     }
 
-    for (const initial of [
-        "defense +2",
-        "item.damage 2W6+1",
-        "defense ${attributes.strength.value}",
-        "focus.reduction K1V1",
-    ]) {
-        it(`uses one value control for ${initial} without a mode switch`, async () => {
-            const helper = new ModifierHelper({ definitions, initial, validate: () => [], apply: () => true });
-            const context = await helper._prepareContext({});
-            using dom = new DisposableJSDOM(createHtml("templates/apps/modifier-helper.hbs", context));
-            const input = dom.window.document.querySelector<HTMLInputElement>("[name=modifierValue]")!;
-            expect(input.type).to.equal("text");
-            expect(input.value).to.equal(context.value);
-            expect(dom.window.document.querySelector("[name=valueMode]")).to.equal(null);
-            expect(module.addModifier(source, context.preview, "innate").diagnostics).to.be.empty;
+    for (const value of ["0", "2", "4", "-1", "3.5", "1+2", "${attributes.strength.value}"]) {
+        it(`rejects unsupported helper input ${value} on both aliases`, () => {
+            for (const path of ["woundmalus.nbrLevels", "actor.woundmalus.nbrLevels"]) {
+                const errors = sinon.spy();
+                expect(buildModifier(definition(path), { value, attributes: {} }, errors)).to.equal(null);
+                expect(errors.calledWith("value", "splittermond.modifierHelper.errors.valueChoice")).to.equal(true);
+            }
         });
     }
-
-    describe("wound level choices", () => {
-        for (const value of ["1", "3", "5", "+3", "3.0"]) {
-            it(`restores ${value} in a fixed choice control and builds all supported counts`, async () => {
-                const helper = new ModifierHelper({
-                    definitions,
-                    initial: `actor.woundMalus.nbrLevels ${value}`,
-                    validate: () => [],
-                    apply: () => true,
-                });
-                const context = await helper._prepareContext({});
-                using dom = new DisposableJSDOM(createHtml("templates/apps/modifier-helper.hbs", context));
-                Object.defineProperty(helper, "element", { value: dom.window.document.body });
-                await helper._onRender(context);
-                const select = helper.element.querySelector<HTMLSelectElement>("select[name=modifierValue]")!;
-                expect(select, "fixed value selection").not.to.equal(null);
-                expect(helper.element.querySelector("input[name=modifierValue]")).to.equal(null);
-                expect(
-                    [...select.options]
-                        .filter((option) => option.value && !option.disabled)
-                        .map((option) => option.value)
-                ).to.deep.equal(["1", "3", "5"]);
-                expect(select.value).to.equal(String(Number(value)));
-                expect(select.querySelector('[value="1"]')!.textContent).to.include("Zerbrechlich");
-                expect(select.querySelector('[value="3"]')!.textContent).to.include("Schwächlich");
-                for (const count of ["1", "3", "5"]) {
-                    select.value = count;
-                    select.dispatchEvent(new dom.window.Event("change", { bubbles: true }));
-                    const raw = helper.element.querySelector<HTMLOutputElement>("output")!.value;
-                    expect(raw).to.equal(`actor.woundmalus.nbrLevels +${count}`);
-                    expect(module.addModifier(source, raw, "innate").diagnostics).to.be.empty;
-                }
-            });
-        }
-
-        for (const value of ["0", "2", "4", "-1", "3.5", "1+2", "${attributes.strength.value}"]) {
-            it(`rejects unsupported helper input ${value} on both aliases`, () => {
-                for (const path of ["woundmalus.nbrLevels", "actor.woundmalus.nbrLevels"]) {
-                    const errors = sinon.spy();
-                    expect(buildModifier(definition(path), { value, attributes: {} }, errors)).to.equal(null);
-                    expect(errors.calledWith("value", "splittermond.modifierHelper.errors.valueChoice")).to.equal(true);
-                }
-            });
-        }
-
-        it("preserves an unsupported existing value visibly and blocks applying until a valid count is chosen", async () => {
-            const apply = sinon.spy((_raw: string) => true);
-            const helper = new ModifierHelper({
-                definitions,
-                initial: "woundmalus.nbrLevels 2",
-                validate: () => [],
-                apply,
-            });
-            const context = await helper._prepareContext({});
-            using dom = new DisposableJSDOM(createHtml("templates/apps/modifier-helper.hbs", context));
-            Object.defineProperty(helper, "element", { value: dom.window.document.body });
-            sandbox.stub(foundryApi, "warnUser");
-            sandbox.stub(helper, "close").resolves();
-            await helper._onRender(context);
-            const select = helper.element.querySelector<HTMLSelectElement>("select[name=modifierValue]")!;
-            expect(select, "fixed value selection").not.to.equal(null);
-            expect(select.value).to.equal("2");
-            expect(select.selectedOptions[0].disabled).to.equal(true);
-            expect(select.getAttribute("aria-invalid")).to.equal("true");
-            await ModifierHelper.DEFAULT_OPTIONS.actions.applyModifier.call(helper);
-            expect(apply.called).to.equal(false);
-            select.value = "3";
-            select.dispatchEvent(new dom.window.Event("change", { bubbles: true }));
-            expect(select.getAttribute("aria-invalid")).to.equal("false");
-            await ModifierHelper.DEFAULT_OPTIONS.actions.applyModifier.call(helper);
-            expect(apply.calledOnceWithExactly("actor.woundmalus.nbrLevels +3")).to.equal(true);
-        });
-    });
 
     for (const value of ["nonsense", "K1V5", "K0", "1V3"]) {
         it(`rejects malformed cost input instead of silently producing zero: ${value}`, () => {
