@@ -10,6 +10,16 @@ import { foundryApi } from "module/api/foundryApi";
 
 import { expectEventually } from "../../../testUtils";
 
+class TestResizeObserver implements ResizeObserver {
+    static readonly callbacks = new WeakMap<Element, () => void>();
+    constructor(private readonly callback: ResizeObserverCallback) {}
+    observe(target: Element) {
+        TestResizeObserver.callbacks.set(target, () => this.callback([], this));
+    }
+    unobserve() {}
+    disconnect() {}
+}
+
 async function setupTickBarHud() {
     const underTest = new TickBarHud();
     // @ts-expect-error options are readonly
@@ -36,6 +46,7 @@ async function setupTickBarHud() {
       </div>
       `;
     const dom = new JSDOM(html);
+    Object.assign(dom.window, { ResizeObserver: TestResizeObserver });
     // @ts-expect-error element is readonly
     underTest.element = dom.window.document.querySelector("#tick-bar-hud-application") as HTMLElement;
 
@@ -281,6 +292,69 @@ describe("tick-bar-resizing", () => {
             sidebarToggle.click();
 
             expect(setTimeoutStub.callCount).to.equal(0);
+        });
+    });
+
+    describe("sidebar resize observer", () => {
+        it("follows late expansion and collapse without a click or window resize", async () => {
+            const { underTest, dom } = await setupTickBarHud();
+            const sidebar = dom.window.document.querySelector("#sidebar")!;
+            const bounds = sandbox
+                .stub(sidebar, "getBoundingClientRect")
+                .returns(new dom.window.DOMRect(1552, 0, 48, 1000));
+            const bar = underTest.element.querySelector<HTMLElement>(".tick-bar-hud")!;
+            initMaxWidthTransitionForTickBarHud(underTest);
+            const resize = TestResizeObserver.callbacks.get(sidebar);
+            requestAnimationFrameStub.lastCall.firstArg();
+            const collapsedWidth = parseFloat(bar.style.maxWidth);
+
+            bounds.returns(new dom.window.DOMRect(1252, 0, 348, 1000));
+            resize?.();
+            requestAnimationFrameStub.lastCall.firstArg();
+            expect(parseFloat(bar.style.maxWidth), "expanded sidebar takes 300 px").to.equal(collapsedWidth - 300);
+
+            bounds.returns(new dom.window.DOMRect(1552, 0, 48, 1000));
+            resize?.();
+            requestAnimationFrameStub.lastCall.firstArg();
+            expect(parseFloat(bar.style.maxWidth), "collapsed sidebar releases the space").to.equal(collapsedWidth);
+        });
+
+        it("keeps a single observation across renders and ignores unchanged widths", async () => {
+            const { underTest, dom } = await setupTickBarHud();
+            const sidebar = dom.window.document.querySelector("#sidebar")!;
+            const bounds = sandbox
+                .stub(sidebar, "getBoundingClientRect")
+                .returns(new dom.window.DOMRect(1252, 0, 348, 1000));
+            const hooks = sandbox.spy(foundryApi.hooks, "on");
+            const observe = sandbox.spy(TestResizeObserver.prototype, "observe");
+            initMaxWidthTransitionForTickBarHud(underTest);
+            const rendered = hooks.withArgs("splittermond.tickBarHudRendered").firstCall.args[1];
+            rendered(underTest);
+            rendered(underTest);
+            requestAnimationFrameStub.resetHistory();
+
+            bounds.returns(new dom.window.DOMRect(1252, 0, 348, 900));
+            TestResizeObserver.callbacks.get(sidebar)!();
+
+            expect(observe.calledOnceWith(sidebar), "only the outer sidebar is observed once").to.be.true;
+            expect(requestAnimationFrameStub.called, "height-only changes require no positioning").to.be.false;
+        });
+
+        it("disconnects sidebar observers when the HUD closes", async () => {
+            const { underTest, dom } = await setupTickBarHud();
+            const listeners = sandbox.spy(underTest, "addEventListener");
+            const disconnect = sandbox.spy(TestResizeObserver.prototype, "disconnect");
+            initMaxWidthTransitionForTickBarHud(underTest);
+
+            for (const listener of listeners.withArgs("close").getCalls()) {
+                listener.args[1](new dom.window.Event("close"));
+            }
+            requestAnimationFrameStub.resetHistory();
+            dom.window.document.querySelector("#sidebar")!.classList.add("changed");
+            await new Promise<void>((resolve) => dom.window.queueMicrotask(resolve));
+
+            expect(disconnect.calledOnce, "stopped observing sidebar size").to.be.true;
+            expect(requestAnimationFrameStub.called, "closed HUD ignores sidebar attributes").to.be.false;
         });
     });
 

@@ -12,13 +12,14 @@ import type { FoundryCombatant, FoundryScene } from "module/api/foundryTypes";
 import TickBarHud from "../../module/apps/tick-bar-hud/tick-bar-hud";
 import { foundryApi } from "module/api/foundryApi";
 import { FoundryDragDrop } from "module/api/Application";
-import { deleteActorMessages, deleteTestCombats, useScene } from "./fixtures";
+import { createActor, deleteActorMessages, deleteTestCombats, useScene } from "./fixtures";
 import type SplittermondItem from "module/item/item";
 import { tokenActionBarTests } from "./tokenActionBar.test";
 
 declare const game: any;
 declare const deepClone: any;
 declare const foundry: any;
+declare const ui: { sidebar: { expanded: boolean; toggleExpanded(expanded: boolean): void } };
 
 declare class Collection {}
 
@@ -392,6 +393,46 @@ export function applicationTests(context: QuenchBatchContext) {
             expect((game.splittermond.tickBarHud as TickBarHud).element.style.maxWidth).not.to.be.undefined;
         });
 
+        it("keeps the defeat control reachable when the combat sidebar expands without a click", async function () {
+            // Sidebar transitions took up to 900 ms per direction with software rendering.
+            this.timeout(5000);
+            await using sidebar = combatSidebarFixture();
+            await sidebar.setExpanded(false);
+            const combat = await createActiveCombat();
+            const actor = await createActor();
+            actors.push(actor);
+            const [combatant] = await combat.createEmbeddedDocuments("Combatant", [
+                { type: "base", actorId: actor.id, name: actor.name },
+            ]);
+            await combat.setInitiative(combatant.id, 7);
+            const bar = () => document.querySelector<HTMLElement>("#tick-bar-hud .tick-bar-hud")!;
+            await passesEventually(() => {
+                getCombatantItem(combatant.id);
+                expect(bar().getBoundingClientRect().width, "visible tick bar").to.be.greaterThan(0);
+                expect(bar().getAnimations(), "initial tick bar transition").to.be.empty;
+            });
+            const collapsedRight = bar().getBoundingClientRect().right;
+
+            await sidebar.setExpanded(true);
+
+            await passesEventually(() => {
+                const left = sidebar.element.getBoundingClientRect().left;
+                expect(collapsedRight, "the expanded sidebar occupies previously available space").to.be.greaterThan(
+                    left
+                );
+                const bounds = bar().getBoundingClientRect();
+                expect(bounds.width, "tick bar remains visible").to.be.greaterThan(0);
+                expect(bounds.right, "tick bar ends before the sidebar").to.be.lessThan(left);
+                expect(bar().getAnimations(), "tick bar transition finished").to.be.empty;
+                const button = sidebar.element.querySelector(
+                    `[data-combatant-id="${combatant.id}"] [data-action="toggleDefeated"]`
+                )!;
+                const rect = button.getBoundingClientRect();
+                const hit = document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2);
+                expect(button.contains(hit), "the defeat control receives the click").to.be.true;
+            }, 1500);
+        });
+
         it("should create a combat with combatants", async () => {
             const combat = await createActiveCombat();
             const { combatant, actor, token } = await createCombatant("A", combat);
@@ -537,6 +578,37 @@ export function applicationTests(context: QuenchBatchContext) {
             });
         });
     });
+}
+
+function combatSidebarFixture() {
+    const element = document.querySelector(foundryUISelectors.sidebar)!;
+    const content = element.querySelector(foundryUISelectors.sidebarContent)!;
+    const previousTab = element.querySelector<HTMLButtonElement>("button[data-tab][aria-pressed=true]")!;
+    const expanded = ui.sidebar.expanded;
+    const combatTab = element.querySelector<HTMLButtonElement>('button[data-tab="combat"]')!;
+    if (previousTab !== combatTab) combatTab.click();
+
+    async function setExpanded(value: boolean) {
+        ui.sidebar.toggleExpanded(value);
+        await passesEventually(() => {
+            if (ui.sidebar.expanded !== value || content.getAnimations().length) {
+                throw new Error("Waiting for the sidebar transition");
+            }
+        }, 1500);
+    }
+
+    return {
+        element,
+        setExpanded,
+        async [Symbol.asyncDispose]() {
+            if (previousTab !== combatTab) previousTab.click();
+            await setExpanded(expanded);
+            await passesEventually(() => {
+                if (previousTab.getAttribute("aria-pressed") !== "true")
+                    throw new Error("Sidebar tab was not restored");
+            });
+        },
+    };
 }
 
 function getDataSets(nodeList: NodeListOf<HTMLElement>): Record<string, string | undefined>[] {

@@ -27,6 +27,7 @@ export function initMaxWidthTransitionForTickBarHud(tickBarHud: SplittermondAppl
     // Listen for window resize
     window.addEventListener("resize", () => positionTickBarHudBetweenElements(tickBarHud));
 
+    initSidebarResizeObserver(tickBarHud);
     initSidebarToggleListener(tickBarHud);
     initSidebarExpansionListener(tickBarHud);
     initSidebarMutationObserver(tickBarHud);
@@ -112,6 +113,22 @@ function initSidebarExpansionListener(tickBarHud: SplittermondApplication) {
     });
 }
 
+function initSidebarResizeObserver(tickBarHud: SplittermondApplication) {
+    const sidebar = tickBarHud.element.ownerDocument.querySelector(foundryUISelectors.sidebar);
+    if (!sidebar) return;
+
+    // Foundry changes the outer sidebar's width while its content keeps the same width.
+    let width = sidebar.getBoundingClientRect().width;
+    const observer = new window.ResizeObserver(() => {
+        const nextWidth = sidebar.getBoundingClientRect().width;
+        if (nextWidth === width) return;
+        width = nextWidth;
+        positionTickBarHudBetweenElements(tickBarHud);
+    });
+    observer.observe(sidebar, { box: "border-box" });
+    tickBarHud.addEventListener("close", () => observer.disconnect(), { once: true });
+}
+
 function initSidebarMutationObserver(tickBarHud: SplittermondApplication) {
     const sidebar = tickBarHud.element.ownerDocument?.querySelector(foundryUISelectors.sidebar);
     if (!sidebar) return;
@@ -131,4 +148,5 @@ function initSidebarMutationObserver(tickBarHud: SplittermondApplication) {
         attributes: true,
         attributeFilter: ["class", "style"],
     });
+    tickBarHud.addEventListener("close", () => observer.disconnect(), { once: true });
 }
