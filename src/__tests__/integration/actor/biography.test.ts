@@ -107,21 +107,48 @@ export function biographyTest({ describe, it, expect }: QuenchBatchContext) {
             );
 
             it(
-                `preserves notes on an empty import and only replaces them on explicit overwrite (${mode.name})`,
+                `keeps existing notes when Genesis supplies blank text in ${mode.name} mode`,
                 withActor(async (actor) => {
                     await actor.update({ "system.notes": "<p>Eigene Notizen</p>" });
+
                     await actor.importFromJSON(JSON.stringify({ ...genesis, notes: "  " }), mode.update);
+
                     expect(actor.system.toObject()).to.have.property("notes", "<p>Eigene Notizen</p>");
-
-                    await actor.importFromJSON(JSON.stringify({ ...genesis, notes: "Neue Notizen" }), mode.update);
-
-                    expect(actor.system.toObject()).to.have.property(
-                        "notes",
-                        mode.update ? "<p>Eigene Notizen</p>" : "<p>Neue Notizen</p>"
-                    );
                 })
             );
         }
+
+        it(
+            "preserves manual notes when updating from Genesis with different notes",
+            withActor(async (actor) => {
+                await actor.update({ "system.notes": "<p>Eigene Notizen</p>" });
+
+                await actor.importFromJSON(JSON.stringify({ ...genesis, notes: "Neue Notizen" }), true);
+
+                expect(actor.system.toObject()).to.have.property("notes", "<p>Eigene Notizen</p>");
+            })
+        );
+
+        it(
+            "replaces notes on explicit overwrite and displays Genesis text without interpreting Foundry syntax",
+            withActor(async (actor) => {
+                await actor.update({ "system.notes": "<p>Eigene Notizen</p>" });
+                const notes = `[[1+2]] @UUID[${actor.uuid}]{Testfigur} <em>Text</em>`;
+
+                await actor.importFromJSON(JSON.stringify({ ...genesis, notes }), false);
+
+                const sheet = new SplittermondCharacterSheet({ document: actor });
+                try {
+                    await sheet.render({ force: true });
+                    sheet.changeTab("editor", "primary");
+                    const field = sheet.element.querySelector("prose-mirror[name='system.notes']");
+                    expect(field?.textContent?.trim()).to.equal(notes);
+                    expect(field?.querySelector("a, em, .inline-roll")).to.be.null;
+                } finally {
+                    await sheet.close();
+                }
+            })
+        );
 
         it(
             "preserves manual details and biography when a Genesis update only supplies one detail",

@@ -86,7 +86,16 @@ export default class SplittermondCharacterSheet extends SplittermondActorSheet {
             const value = sheetData.system.notes;
             sheetData.characterNotes = {
                 value,
-                content: await foundryApi.utils.enrichHtml(value, { relativeTo: this.actor, secrets: true }),
+                // Keep editor formatting without interpreting free-form notes as Foundry commands.
+                content: await foundryApi.utils.enrichHtml(value, {
+                    relativeTo: this.actor,
+                    secrets: true,
+                    rolls: false,
+                    documents: false,
+                    links: false,
+                    embeds: false,
+                    custom: false,
+                }),
             };
         }
 
