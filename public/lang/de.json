@@ -108,6 +108,8 @@
         "spells": "Zauber",
         "general": "Allgemein",
         "biography": "Biographie",
+        "notes": "Notizen",
+        "notesVisibility": "Im Charakterbogen nur für Besitzer und Spielleitung sichtbar",
         "biographyDetails": {
             "hairColor": "Haarfarbe",
             "eyeColor": "Augenfarbe",

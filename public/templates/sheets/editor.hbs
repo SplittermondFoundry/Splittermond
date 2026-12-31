@@ -27,4 +27,21 @@
     {{else}}
         {{{editor.content}}}
     {{/if}}
+    {{#if characterNotes}}
+        <h3 class="character-notes" title="{{localize 'splittermond.notesVisibility'}}">
+            <i class="fa-solid fa-lock" aria-hidden="true"></i> {{localize "splittermond.notes"}}
+        </h3>
+        {{#if editable}}
+            <prose-mirror
+                    name="system.notes"
+                    button="true"
+                    editable="{{editable}}"
+                    toggled="false"
+                    value="{{characterNotes.value}}">
+                {{{characterNotes.content}}}
+            </prose-mirror>
+        {{else}}
+            <div>{{{characterNotes.content}}}</div>
+        {{/if}}
+    {{/if}}
 </section>

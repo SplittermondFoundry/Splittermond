@@ -2,6 +2,7 @@
 
 ### Features
 
+- Im Biographie-Reiter des Charakterbogens sehen nur Besitzer und Spielleitung das neue Notizfeld. Der Genesis-Import übernimmt Notizen und erhält beim Aktualisieren vorhandene Einträge.
 - Charakterbögen bieten im Biographie-Reiter Felder für Haar-, Augen- und Haut-/Fellfarbe, Körpergröße, Gewicht und Geburtsort. Der Genesis-Import übernimmt diese Angaben; beim Aktualisieren bleiben vorhandene Einträge bei fehlenden Importwerten erhalten.
 
 ### Fixes

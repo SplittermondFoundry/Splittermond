@@ -59,6 +59,7 @@ describe("SplittermondActor", () => {
                 weight: "",
             },
             birthplace: "",
+            notes: "",
             attributes: {
                 charisma: new CharacterAttribute({ initial: 2, species: 0, advances: 0 }),
                 agility: new CharacterAttribute({ initial: 3, species: 0, advances: 0 }),

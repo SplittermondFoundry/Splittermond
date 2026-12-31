@@ -52,12 +52,13 @@ function CharacterDataModelSchema() {
             { required: true, nullable: false }
         ),
         birthplace: new fields.StringField({ required: true, nullable: false, initial: "" }),
+        notes: new fields.HTMLField({ required: true, nullable: false, initial: "" }),
     };
 }
 
 export type CharacterDataModelType = DataModelSchemaType<typeof CharacterDataModelSchema>;
 
-export type CharacterBiography = Pick<CharacterDataModelType, "appearance" | "birthplace">;
+export type CharacterBiography = Pick<CharacterDataModelType, "appearance" | "birthplace" | "notes">;
 
 export class CharacterDataModel extends SplittermondDataModel<CharacterDataModelType, SplittermondActor> {
     static defineSchema = CharacterDataModelSchema;

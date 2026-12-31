@@ -28,7 +28,8 @@
     "Actor": {
       "character": {
         "htmlFields": [
-          "biography"
+          "biography",
+          "notes"
         ],
         "filePathFields": {}
       },

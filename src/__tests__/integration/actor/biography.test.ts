@@ -28,7 +28,7 @@ export function biographyTest({ describe, it, expect }: QuenchBatchContext) {
         longRangeWeapons: [],
         items: [],
     };
-    const details: CharacterBiography = {
+    const details: Pick<CharacterBiography, "appearance" | "birthplace"> = {
         appearance: {
             hairColor: "weißblond",
             eyeColor: "blau",
@@ -54,6 +54,7 @@ export function biographyTest({ describe, it, expect }: QuenchBatchContext) {
                     weight: "",
                 });
                 expect(system.birthplace).to.equal("");
+                expect(system.notes).to.equal("");
 
                 await actor.update({ system: details });
                 await actor.update({ "system.sex": "weiblich" });
@@ -91,6 +92,7 @@ export function biographyTest({ describe, it, expect }: QuenchBatchContext) {
                         birthplace: "Tairion",
                         size: 192,
                         weight: 70,
+                        notes: "Erste Zeile\nZweite Zeile",
                     };
 
                     await actor.importFromJSON(JSON.stringify(data), mode.update);
@@ -98,8 +100,25 @@ export function biographyTest({ describe, it, expect }: QuenchBatchContext) {
                     expect(actor.system.toObject()).to.deep.contain({
                         ...details,
                         appearance: { ...details.appearance, height: "192 cm" },
+                        notes: "<p>Erste Zeile<br>Zweite Zeile</p>",
                     });
                     expect((actor.system as CharacterDataModel).species.size).to.equal(5);
+                })
+            );
+
+            it(
+                `preserves notes on an empty import and only replaces them on explicit overwrite (${mode.name})`,
+                withActor(async (actor) => {
+                    await actor.update({ "system.notes": "<p>Eigene Notizen</p>" });
+                    await actor.importFromJSON(JSON.stringify({ ...genesis, notes: "  " }), mode.update);
+                    expect(actor.system.toObject()).to.have.property("notes", "<p>Eigene Notizen</p>");
+
+                    await actor.importFromJSON(JSON.stringify({ ...genesis, notes: "Neue Notizen" }), mode.update);
+
+                    expect(actor.system.toObject()).to.have.property(
+                        "notes",
+                        mode.update ? "<p>Eigene Notizen</p>" : "<p>Neue Notizen</p>"
+                    );
                 })
             );
         }
@@ -124,7 +143,7 @@ export function biographyTest({ describe, it, expect }: QuenchBatchContext) {
         it(
             "saves and clears details through the biography form and retains them after reopening",
             withActor(async (actor) => {
-                await actor.update({ "system.biography": "<p>Eigene Geschichte</p>" });
+                await actor.update({ "system.biography": "<p>Eigene Geschichte</p>", "system.notes": "<p>Notiz</p>" });
                 const sheet = new SplittermondCharacterSheet({ document: actor });
                 try {
                     await sheet.render({ force: true });
@@ -176,6 +195,10 @@ export function biographyTest({ describe, it, expect }: QuenchBatchContext) {
                     await passesEventually(() => expect(actor.system.toObject()).to.have.property("birthplace", ""));
                     expect(actor.system.biography).to.equal("<p>Eigene Geschichte</p>");
                     expect(sheet.element.querySelector("prose-mirror[name='system.biography']")).to.exist;
+                    expect(sheet.element.querySelector("prose-mirror[name='system.notes']")?.textContent).to.include(
+                        "Notiz"
+                    );
+                    expect(actor.system.toObject()).to.have.property("notes", "<p>Notiz</p>");
                 } finally {
                     await sheet.close();
                 }
@@ -232,6 +255,7 @@ export function biographyTest({ describe, it, expect }: QuenchBatchContext) {
                             await sheet.render({ force: true });
                             sheet.changeTab("editor", "primary");
                             expect(sheet.element.querySelector(".character-details")).to.be.null;
+                            expect(sheet.element.querySelector("[name='system.notes']")).to.be.null;
                             expect(sheet.element.querySelector("prose-mirror")).to.exist;
                         }
                     } finally {

@@ -145,6 +145,7 @@ function createCharacterData(
             weight: "",
         },
         birthplace: "",
+        notes: "",
         attributes: {
             charisma: attribute(2),
             agility: attribute(3),

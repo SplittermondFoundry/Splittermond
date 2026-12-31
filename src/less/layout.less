@@ -77,6 +77,14 @@
     section.character-biography {
         grid-template-rows: auto minmax(150px, 1fr);
 
+        &:has(> .character-notes) {
+            grid-template-rows: repeat(2, auto minmax(150px, 1fr));
+
+            > div:not(.character-details) {
+                overflow-y: auto;
+            }
+        }
+
         .character-details {
             display: grid;
             grid-template-columns: repeat(3, minmax(0, 1fr));

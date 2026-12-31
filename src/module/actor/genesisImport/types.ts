@@ -46,6 +46,7 @@ export type GenesisCharacter = {
     size?: number | null;
     weight?: number | null;
     birthplace?: string | null;
+    notes?: string | null;
     moonSign: { name: string; description: string };
     weaknesses: string[];
     languages: string[];

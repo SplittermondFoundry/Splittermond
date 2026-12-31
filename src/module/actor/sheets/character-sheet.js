@@ -80,6 +80,16 @@ export default class SplittermondCharacterSheet extends SplittermondActorSheet {
             },
         ];
 
+        if (!this.actor.isOwner) {
+            delete sheetData.system.notes;
+        } else if (sheetData.editable || sheetData.system.notes) {
+            const value = sheetData.system.notes;
+            sheetData.characterNotes = {
+                value,
+                content: await foundryApi.utils.enrichHtml(value, { relativeTo: this.actor, secrets: true }),
+            };
+        }
+
         sheetData.hasRestActions = true;
         sheetData.system.experience.heroLevelName = foundryApi.localize(
             `splittermond.heroLevels.${sheetData.system.experience.heroLevel}`

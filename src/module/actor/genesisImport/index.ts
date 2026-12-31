@@ -19,6 +19,13 @@ export async function importGenesis(
     importDocument: (json: string) => Promise<SplittermondActor>
 ) {
     const { system, items, assignments } = genesisCharacterImport(actor, data);
+    // Updates may fill empty notes, but only an explicit overwrite may replace existing notes.
+    if (!("notes" in actor.system) || (updateActor && actor.system.notes)) {
+        delete system.notes;
+    } else if (!updateActor) {
+        system.notes ??= actor.system.notes;
+    }
+
     if (updateActor) {
         // Writing a snapshot of the entire actor here would restore stale items and currency.
         await actor.update({ name: data.name, system });
