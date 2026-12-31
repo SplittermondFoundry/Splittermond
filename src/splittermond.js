@@ -34,6 +34,7 @@ import { getTimeUnitConversion } from "module/util/util.js";
 import { initializeChecks } from "module/check/index.js";
 import { initHook, initializeHooks, readyHook } from "module/hooks/index.ts";
 import { initializeActiveEffects } from "module/activeEffect/index.ts";
+import { initializeQuench } from "./__tests__/integration/initializeQuench";
 
 $.fn.closestData = function (dataName, defaultValue = "") {
     let value = this.closest(`[data-${dataName}]`)?.data(dataName);
@@ -118,6 +119,9 @@ Hooks.once("init", async function () {
     };
 
     initTheme();
+    if (import.meta.env.MODE !== "PROD") {
+        initializeQuench(() => import("./__tests__/integration/quench"));
+    }
     await registerRequestedSystemSettings();
 
     game.splittermond.skillCheck = Macros.skillCheck;
@@ -173,11 +177,6 @@ Hooks.once("init", async function () {
         //Run after the default handler from foundry, we don't want to care about a document copy operation
         precedence: CONST.KEYBINDING_PRECEDENCE.DEFERRED,
     });
-
-    if (import.meta.env.MODE !== "PROD") {
-        const quenchTestsInit = (await import("./__tests__/integration/quench")).init;
-        quenchTestsInit();
-    }
 });
 
 Hooks.on("hotbarDrop", async (bar, data, slot) => {

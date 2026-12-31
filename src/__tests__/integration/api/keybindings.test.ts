@@ -7,18 +7,16 @@ declare const KeyboardManager: {
 };
 
 let actualExecutor: () => void = () => {};
-/* Keybinding registration may not happen after the init hook. We can afford a permanent test keybinding, because
- * because we  don't deliver the integration tests with productions builds.
- */
-foundryApi.keybindings.register("splittermond", "test-keybinding", {
-    name: "Test Keybinding",
-    hint: "This is a test keybinding",
-    //The actual value for "9" would be "Digit9", but having an inaccessible key actually suits us.
-    editable: [{ key: "Key9", modifiers: ["Shift"] }],
-    onDown: () => {
-        return actualExecutor();
-    },
-});
+
+export function registerTestKeybinding() {
+    foundryApi.keybindings.register("splittermond", "test-keybinding", {
+        name: "Test Keybinding",
+        hint: "This is a test keybinding",
+        // Use an unreachable key so the test binding never intercepts normal input.
+        editable: [{ key: "Key9", modifiers: ["Shift"] }],
+        onDown: () => actualExecutor(),
+    });
+}
 
 export function foundryKeybindingsTest(context: QuenchBatchContext) {
     const { it, expect, afterEach } = context;

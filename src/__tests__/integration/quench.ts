@@ -12,15 +12,12 @@ import { registerActorBatches } from "./actor";
 import { registerItemBatches } from "./item";
 import { sheetDropsTest } from "./sheetDrops.test";
 
-declare const Hooks: any;
-declare class Scene extends FoundryDocument {}
-
 function createRegistrar(quench: Quench, infix: string) {
     return (name: string, func: QuenchRegisterBatchFunction) =>
         quench.registerBatch(`splittermond.${infix}.${name}`, func);
 }
 
-function registerQuenchTests(quench: Quench) {
+export function registerQuenchTests(quench: Quench) {
     console.group("Quench");
     console.log("Splittermond | Initializing quench tests");
     registerApiBatches(createRegistrar(quench, "api"));
@@ -37,9 +34,4 @@ function registerQuenchTests(quench: Quench) {
     quench.registerBatch("splittermond.activeEffectConfig", activeEffectTest);
     quench.registerBatch("splittermond.compendiumEffectAssignment", compendiumEffectAssignmentTest);
     console.groupEnd();
-}
-
-export function init() {
-    // Use Quench's ready hook to add our tests. This hook will never be triggered if Quench isn't loaded.
-    Hooks.on("quenchReady", registerQuenchTests);
 }
