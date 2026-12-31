@@ -12,6 +12,8 @@ import { registerActorBatches } from "./actor";
 import { registerItemBatches } from "./item";
 import { sheetDropsTest } from "./sheetDrops.test";
 
+export { onTestKeyDown } from "./api/keybindings.test";
+
 function createRegistrar(quench: Quench, infix: string) {
     return (name: string, func: QuenchRegisterBatchFunction) =>
         quench.registerBatch(`splittermond.${infix}.${name}`, func);

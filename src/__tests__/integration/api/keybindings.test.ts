@@ -6,23 +6,13 @@ declare const KeyboardManager: {
     emulateKeypress: (up: boolean, code: string, options?: Record<string, boolean>) => void;
 };
 
-let actualExecutor: () => void = () => {};
-
-export function registerTestKeybinding() {
-    foundryApi.keybindings.register("splittermond", "test-keybinding", {
-        name: "Test Keybinding",
-        hint: "This is a test keybinding",
-        // Use an unreachable key so the test binding never intercepts normal input.
-        editable: [{ key: "Key9", modifiers: ["Shift"] }],
-        onDown: () => actualExecutor(),
-    });
-}
+export let onTestKeyDown: () => void = () => {};
 
 export function foundryKeybindingsTest(context: QuenchBatchContext) {
     const { it, expect, afterEach } = context;
 
     afterEach(async () => {
-        actualExecutor = () => {};
+        onTestKeyDown = () => {};
         // Restoring the binding does not release the keys pressed by the tests.
         KeyboardManager.emulateKeypress(true, "Key9", { shiftKey: true, force: true });
         KeyboardManager.emulateKeypress(true, "Key3", { shiftKey: true, force: true });
@@ -40,7 +30,7 @@ export function foundryKeybindingsTest(context: QuenchBatchContext) {
 
     it("should trigger keybinding action", () => {
         let flag = false;
-        actualExecutor = () => {
+        onTestKeyDown = () => {
             flag = true;
             return false;
         };
@@ -51,7 +41,7 @@ export function foundryKeybindingsTest(context: QuenchBatchContext) {
 
     it("should allow editing of keybindings", async () => {
         let flag = false;
-        actualExecutor = () => {
+        onTestKeyDown = () => {
             flag = true;
         };
 

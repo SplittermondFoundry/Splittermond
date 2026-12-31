@@ -34,7 +34,7 @@ import { getTimeUnitConversion } from "module/util/util.js";
 import { initializeChecks } from "module/check/index.js";
 import { initHook, initializeHooks, readyHook } from "module/hooks/index.ts";
 import { initializeActiveEffects } from "module/activeEffect/index.ts";
-import { initializeQuench } from "./__tests__/integration/initializeQuench";
+import { initializeQuench } from "module/quench";
 
 $.fn.closestData = function (dataName, defaultValue = "") {
     let value = this.closest(`[data-${dataName}]`)?.data(dataName);
