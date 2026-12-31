@@ -9,7 +9,7 @@ import type { SplittermondItemDataModelType } from "module/item";
 import { isMember } from "module/util/util";
 import { genesisBiographyImport } from "./biographyImport";
 import { genesisEquipmentImport } from "./equipmentImport";
-import { genesisSpellImport } from "./spellImport";
+import { genesisSpellImport, groupGenesisSpells } from "./spellImport";
 import type { GenesisCharacter, GenesisMastery } from "./types";
 
 export interface ImportedItem {
@@ -112,9 +112,10 @@ export function genesisCharacterImport(actor: SplittermondActor, data: GenesisCh
             system: { value: resource.value, description: resource.description },
         });
     }
-    const spells = data.spells.map(genesisSpellImport);
-    if (spells.includes(null)) foundryApi.warnUser("splittermond.genesisImport.spellValidation.spellsExcluded");
-    items.push(...spells.filter((spell) => spell !== null), ...genesisEquipmentImport(data));
+    const spells = groupGenesisSpells(data.spells)
+        .map(({ spell, additional }) => genesisSpellImport(spell, additional))
+        .filter((spell) => spell !== null);
+    items.push(...spells, ...genesisEquipmentImport(data));
 
     const system = {
         ...genesisBiographyImport(data),

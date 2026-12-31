@@ -1,5 +1,10 @@
 import * as CaraAeternia from "__tests__/resources/importSamples/Hexenkönigin/Cara_Aeternia.json";
-import { clearSkillMapper, genesisSpellImport } from "../../../../module/actor/genesisImport/spellImport";
+import {
+    clearSkillMapper,
+    genesisSpellImport,
+    groupGenesisSpells,
+} from "../../../../module/actor/genesisImport/spellImport";
+import { spellIssues } from "module/item/genesisSpell";
 import { afterEach, beforeEach, describe, it } from "mocha";
 import { expect } from "chai";
 import sinon from "sinon";
@@ -16,6 +21,60 @@ describe("Genesis Spell Import", () => {
         clearSkillMapper();
     });
 
+    it("keeps a spell without focus or duration editable and preserves its source", () => {
+        sandbox.stub(foundryApi, "localize").callsFake((key: string) => key);
+        const spell = { ...getSpell("Blenden"), school: "Arkane Kunde", focus: "", castDuration: "" };
+
+        const imported = genesisSpellImport(spell);
+
+        expect(imported).not.to.equal(null);
+        expect(imported?.system.source).to.equal(spell.page);
+        expect(imported?.flags.splittermond.genesisSpell).to.include({ id: spell.id, missingDuration: true });
+    });
+
+    const regular = { ...getSpell("Blenden"), schoolGrade: 0 };
+    const extra = { ...regular, school: "Arkane Kunde", schoolGrade: -1 };
+
+    for (const [order, entries] of Object.entries({ first: [extra, regular], last: [regular, extra] })) {
+        it(`retains a matching additional school only once when exported ${order}`, () => {
+            const grouped = groupGenesisSpells(entries);
+            expect(grouped).to.deep.equal([{ spell: regular, additional: extra }]);
+        });
+    }
+
+    it("does not collapse valid schools or attach an ambiguous placeholder", () => {
+        const second = { ...regular, school: "Schattenmagie" };
+        expect(groupGenesisSpells([regular, second, extra]).map((entry) => entry.spell)).to.deep.equal([
+            regular,
+            second,
+            extra,
+        ]);
+    });
+
+    for (const [field, different] of Object.entries({ id: "another", longDescription: "Different", focus: "K3" })) {
+        it(`preserves both entries when their ${field} differs`, () => {
+            expect(groupGenesisSpells([regular, { ...extra, [field]: different }])).to.have.length(2);
+        });
+    }
+
+    it("keeps an unmatched negative grade for reference without turning it into grade zero", () => {
+        const imported = genesisSpellImport(extra)!;
+        expect(imported.system.skillLevel).to.equal(null);
+        expect(imported.flags.splittermond.genesisSpell.grade).to.equal(-1);
+        expect(spellIssues(imported.system, imported.flags.splittermond.genesisSpell)).to.deep.equal([
+            "invalidSkillLevel",
+        ]);
+    });
+
+    for (const focus of ["  ", "-1", "3V4", "unknown"]) {
+        it(`does not unlock an imported spell with invalid costs '${focus}'`, () => {
+            const spell = genesisSpellImport({ ...regular, school: "Arkane Kunde", focus })!;
+            expect(spellIssues(spell.system, spell.flags.splittermond.genesisSpell)).to.deep.equal([
+                "invalidFocusCosts",
+            ]);
+        });
+    }
+
     it("should import Cara Aeternia's Blenden spell correctly", () => {
         sandbox
             .stub(foundryApi, "localize")
@@ -25,9 +84,21 @@ describe("Genesis Spell Import", () => {
         const importedSpell = genesisSpellImport(spell);
 
         expect(importedSpell).to.deep.equal({
+            flags: {
+                splittermond: {
+                    genesisSpell: {
+                        id: spell.id,
+                        school: spell.school,
+                        grade: spell.schoolGrade,
+                        value: spell.value,
+                        missingDuration: false,
+                    },
+                },
+            },
             img: "icons/svg/daze.svg",
             name: "Blenden",
             system: {
+                source: spell.page,
                 castDuration: {
                     value: 3,
                     unit: "T",
@@ -73,9 +144,21 @@ describe("Genesis Spell Import", () => {
         const importedSpell = genesisSpellImport(spell);
 
         expect(importedSpell).to.deep.equal({
+            flags: {
+                splittermond: {
+                    genesisSpell: {
+                        id: spell.id,
+                        school: spell.school,
+                        grade: spell.schoolGrade,
+                        value: spell.value,
+                        missingDuration: false,
+                    },
+                },
+            },
             img: "icons/svg/daze.svg",
             name: "Einstellung verbessern",
             system: {
+                source: spell.page,
                 castDuration: {
                     value: 3,
                     unit: "T",
@@ -165,8 +248,7 @@ describe("Genesis Spell Import", () => {
         sandbox
             .stub(foundryApi, "localize")
             .callsFake((key: string) => (key === "splittermond.skillLabel.fightmagic" ? "Kampfmagie" : key));
-        const consoleSpy = sandbox.spy(console, "error");
-        genesisSpellImport({
+        const imported = genesisSpellImport({
             name: "Schicksalsschlag",
             id: "stun",
             school: "Kampfmagie",
@@ -182,11 +264,11 @@ describe("Genesis Spell Import", () => {
             enhancementOptions: "Auslösezeit, Erschöpfter Fokus, Verzehrter Fokus, Reichweite",
         });
 
-        expect(consoleSpy.callCount).to.equal(3);
-        expect(consoleSpy.args.flatMap((args) => args[0])).to.include.members([
-            "Splittermond | splittermond.genesisImport.spellValidation.invalidSkillLevel",
-            "Splittermond | splittermond.genesisImport.spellValidation.invalidFokusCosts",
-            "Splittermond | splittermond.genesisImport.spellValidation.invalidDifficulty",
+        expect(imported).not.to.equal(null);
+        expect(spellIssues(imported!.system, imported!.flags.splittermond.genesisSpell)).to.have.members([
+            "invalidSkillLevel",
+            "invalidFocusCosts",
+            "invalidDifficulty",
         ]);
     });
 });
