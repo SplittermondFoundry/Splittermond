@@ -4,6 +4,7 @@ import { isFirstActiveGM } from "module/util/foundryUserUtils";
 import { effectTime } from "./effectTime";
 import { refreshEffectDisplays } from "./sheets/refreshEffectDisplays";
 import { dispatchStatusEvents } from "module/combat/worldTimeEvents";
+import { updateCombatOrder } from "module/combat";
 
 export function registerTimedEffects(): void {
     foundryApi.hooks.on(
@@ -50,6 +51,7 @@ function refreshTimedEffects(previous: number, now: number) {
     const changedEffects = new Map<string, SplittermondActiveEffect>();
     for (const actor of actors) {
         let reset = false;
+        let defeatChanged = false;
         let refresh = false;
         for (const effect of actor.allApplicableEffects()) {
             if (!(effect instanceof SplittermondActiveEffect) || effect.durationMode !== "timed") continue;
@@ -59,7 +61,10 @@ function refreshTimedEffects(previous: number, now: number) {
             const before = effectTime(duration, start, previous);
             if (!before) continue;
             const crossed = before.expired !== duration.expired;
-            if (crossed && !effect.disabled && !effect.isSuppressedByItem) reset = true;
+            if (crossed && !effect.disabled && !effect.isSuppressedByItem) {
+                reset = true;
+                defeatChanged ||= effect.statuses.has(foundryApi.defeatedStatusId);
+            }
             if (crossed || before.secondsRemaining !== duration.secondsRemaining) {
                 changedEffects.set(effect.uuid, effect);
                 refresh = true;
@@ -67,6 +72,7 @@ function refreshTimedEffects(previous: number, now: number) {
         }
         if (reset) {
             actor.reset();
+            if (defeatChanged) updateCombatOrder(actor, { fromWorldTime: true });
             changedActors.add(actor);
         }
         if (refresh && actor.sheet?.rendered) void actor.sheet.render();

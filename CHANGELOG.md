@@ -31,6 +31,11 @@
 - Angsterfüllt erzwingt auf Stufe 0 keine Sicherheitswürfe mehr.
 - Zustände auf Stufe 0 werden auf der Tickleiste ausgeblendet und lösen keine Beschreibungsmeldungen oder Makros mehr aus.
 - Das Abrechnen von Fokuskosten auf Zauber-Chatkarten wartet jetzt auf die abgeschlossene Abbuchung.
+- Kampftracker und Tickleiste aktualisieren „Besiegt“ sofort, auch bei mehreren Tokens desselben Akteurs und beim Ablauf von Effekten. Handlungsfähige Figuren bleiben vor besiegten Figuren.
+- Bei der Rückkehr besiegter Figuren und bei Initiativekorrekturen zählt die Weltzeit nur tatsächlich gespielte Ticks, auch wenn zwischenzeitlich eine andere Figur am Zug war oder die Uhr pausierte. Kann niemand handeln, bleibt der letzte Tick auch nach dem Neuladen erhalten.
+- Initiativewürfe im laufenden Kampf zählen ab dem Tick vor dem Wurf und berücksichtigen die gewählte Wurfformel und Sichtbarkeit.
+- Die Tickleiste folgt dem Kampfwechsel auf derselben Szene und zeigt neue Teilnehmer mit festem Tick sofort an. „Abwarten“ und „Bereithalten“ zeigen nur sichtbare, handlungsfähige Figuren.
+- Spieler können ihre Figuren selbst vorrücken, bereithalten und auf dem aktuellen Tick wieder einsteigen.
 
 ## 14.3.1
 

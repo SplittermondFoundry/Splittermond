@@ -187,9 +187,13 @@ export const foundryApi = new (class FoundryApi {
         return game.combat;
     }
 
+    get defeatedStatusId(): string {
+        return CONFIG.specialStatusEffects.DEFEATED;
+    }
+
     refreshCombatTracker(actors: ReadonlySet<Actor>): void {
         const tracker = ui.combat;
-        if (tracker.rendered && tracker.viewed?.combatants.some((entry) => actors.has(entry.actor))) {
+        if (tracker.rendered && tracker.viewed?.combatants.some((entry) => entry.actor && actors.has(entry.actor))) {
             void tracker.render({ parts: ["tracker"] });
         }
     }

@@ -17,12 +17,15 @@ import {
     withScene,
     withUnlinkedToken,
 } from "../fixtures";
-import { type FoundryScene, User } from "module/api/foundryTypes";
+import { type FoundryCombatant, type FoundryScene, User } from "module/api/foundryTypes";
 import type SplittermondActor from "module/actor/actor";
 
 declare const game: any;
 declare const Combat: any;
-declare const Combatant: any;
+declare const Combatant: {
+    new (data?: Partial<FoundryCombatant>): FoundryCombatant;
+    defineSchema(): Record<string, unknown>;
+};
 declare const ActiveEffect: any;
 declare const Macro: any;
 declare const canvas: { ready: boolean };
@@ -238,6 +241,18 @@ export function foundryTypeDeclarationsTest(context: QuenchBatchContext) {
     });
 
     describe("ActiveEffect", () => {
+        it(
+            "exposes the configured defeated status on the actor's effect",
+            withActiveEffect(
+                { name: "Defeated", statuses: [CONFIG.specialStatusEffects.DEFEATED] },
+                async (effect, actor) => {
+                    expect(foundryApi.defeatedStatusId).to.be.a("string").and.not.empty;
+                    expect(effect.statuses.has(foundryApi.defeatedStatusId)).to.be.true;
+                    expect(effect.parent).to.equal(actor);
+                }
+            )
+        );
+
         const activeEffectData = {
             name: "Integration Test Effect",
             type: "modifier",
@@ -713,7 +728,10 @@ export function foundryTypeDeclarationsTest(context: QuenchBatchContext) {
             "getFlag",
             "updateSource",
             "startCombat",
+            "resetAll",
+            "rollInitiative",
             "nextRound",
+            "setupTurns",
         ].forEach((property) => {
             it(`should have a method ${property}`, () => {
                 expect(Combat.prototype, `Combat prototype does not have ${property}`).to.have.property(property);
@@ -757,20 +775,39 @@ export function foundryTypeDeclarationsTest(context: QuenchBatchContext) {
 
     describe("Combatant", () => {
         const TestCombatant = class extends Combatant {};
+        it(
+            "resolves the assigned actor and returns null without one",
+            withActor(async (actor) => {
+                expect(new Combatant({ actorId: actor.id }).actor).to.equal(actor);
+                expect(new Combatant().actor).to.be.null;
+            })
+        );
+
+        it("exposes the combatant's own defeated flag", () => {
+            expect(new Combatant({ defeated: true }).defeated).to.be.true;
+            expect(new Combatant().defeated).to.be.false;
+        });
+
         (
             [
-                ["type", fields.StringField], //technically ForeignDocument but we don't have that class here
+                ["type", fields.StringField],
                 ["system", fields.ObjectField],
+                ["initiative", fields.NumberField],
+                // ForeignDocumentField is represented by its StringField base here.
+                ["tokenId", fields.StringField],
+                ["sceneId", fields.StringField],
+                ["actorId", fields.StringField],
             ] as const
         ).forEach(([key, type]) => {
             it(`should have a schema property ${key}`, () => {
-                expect(Combatant.defineSchema(), `Did not find key ${key} in schema`).to.have.property(key);
-                expect((Combatant.defineSchema() as any)[key], `${key} is not of type`).to.be.instanceOf(type);
+                const schema = Combatant.defineSchema();
+                expect(schema, `Did not find key ${key} in schema`).to.have.property(key);
+                expect(schema[key], `${key} is not of type`).to.be.instanceOf(type);
             });
         });
         ["combat", "visible", "token"].forEach((property) => {
             it(`should have an accessor property ${property}`, () => {
-                const combatant: foundry.documents.Combatant = new Combatant();
+                const combatant = new Combatant();
                 expect(combatant, `Combatant does not have accessor ${property}`).to.have.property(property);
                 expect(combatant[property as keyof typeof combatant], `Combatant accessor ${property} is defined`).not
                     .to.be.undefined;
@@ -798,19 +835,6 @@ export function foundryTypeDeclarationsTest(context: QuenchBatchContext) {
                     typeof TestCombatant.prototype[property as keyof typeof TestCombatant.prototype],
                     `combatant property ${property} is not a boolean`
                 ).to.equal("boolean");
-            });
-        });
-        (
-            [
-                ["initiative", fields.NumberField],
-                ["tokenId", fields.StringField], //ForeignDocumentField but we don't have that class here
-                ["sceneId", fields.StringField], //ForeignDocumentField but we don't have that class here
-                ["actorId", fields.StringField], //ForeignDocumentField but we don't have that class here
-            ] as const
-        ).forEach(([key, type]) => {
-            it(`should have a schema property ${key}`, () => {
-                expect(Combatant.defineSchema(), `Did not find key ${key} in schema`).to.have.property(key);
-                expect((Combatant.defineSchema() as any)[key], `${key} is not of type`).to.be.instanceOf(type);
             });
         });
     });

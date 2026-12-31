@@ -497,10 +497,23 @@ declare namespace foundry {
             get started(): boolean;
 
             startCombat(): Promise<this>;
+            resetAll(options?: { updateTurn?: boolean }): Promise<this>;
+            rollInitiative(
+                ids: string | string[],
+                options?: {
+                    formula?: string | null;
+                    updateTurn?: boolean;
+                    messageMode?: string;
+                    messageOptions?: object;
+                }
+            ): Promise<this>;
             nextRound(): Promise<this>;
+            setupTurns(): Combatant[];
         }
 
         class Combatant extends FoundryDocument {
+            readonly defeated: boolean;
+            get actor(): Actor | null;
             readonly hidden: boolean;
             get isDefeated(): boolean;
             get combat(): Combat;

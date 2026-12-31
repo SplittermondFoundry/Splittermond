@@ -224,6 +224,7 @@ declare global {
 
     const CONFIG: {
         queries: Record<string, (data: unknown, context: { user: User | undefined }) => Promise<unknown>>;
+        specialStatusEffects: { DEFEATED: string };
         time: { roundTime: number; turnTime: number };
         Item: {
             documentClass: Function;

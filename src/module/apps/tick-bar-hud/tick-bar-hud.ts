@@ -9,12 +9,13 @@ import {
     SplittermondApplication,
     TEMPLATE_BASE_PATH,
 } from "../../data/SplittermondApplication";
+import SplittermondActor from "../../actor/actor";
 import type { VirtualToken } from "../../combat/VirtualToken";
 import { snapToInteger } from "../../combat/statusEventSchedule";
 import { initMaxWidthTransitionForTickBarHud } from "./tickBarResizing";
 import type { FoundryCombat, FoundryCombatant } from "module/api/foundryTypes";
 import type SplittermondItem from "module/item/item";
-import { combatantIsPaused, CombatPauseType } from "module/combat";
+import { combatantIsPaused, combatantsAddedHook, CombatPauseType } from "module/combat";
 import type SplittermondCombat from "module/combat/combat";
 import type { FoundryActiveEffect } from "module/api/ActiveEffect";
 
@@ -23,6 +24,8 @@ const maximumTickSpan = 1000;
 function markerTick(token: VirtualToken, index: number) {
     return Math.ceil(snapToInteger(token.startTick + index * token.interval));
 }
+
+type CombatantWithActor = FoundryCombatant & { actor: SplittermondActor };
 
 export default class TickBarHud extends SplittermondApplication {
     viewed: SplittermondCombat | null = null;
@@ -90,45 +93,39 @@ export default class TickBarHud extends SplittermondApplication {
             this.viewedTick = 0;
         }
 
-        if (firstApplicableCombat != this.viewed) {
-            this.viewedTick = 0;
-        }
-
+        const followCurrentTick = firstApplicableCombat !== this.viewed || this.currentTick === this.viewedTick;
         this.viewed = firstApplicableCombat;
         if (this.viewed && this.viewed.started) {
             const combat = this.viewed;
-            let wasOnCurrentTick = this.currentTick == this.viewedTick;
-
-            this.currentTick = Math.round(combat?.currentTick ?? 0);
+            this.currentTick = Math.round(combat.currentTick ?? 0);
 
             if (isNaN(this.currentTick)) {
                 this.currentTick = 0;
             }
 
-            this.viewedTick = this.viewedTick ?? this.currentTick;
-
-            if (wasOnCurrentTick || this.viewedTick < this.currentTick) {
+            if (followCurrentTick || this.viewedTick < this.currentTick) {
                 this.viewedTick = this.currentTick;
             }
 
-            const statusOnCombatants: {
-                combatant: FoundryCombatant;
-                virtualTokens: VirtualToken[];
-            }[] = combat.combatants.contents
-                .filter((c) => c.actor && c.visible && !c.isDefeated && (c.isOwner || (!c.hidden && !c.token?.hidden)))
-                .map((e) => {
-                    return {
-                        combatant: e,
-                        virtualTokens: e.actor.getVirtualStatusTokens(this.currentTick) || [],
-                    };
-                });
+            const statusOnCombatants = combat.combatants.contents
+                .filter(
+                    (c): c is CombatantWithActor =>
+                        c.actor instanceof SplittermondActor &&
+                        c.visible &&
+                        !c.isDefeated &&
+                        (c.isOwner || (!c.hidden && !c.token?.hidden))
+                )
+                .map((combatant) => ({
+                    combatant,
+                    virtualTokens: combatant.actor.getVirtualStatusTokens(this.currentTick),
+                }));
 
             const iniData = combat.turns
-                .filter((combatant) => "initiative" in combatant)
-                .filter((combatant) => combatant.initiative != null && !combatant.isDefeated)
-                .map((combatant) => Math.round(combatant.initiative ?? 0))
+                .flatMap(({ initiative, isDefeated }) =>
+                    initiative == null || isDefeated ? [] : [Math.round(initiative)]
+                )
                 .filter((initiative) => initiative < 9999);
-            this.minTick = Math.min(...iniData);
+            this.minTick = iniData.length ? Math.min(...iniData) : combat.round == null ? -20 : this.currentTick;
             if (!Number.isFinite(this.minTick) || this.minTick < -100) {
                 this.minTick = Number.isSafeInteger(combat.round) && combat.round < 9999 ? combat.round : -20;
             }
@@ -150,47 +147,26 @@ export default class TickBarHud extends SplittermondApplication {
                 });
             }
 
-            for (let [i, c] of combat.turns.entries()) {
-                if (c.initiative == null) continue;
+            for (const c of combat.turns) {
+                if (c.initiative == null || c.isDefeated || !c.visible) continue;
 
-                if (combatantIsPaused(c)) {
-                    let combatantData = {
-                        id: c.id,
-                        name: c.name,
-                        img: c.img,
-                        active: false,
-                        owner: c.isOwner,
-                        defeated: c.isDefeated,
-                        hidden: c.hidden && !c.isOwner,
-                        initiative: c.initiative,
-                        hasRolled: true,
-                    };
+                const paused = combatantIsPaused(c);
+                const hidden = c.hidden && !c.isOwner;
+                if (paused && hidden) continue;
 
-                    if (c.initiative === CombatPauseType.wait) {
-                        data.wait.push(combatantData);
-                    }
-
-                    if (c.initiative === CombatPauseType.keepReady) {
-                        data.keepReady.push(combatantData);
-                    }
-
-                    continue;
+                const combatantData = {
+                    id: c.id,
+                    name: c.name,
+                    img: c.img,
+                    active: !paused && c === combat.combatant,
+                    hidden,
+                };
+                if (c.initiative === CombatPauseType.wait) data.wait.push(combatantData);
+                else if (c.initiative === CombatPauseType.keepReady) data.keepReady.push(combatantData);
+                else if (!paused) {
+                    const tick = Math.round(c.initiative);
+                    data.ticks[tick - this.minTick]?.combatants.push(combatantData);
                 }
-                if (!c.visible || c.isDefeated) continue;
-
-                data.ticks
-                    .find((t) => t.tickNumber == Math.round(c.initiative ?? 0))
-                    ?.combatants.push({
-                        id: c.id,
-                        name: c.name,
-                        img: c.img,
-                        active: i === combat.turn,
-                        owner: c.isOwner,
-                        defeated: c.isDefeated,
-                        hidden: c.hidden && !c.isOwner,
-                        initiative: c.initiative,
-                        hasRolled: c.initiative !== null,
-                    });
             }
 
             for (const { combatant, virtualTokens } of statusOnCombatants) {
@@ -212,6 +188,8 @@ export default class TickBarHud extends SplittermondApplication {
                     }
                 }
             }
+        } else {
+            this.viewedTick = this.currentTick = 0;
         }
 
         return data;
@@ -530,7 +508,8 @@ export function initTickBarHud(splittermond: Record<string, unknown>) {
             tickBarHud.render(true);
         }
     }
-    function renderForEffectChange(document: SplittermondItem | FoundryActiveEffect) {
+    function renderForEffectChange(document: SplittermondItem | FoundryActiveEffect, options?: { render?: boolean }) {
+        if (options?.render === false) return;
         const actor = document.actor;
         if (!actor) return;
         if (document.documentName === "Item" && document.type !== "statuseffect" && !document.effects.size) return;
@@ -539,13 +518,29 @@ export function initTickBarHud(splittermond: Record<string, unknown>) {
             renderForActiveCombatant(combatant);
         }
     }
+    function renderForEffectUpdate(
+        document: SplittermondItem | FoundryActiveEffect,
+        _changes: object,
+        options: { render?: boolean }
+    ) {
+        renderForEffectChange(document, options);
+    }
+    // The encounter controls update combat documents without rendering, then render the tracker.
+    foundryApi.hooks.on("renderCombatTracker", ({ viewed }: { viewed: FoundryCombat | null }) => {
+        if (viewed && viewed !== tickBarHud.viewed && viewed === tickBarHud.firstApplicableCombat) {
+            void tickBarHud.render();
+        }
+    });
+    combatantsAddedHook.subscribe((combat: SplittermondCombat) => {
+        if (combat === tickBarHud.viewed) void tickBarHud.render();
+    });
     foundryApi.hooks.on("updateCombatant", renderForActiveCombatant);
     foundryApi.hooks.on("deleteCombatant", renderForActiveCombatant);
-    foundryApi.hooks.on("updateItem", renderForEffectChange);
+    foundryApi.hooks.on("updateItem", renderForEffectUpdate);
     foundryApi.hooks.on("deleteItem", renderForEffectChange);
     foundryApi.hooks.on("createItem", renderForEffectChange);
     foundryApi.hooks.on("createActiveEffect", renderForEffectChange);
-    foundryApi.hooks.on("updateActiveEffect", renderForEffectChange);
+    foundryApi.hooks.on("updateActiveEffect", renderForEffectUpdate);
     foundryApi.hooks.on("deleteActiveEffect", renderForEffectChange);
     foundryApi.hooks.on("updateWorldTime", () => {
         if (tickBarHud.viewed?.started) void tickBarHud.render(true);

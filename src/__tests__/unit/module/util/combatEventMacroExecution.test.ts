@@ -4,7 +4,6 @@ import sinon, { type SinonSandbox, type SinonStub } from "sinon";
 import { foundryApi } from "module/api/foundryApi";
 import { executeStatusMacro } from "module/util/combatEventMacroExecution";
 import type { VirtualToken } from "module/combat/VirtualToken";
-import type { FoundryCombatant } from "module/api/foundryTypes";
 
 function createVirtualToken(macroUuid: string | null): VirtualToken {
     return {
@@ -20,14 +19,10 @@ function createVirtualToken(macroUuid: string | null): VirtualToken {
     };
 }
 
-function createCombatant(tokenPresent: boolean): FoundryCombatant {
-    const actor = { id: "actorId", name: "Fighter" };
-    const token = tokenPresent ? ({ id: "tokenId" } as object) : null;
-    return {
-        id: "combatantId",
-        actor,
-        token,
-    } as unknown as FoundryCombatant;
+function createCombatant(tokenPresent: boolean) {
+    const actor = { id: "actorId", name: "Fighter" } as Actor;
+    const token = tokenPresent ? ({ id: "tokenId" } as TokenDocument) : null;
+    return { actor, token };
 }
 
 describe("executeStatusMacro", () => {
