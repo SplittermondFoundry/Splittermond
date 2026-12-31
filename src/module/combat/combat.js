@@ -190,23 +190,28 @@ export default class SplittermondCombat extends FoundryCombat {
         if (a.initiative == null) return b.initiative == null ? 0 : 1;
         if (b.initiative == null) return -1;
 
-        let iniA = parseFloat(a.initiative);
-        let iniB = parseFloat(b.initiative);
+        const tickA = parseFloat(a.initiative);
+        const tickB = parseFloat(b.initiative);
 
         // Wait and ready are separate positions beyond the regular tick range.
-        if (iniA !== iniB && (combatantIsPaused(a) || combatantIsPaused(b))) return iniA - iniB;
+        if (tickA !== tickB && (combatantIsPaused(a) || combatantIsPaused(b))) return tickA - tickB;
         if (a.isDefeated !== b.isDefeated) return a.isDefeated ? 1 : -1;
+        if (tickA !== tickB) return tickA - tickB;
 
-        // if equal initiative => compare intuition
-        if (iniA === iniB) {
-            iniA = -a.actor.system.attributes.intuition.value;
-            iniB = -b.actor.system.attributes.intuition.value;
+        // Foundry can prepare turns before all actors are available.
+        const actorA = a.actor;
+        const actorB = b.actor;
+        if (!actorA || !actorB) {
+            return Number(!actorA) - Number(!actorB);
         }
+
+        let iniA = -actorA.system.attributes.intuition.value;
+        let iniB = -actorB.system.attributes.intuition.value;
 
         // if equal intuition => player character first!
         if (iniA === iniB) {
-            iniA = a.actor.type === "character" ? iniA - 1 : iniA;
-            iniB = b.actor.type === "character" ? iniB - 1 : iniB;
+            iniA = actorA.type === "character" ? iniA - 1 : iniA;
+            iniB = actorB.type === "character" ? iniB - 1 : iniB;
         }
 
         // if equal intuition => else random
