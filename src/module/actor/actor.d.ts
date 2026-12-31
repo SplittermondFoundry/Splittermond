@@ -90,7 +90,7 @@ declare class SplittermondActor extends Actor {
 
     findItem(): FindOptions;
 
-    getVirtualStatusTokens(): VirtualToken[];
+    getVirtualStatusTokens(currentTick?: number): VirtualToken[];
 
     get bonusCap(): ExpressionBundle;
     allApplicableEffects(): Generator<SplittermondActiveEffect, void, void>;

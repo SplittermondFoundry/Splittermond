@@ -1,15 +1,14 @@
-import { handleChatAction, handleLocalChatAction } from "./SplittermondChatCard";
+import { canUseChatAction, handleChatAction, handleLocalChatAction } from "./SplittermondChatCard";
 import { foundryApi } from "../../api/foundryApi";
-import { canEditMessageOf } from "../chat.js";
 import { FoundryChatMessage } from "../../api/ChatMessage";
+import type { Speaker } from "module/api/foundryTypes";
 import { ChatMessageModel, SimpleMessage, SplittermondChatMessage } from "../../data/SplittermondChatMessage";
 import { SpellRollMessage } from "./rollMessages/spellChatMessage/SpellRollMessage";
 import { DamageMessage } from "./damageChatMessage/DamageMessage";
 import { AttackRollMessage } from "module/util/chat/rollMessages/attackChatMessage/AttackRollMessage";
-import { actorRetriever } from "../../data/EntityRetriever";
 import { isFirstActiveGM } from "module/util/foundryUserUtils";
 
-const socketEvent = "system.splittermond";
+const chatActionQuery = "splittermond.chatAction";
 
 interface ChatMessageConfig {
     dataModels: Record<string, new (...args: any[]) => ChatMessageModel>;
@@ -24,48 +23,55 @@ export function chatActionFeature(config: ChatMessageConfig) {
     console.log("Splittermond | Initializing Chat action feature");
     foundryApi.hooks.on("renderChatLog", (_app: unknown, html: HTMLElement, _data: unknown) => chatListeners(html));
     foundryApi.hooks.on("renderChatPopout", (_app: unknown, html: HTMLElement, _data: unknown) => chatListeners(html));
-    foundryApi.hooks.on("renderChatMessageHTML", (_app: unknown, html: HTMLElement, _data: unknown) =>
-        chatListeners(html)
-    );
-    foundryApi.hooks.on("renderChatMessageHTML", (app: FoundryChatMessage, html: HTMLElement, data: unknown) =>
-        prohibitActionOnChatCard(app, html, data)
-    );
-
-    foundryApi.socket.on(socketEvent, (data) => {
-        if (!(
-            data &&
-            typeof data === "object" &&
-            "type" in data &&
-            "messageId" in data &&
-            typeof data.messageId === "string" &&
-            "userId" in data
-        )) {
-            console.debug("Splittermond | Received invalid socket event data", data);
-            return Promise.resolve();
-        }
-        if (data.type === "chatAction") {
-            if (!foundryApi.currentUser.isGM) {
-                console.debug("Splittermond | Discarded chat action event, due to not being the GM", data);
-                return Promise.resolve();
-            }
-            const isResponsibleGM = isFirstActiveGM(foundryApi.currentUser, foundryApi.users);
-            if (!isResponsibleGM) {
-                console.debug("Splittermond | Discarded chatAction event, due to not being the responsible GM", data);
-                return Promise.resolve();
-            }
-
-            const { messageId, userId } = data;
-            console.debug(`Splittermond | Handling chat action event from ${userId}`, data);
-            return handleChatAction(data, messageId);
-        }
-        return Promise.resolve();
+    foundryApi.hooks.on("renderChatMessageHTML", (message: FoundryChatMessage, html: HTMLElement) => {
+        chatListeners(html);
+        prohibitActionOnChatCard(message, html);
+        bindStatusRemoval(message, html);
     });
+    foundryApi.hooks.on("deleteItem", (item: Item) => {
+        if (item.type !== "statuseffect") return;
+        document
+            .querySelectorAll<HTMLButtonElement>(`.remove-status[data-status-uuid="${item.uuid}"]`)
+            .forEach((button) => {
+                button.disabled = true;
+            });
+    });
+
+    foundryApi.queries[chatActionQuery] = async (data, { user }) => {
+        if (!user || !isFirstActiveGM(foundryApi.currentUser, foundryApi.users)) return;
+        if (!data || typeof data !== "object" || !("messageId" in data) || typeof data.messageId !== "string") return;
+        await handleChatAction(data, data.messageId, user);
+    };
 
     config.documentClass = SplittermondChatMessage;
     config.dataModels.simple = SimpleMessage;
     config.dataModels.spellRollMessage = SpellRollMessage;
     config.dataModels.attackRollMessage = AttackRollMessage;
     config.dataModels.damageMessage = DamageMessage;
+}
+
+export function getOwnedChatActor(speaker: Speaker) {
+    // Legacy cards have no actor reference to distinguish a deleted synthetic token from its base actor.
+    if (speaker.token && !foundryApi.getToken(speaker.scene, speaker.token)) return null;
+    const actor = foundryApi.getSpeakerActor(speaker);
+    return actor?.isOwner ? actor : null;
+}
+
+function bindStatusRemoval(message: FoundryChatMessage, html: HTMLElement) {
+    const button = html.querySelector<HTMLButtonElement>(".remove-status");
+    if (!button?.dataset.statusId) return;
+    const actor = getOwnedChatActor(message.speaker);
+    const status = actor?.items.get(button.dataset.statusId);
+    if (!actor || status?.type !== "statuseffect") {
+        button.disabled = true;
+        return;
+    }
+
+    button.dataset.statusUuid = status.uuid;
+    button.addEventListener("click", async () => {
+        if (getOwnedChatActor(message.speaker)?.items.get(status.id) === status)
+            await actor.deleteEmbeddedDocuments("Item", [status.id]);
+    });
 }
 
 function chatListeners(html: HTMLElement) {
@@ -88,23 +94,16 @@ async function onChatCardAction(event: Event) {
     ) as HTMLElement; /*We're working in an HTML Context here. that the target is an HTMLElement is a given*/
     const messageId = messageElement.dataset.messageId;
 
-    if (!foundryApi.currentUser.isGM) {
-        if (!foundryApi.users.filter((u) => u.isGM && u.active).length) {
-            return foundryApi.warnUser("splittermond.chatCard.noGMConnected");
-        }
-
-        console.debug(`Splittermond | Emitting chat action event`);
-        return foundryApi.socket.emit(socketEvent, {
-            type: "chatAction",
-            ...dataAttributes,
-            messageId,
-            userId: foundryApi.currentUser.id,
-        });
-    }
     if (messageId === undefined) {
         return foundryApi.warnUser("splittermond.chatCard.messageIdNotFound");
     }
-    return await handleChatAction(dataAttributes, messageId);
+    if (foundryApi.currentUser.isGM) return handleChatAction(dataAttributes, messageId);
+
+    const users = foundryApi.users;
+    const gm = users.find((user) => isFirstActiveGM(user, users));
+    if (!gm) return foundryApi.warnUser("splittermond.chatCard.noGMConnected");
+
+    await gm.query(chatActionQuery, { ...dataAttributes, messageId });
 }
 
 async function onLocalChatCardAction(event: Event) {
@@ -120,38 +119,14 @@ async function onLocalChatCardAction(event: Event) {
     return await handleLocalChatAction(button.dataset, messageId);
 }
 
-/**
- *  We have to rely on JQuery to edit user access rights, because actual message evaluation is only done by the GM
- *  who always has edit rights.
- */
-function prohibitActionOnChatCard(__: unknown, html: HTMLElement, data: unknown) {
-    if (!dataHasRequiredAttributes(data)) {
-        throw new Error("data parameter is expected to be an object with keys 'message' and 'author', but it was not.");
-    }
-    let actor = foundryApi.getSpeaker(data.message.speaker).actor;
-
-    if (!((actor && actorRetriever.get(actor)?.isOwner) || canEditMessageOf(data.author.id))) {
-        html.querySelectorAll(
-            ".splittermond-chat-action[data-action]:not(.splittermond-chat-action[data-localaction])"
-        ).forEach((el) => el.remove());
-    }
+function prohibitActionOnChatCard(message: FoundryChatMessage, html: HTMLElement) {
+    html.querySelectorAll<HTMLElement>(".splittermond-chat-action").forEach((el) => {
+        const { action, localaction } = el.dataset;
+        const name = action ?? localaction;
+        if (name && !canUseChatAction(message, foundryApi.currentUser, name, localaction !== undefined)) el.remove();
+    });
 
     html.querySelectorAll(".splittermond-chat-action-container:not(:has(.splittermond-chat-action))").forEach((el) =>
         el.remove()
-    );
-}
-
-function dataHasRequiredAttributes(data: unknown): data is { message: { speaker: object }; author: { id: string } } {
-    return (
-        !!data &&
-        typeof data === "object" &&
-        "message" in data &&
-        !!data.message &&
-        typeof data.message === "object" &&
-        "speaker" in data.message &&
-        "author" in data &&
-        !!data.author &&
-        typeof data.author === "object" &&
-        "id" in data.author
     );
 }

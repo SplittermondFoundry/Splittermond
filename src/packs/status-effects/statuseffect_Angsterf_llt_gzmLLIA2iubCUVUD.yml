@@ -26,9 +26,9 @@ effects:
       disabled: false
       start: null
       duration:
-          value: 60
-          units: rounds
-          expiry: roundEnd
+          value: 1
+          units: hours
+          expiry: null
           expired: false
       description: ""
       tint: "#ffffff"
@@ -67,15 +67,15 @@ ownership:
     m5HI1NMGmW1y9fyL: 3
 system:
     description: >-
-        <p>Der Abenteurer hat Angst und setzt nur <em>Sicherheitsw&uuml;rfe
-        </em>ein. Der Zustand endet nach ca. einer Stunde.&nbsp;</p>
+        <p>Der Abenteurer hat Angst und kann nur <em>Sicherheitsw&uuml;rfe</em>
+        ablegen. Der Zustand endet nach einer Stunde.</p>
     source: ""
     modifier: ""
     level: "1"
     combatEvent:
-        startTick: 0
-        interval: 0
-        repeats: 0
+        startTick: null
+        interval: null
+        repeats: null
         macroRef:
             name: null
             uuid: null

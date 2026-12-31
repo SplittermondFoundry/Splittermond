@@ -1,7 +1,11 @@
 import { foundryApi } from "../../api/foundryApi";
 import SplittermondActor from "../../actor/actor";
 import { Roll } from "module/api/Roll";
-import { ChatMessageModel, SplittermondChatMessage } from "../../data/SplittermondChatMessage";
+import { ChatMessageModel, SimpleMessage, SplittermondChatMessage } from "../../data/SplittermondChatMessage";
+import type { User } from "module/api/foundryTypes";
+import { AttackRollMessage } from "./rollMessages/attackChatMessage/AttackRollMessage";
+import { SpellRollMessage } from "./rollMessages/spellChatMessage/SpellRollMessage";
+import { DamageMessage } from "./damageChatMessage/DamageMessage";
 import { FoundryChatMessage } from "../../api/ChatMessage";
 import { DataModelSchemaType, fields, SplittermondDataModel } from "../../data/SplittermondDataModel";
 
@@ -110,15 +114,41 @@ export class SplittermondChatCard extends SplittermondDataModel<SplittermondChat
     }
 }
 
-/**
- * @param data the dataset that was on the invoked element. Should contain an action to execute.
- * @param messageId the chat card message id
- */
-export async function handleChatAction(data: unknown, messageId: string): Promise<void> {
+export function canUseChatAction(message: FoundryChatMessage, user: User, action: string, local: boolean): boolean {
+    if (!(message instanceof SplittermondChatMessage)) return false;
+    const roll = message.system;
+    if (roll instanceof SimpleMessage) return !local && user.isGM;
+    if (roll instanceof DamageMessage) return local && (action === "applyDamageToSelf" || user.isGM);
+    if (!(roll instanceof AttackRollMessage || roll instanceof SpellRollMessage)) return false;
+
+    // Defense uses the defender's own actor. Fumbles also run locally, but act on the roller.
+    if (action === "activeDefense") return local;
+    const fumble = action === "rollFumble" || action === "rollMagicFumble";
+    if (local !== fumble) return false;
+
+    const actor = foundryApi.getSpeakerActor(message.speaker);
+    if (!actor?.testUserPermission(user, "OWNER")) return false;
+
+    // Foundry falls back to the world actor for deleted tokens. The handlers persist their own references.
+    return (
+        roll.actorReference.refersTo(actor) &&
+        roll.damageHandler.actorReference.refersTo(actor) &&
+        roll.tickCostHandler.actorReference.refersTo(actor) &&
+        roll.noOptionsActionHandler.casterReference.refersTo(actor) &&
+        (!(roll instanceof SpellRollMessage) || roll.focusCostHandler.casterReference.refersTo(actor))
+    );
+}
+
+export async function handleChatAction(
+    data: unknown,
+    messageId: string,
+    sender = foundryApi.currentUser
+): Promise<void> {
     const chatCard = getChatCard(messageId);
     const isObjectWithAction = data && typeof data === "object" && "action" in data;
 
     if (isObjectWithAction && canBeKey(data.action)) {
+        if (!canUseChatAction(chatCard, sender, data.action, false)) return;
         await chatCard.system
             .handleGenericAction({ ...data, action: data.action })
             .catch((e) => throwNoActionError(chatCard, data, messageId, e));
@@ -141,6 +171,7 @@ export async function handleLocalChatAction(data: unknown, messageId: string) {
     const chatCard = getChatCard(messageId);
     const isObjectWithAction = data && typeof data === "object" && "localaction" in data;
     if (isObjectWithAction && canBeKey(data.localaction)) {
+        if (!canUseChatAction(chatCard, foundryApi.currentUser, data.localaction, true)) return;
         return chatCard.system
             .handleGenericAction({ ...data, action: data.localaction })
             .catch((e) => throwNoActionError(chatCard, data, messageId, e));

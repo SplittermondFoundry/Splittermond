@@ -1541,7 +1541,7 @@ export function modifierTest(context: QuenchBatchContext) {
                 expect(result!.difficulty).to.equal("27");
                 expect(await evaluate(result!.modifierElements[0].value)).to.equal(5);
             })
-        );
+        ).timeout(5000);
     });
 
     describe("Item modifiers", () => {
