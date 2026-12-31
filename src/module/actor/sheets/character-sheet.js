@@ -62,10 +62,23 @@ export default class SplittermondCharacterSheet extends SplittermondActorSheet {
     };
 
     /**
-     * @returns {Promise<import("./combatActionsTemplateInterface").CombatActionsTemplateData & ApplicationRenderContext & Record<string, unknown>>}
+     * @returns {Promise<import("./biographyTemplateInterface").BiographyTemplateData & import("./combatActionsTemplateInterface").CombatActionsTemplateData & ApplicationRenderContext & Record<string, unknown>>}
      */
     async _prepareContext() {
         const sheetData = await super._prepareContext();
+
+        sheetData.characterDetails = [
+            ...Object.entries(sheetData.system.appearance).map(([field, value]) => ({
+                name: `system.appearance.${field}`,
+                label: `splittermond.biographyDetails.${field}`,
+                value,
+            })),
+            {
+                name: "system.birthplace",
+                label: "splittermond.biographyDetails.birthplace",
+                value: sheetData.system.birthplace,
+            },
+        ];
 
         sheetData.hasRestActions = true;
         sheetData.system.experience.heroLevelName = foundryApi.localize(

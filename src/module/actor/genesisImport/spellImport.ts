@@ -5,6 +5,7 @@ import { DamageModel } from "../../item/dataModel/propertyModels/DamageModel";
 import { foundryApi } from "../../api/foundryApi";
 import { CastDurationModel } from "module/item/dataModel/propertyModels/CastDurationModel";
 import type { SplittermondSkill } from "module/config/skillGroups";
+import { itemIcon } from "./equipmentImport";
 
 const skillMapper = initMapper(splittermond.skillGroups.magic)
     .withTranslator((t) => `splittermond.skillLabel.${t}`)
@@ -15,7 +16,7 @@ const skillMapper = initMapper(splittermond.skillGroups.magic)
  * ONLY USE FOR TESTING PURPOSES!
  */
 export function clearSkillMapper() {
-    (skillMapper as any).clear();
+    if ("clear" in skillMapper && typeof skillMapper.clear === "function") skillMapper.clear();
 }
 
 export interface GenesisSpell {
@@ -40,7 +41,7 @@ export function genesisSpellImport(genesisSpell: GenesisSpell) {
     const mappedSkill = {
         type: "spell" as const,
         name: genesisSpell.name,
-        img: (splittermond.icons.spell as any)[genesisSpell.id] || splittermond.icons.spell.default,
+        img: itemIcon(splittermond.icons.spell, genesisSpell.id),
         system: {
             description: genesisSpell.longDescription,
             skill,

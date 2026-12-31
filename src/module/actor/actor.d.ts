@@ -86,7 +86,7 @@ declare class SplittermondActor extends Actor {
 
     removeChannel(type: "health" | "focus", index: number): Promise<void> | undefined;
 
-    importFromJSON(json: string, overwriteData?): Promise<unknown>;
+    importFromJSON(json: string, updateActor?: boolean): Promise<unknown>;
 
     findItem(): FindOptions;
 

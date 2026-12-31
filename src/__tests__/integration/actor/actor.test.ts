@@ -19,6 +19,7 @@ import SplittermondCharacterSheet from "module/actor/sheets/character-sheet";
 import { passesEventually } from "../../util";
 import { Modifier } from "module/activeEffect";
 import { of } from "module/modifiers/expressions/scalar";
+import { modifiers } from "module/config/modifiers";
 import type { DamageMessage } from "module/util/chat/damageChatMessage/DamageMessage";
 import type SplittermondWeaponItem from "module/item/weapon";
 
@@ -201,6 +202,7 @@ export function actorTest(context: QuenchBatchContext) {
                 quantity: 1,
             });
             const splinterpointsEffect = splinterpointsStrength?.effects.find((e) => e.type === "modifier");
+            expect(splinterpointsStrength?.effects.filter((e) => e.type === "modifier")).to.have.length(1);
             expect(splinterpointsEffect, "strength carries an embedded modifier effect").to.exist;
             expect(splinterpointsEffect!.system.modifiers[0].path, "embedded effect targets splinterpoints").to.equal(
                 "actor.splinterpoints"
@@ -268,6 +270,80 @@ export function actorTest(context: QuenchBatchContext) {
                 },
             });
         });
+    });
+
+    describe("Actor JSON imports", () => {
+        it(
+            "updates matching equipment in place, keeps currency and applies effects to new strengths only once",
+            withActor(async (actor) => {
+                const img = "icons/svg/book.svg";
+                const [existing] = await actor.createEmbeddedDocuments("Item", [
+                    { type: "equipment", name: "Decke", img, system: { quantity: 1 } },
+                ]);
+                await actor.update({ "system.currency.L": 17 });
+                const data = JSON.stringify({
+                    ...Cara_Aeternia,
+                    skills: [],
+                    spells: [],
+                    powers: Cara_Aeternia.powers.filter((power) => power.id === "addsplinter"),
+                    items: [{ name: " DECKE ", count: 3 }],
+                    telare: 12345,
+                });
+
+                await actor.importFromJSON(data, true);
+                const strength = actor.items.find((item) => item.type === "strength")!;
+                await passesEventually(() =>
+                    expect(strength.effects.contents, "first import creates one effect").to.have.length(1)
+                );
+                const originalEffect = strength.effects.contents[0];
+                await actor.importFromJSON(data, true);
+
+                expect(actor.system.currency.L).to.equal(17);
+                const equipment = actor.items.filter((item) => item.type === "equipment");
+                expect(equipment).to.have.length(1);
+                expect(equipment[0].id).to.equal(existing.id);
+                expect(equipment[0].img).to.equal(img);
+                expect(equipment[0].system).to.have.property("quantity", 3);
+                const strengths = actor.items.filter((item) => item.type === "strength");
+                expect(strengths).to.have.length(1);
+                const effects = strengths[0].effects.filter((effect) => effect.type === "modifier");
+                expect(effects).to.have.length(1);
+                expect(effects[0].id).to.equal(originalEffect.id);
+                expect(effects[0].system.modifiers[0].path).to.equal("actor.splinterpoints");
+            })
+        );
+
+        it(
+            "assigns a compendium effect by Genesis id when the item name is different",
+            withActor(async (actor) => {
+                const data = {
+                    ...Cara_Aeternia,
+                    skills: [],
+                    spells: [],
+                    powers: [{ id: "addsplinter", name: "Custom strength", count: 1, longDescription: "" }],
+                };
+
+                await actor.importFromJSON(JSON.stringify(data), true);
+
+                const strength = actor.items.find((item) => item.name === "Custom strength");
+                expect(strength?.effects.map((effect) => effect.getFlag("core", "sourceId"))).to.deep.equal([
+                    modifiers.addsplinter,
+                ]);
+            })
+        );
+
+        it(
+            "passes a native Foundry actor export through without Genesis conversion",
+            withActor(async (actor) => {
+                await actor.update({ "system.biography": "<p>Original</p>" });
+                const json = JSON.stringify(actor.toObject());
+                await actor.update({ "system.biography": "" });
+
+                await actor.importFromJSON(json);
+
+                expect(actor.system.biography).to.equal("<p>Original</p>");
+            })
+        );
     });
 
     describe("Actor rest methods update document", () => {
