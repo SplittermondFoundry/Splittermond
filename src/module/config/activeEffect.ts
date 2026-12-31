@@ -1,4 +1,5 @@
 const DURATION_UNIT_CHOICES = {
+    seconds: "splittermond.activeEffect.duration.unitSeconds",
     rounds: "splittermond.activeEffect.duration.unitTicks",
     minutes: "splittermond.activeEffect.duration.unitMinutes",
     hours: "splittermond.activeEffect.duration.unitHours",

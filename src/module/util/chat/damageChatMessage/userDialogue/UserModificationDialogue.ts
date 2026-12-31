@@ -7,7 +7,7 @@ import { DamageReportDialog, UserAdjustments } from "./DamageReportDialog";
 
 let displayDamageDialogue: Awaited<ReturnType<typeof settings.registerString>> = {
     get: () => "once",
-    set: () => {},
+    set: async () => {},
 };
 settings
     .registerString("displayDamageDialog", {

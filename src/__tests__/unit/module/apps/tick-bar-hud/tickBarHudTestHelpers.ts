@@ -52,6 +52,7 @@ export function addNewCombatant(
         writable: false,
     });
     actor.name = "Combatant";
+    actor.getVirtualStatusTokens.returns([]);
 
     const combatant = {
         id: `${nextId.next().value}`,

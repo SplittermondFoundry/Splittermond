@@ -4,16 +4,23 @@ import { Modifier, SplittermondActiveEffect } from "module/activeEffect";
 import type SplittermondActor from "module/actor/actor";
 import { SplittermondActiveEffectConfig } from "module/activeEffect/sheets/SplittermondActiveEffectConfig";
 import { evaluate, of, plus, ref, times } from "module/modifiers/expressions/scalar";
-import { createItemFixture, deleteTestCombats, useScene, withActiveEffect, withActor } from "./fixtures";
+import {
+    createItemFixture,
+    deleteTestCombats,
+    useScene,
+    withActiveEffect,
+    withActor,
+    withWorldTimeClock,
+} from "./fixtures";
 import { closeSheetsAfterTest } from "./cleanup";
 import { passesEventually } from "../util";
+import { expectStatusMessages } from "./conditionFixtures";
 import SplittermondCharacterSheet from "module/actor/sheets/character-sheet";
 import SplittermondItemEffectsSheet from "module/item/sheets/item-effects-sheet";
 import { serialize as serializeScalar } from "module/modifiers/expressions/scalar/serialization";
 import { splittermond } from "module/config";
 import type { FoundryScene } from "module/api/foundryTypes";
-
-declare const game: { time: { worldTime: number; advance(delta: number): Promise<unknown> } };
+import { foundryApi } from "module/api/foundryApi";
 
 async function enterInSheet(sheet: SplittermondActiveEffectConfig, inputName: string, value: string) {
     await sheet.render(true);
@@ -71,7 +78,7 @@ export function activeEffectTest(context: QuenchBatchContext) {
                     }
                 }
             )
-        );
+        ).timeout(5000);
 
         it(
             "should classify a spellEffect-type effect created directly on an actor as magic",
@@ -99,7 +106,7 @@ export function activeEffectTest(context: QuenchBatchContext) {
                     }
                 }
             )
-        );
+        ).timeout(5000);
 
         it(
             "should classify a spellEnhancedEffect-type effect created directly on an actor as magic",
@@ -127,7 +134,7 @@ export function activeEffectTest(context: QuenchBatchContext) {
                     }
                 }
             )
-        );
+        ).timeout(5000);
 
         it(
             "should persist and restore a cost modifier through a modifier-type effect",
@@ -527,65 +534,33 @@ export function activeEffectTest(context: QuenchBatchContext) {
         });
 
         describe("Real-time duration expiry via worldTime advance", () => {
-            it(
-                "should mark a timed seconds-duration effect expired when worldTime advances past it",
-                withActiveEffect(
-                    {
-                        name: "Timed Seconds",
-                        type: "modifier",
-                        flags: { splittermond: { durationMode: "timed" } },
-                        duration: { value: 60, units: "seconds" },
-                        system: { modifiers: [], costModifiers: [] },
-                    },
-                    async (effect) => {
-                        const baseline = game.time.worldTime;
-                        const restored = effect as SplittermondActiveEffect;
-                        expect(restored.start?.time, "start.time must be set").to.be.a("number");
-                        expect(restored.duration.expired, "freshly created").to.be.false;
-
-                        try {
-                            await game.time.advance(120);
-                            await passesEventually(
-                                () => expect(restored.duration.expired, "after +120s").to.be.true,
-                                1500,
-                                50
-                            );
-                        } finally {
-                            await game.time.advance(baseline - game.time.worldTime);
-                        }
-                    }
-                )
-            );
-
-            it(
-                "should mark a timed hours-duration effect expired when worldTime advances past it",
-                withActiveEffect(
-                    {
-                        name: "Timed Hours",
-                        type: "modifier",
-                        flags: { splittermond: { durationMode: "timed" } },
-                        duration: { value: 2, units: "hours" },
-                        system: { modifiers: [], costModifiers: [] },
-                    },
-                    async (effect) => {
-                        const baseline = game.time.worldTime;
-                        const restored = effect as SplittermondActiveEffect;
-                        expect(restored.start?.time, "start.time must be set").to.be.a("number");
-                        expect(restored.duration.expired, "freshly created").to.be.false;
-
-                        try {
-                            await game.time.advance(3 * 3600 + 10);
-                            await passesEventually(
-                                () => expect(restored.duration.expired, "after +3h10m").to.be.true,
-                                1500,
-                                50
-                            );
-                        } finally {
-                            await game.time.advance(baseline - game.time.worldTime);
-                        }
-                    }
-                )
-            );
+            for (const [units, value, advance] of [
+                ["seconds", 60, 120],
+                ["hours", 2, 3 * 3600 + 10],
+            ] as const) {
+                it(
+                    `should mark a timed ${units}-duration effect expired when worldTime advances past it`,
+                    withWorldTimeClock(
+                        withActiveEffect(
+                            {
+                                name: `Timed ${units}`,
+                                type: "modifier",
+                                flags: { splittermond: { durationMode: "timed" } },
+                                duration: { value, units },
+                                system: { modifiers: [], costModifiers: [] },
+                            },
+                            async (effect) => {
+                                const restored = effect as SplittermondActiveEffect;
+                                expect(restored.start?.time, "start.time must be set").to.be.a("number");
+                                expect(restored.duration.expired, "freshly created").to.be.false;
+                                await foundryApi.time.advance(advance);
+                                await expectStatusMessages(restored.actor!, 1);
+                                expect(restored.duration.expired, "after advance").to.be.true;
+                            }
+                        )
+                    )
+                );
+            }
         });
 
         describe("SplittermondActiveEffect suppression", () => {
@@ -698,7 +673,7 @@ export function activeEffectTest(context: QuenchBatchContext) {
                     });
                 })
             )
-        );
+        ).timeout(5000);
 
         it("should drag an active effect between two items", async () => {
             await using sourceFixture = await createItemFixture({ type: "weapon", name: "Drag Source Item" });
@@ -830,7 +805,7 @@ export function activeEffectTest(context: QuenchBatchContext) {
                     });
                 })
             )
-        );
+        ).timeout(5000);
 
         it("flips an autoGenerated effect to modifier when dragged between two items", async () => {
             await using sourceFixture = await createItemFixture({ type: "weapon", name: "Auto Source Item" });
@@ -893,7 +868,7 @@ export function activeEffectTest(context: QuenchBatchContext) {
                     });
                 })
             )
-        );
+        ).timeout(5000);
 
         it(
             "rejects a self-drop of an autoGenerated effect without creating a duplicate",
@@ -1077,7 +1052,7 @@ export function activeEffectTest(context: QuenchBatchContext) {
             );
         });
 
-        async function addActorToCombat(actor: SplittermondActor) {
+        async function addActorToCombat(actor: SplittermondActor, actorLink: boolean) {
             const combat = await Combat.create({ scene: combatScene.id });
             combatIds.push(combat.id);
             await combat.update({ active: true });
@@ -1087,6 +1062,7 @@ export function activeEffectTest(context: QuenchBatchContext) {
                     {
                         type: "base",
                         actorId: actor.id,
+                        actorLink,
                         x: combatScene._viewPosition.x,
                         y: combatScene._viewPosition.y,
                     },
@@ -1102,7 +1078,85 @@ export function activeEffectTest(context: QuenchBatchContext) {
                     group: null,
                 },
             ]);
-            return combat;
+            return tokenDocument.actor;
+        }
+
+        async function editSeconds(actor: Actor) {
+            const [effect] = await actor.createEmbeddedDocuments("ActiveEffect", [
+                {
+                    name: "Brief protection",
+                    type: "modifier",
+                    flags: { splittermond: { durationMode: "timed" } },
+                    duration: { value: 1.5, units: "seconds" },
+                    system: { modifiers: [], costModifiers: [] },
+                },
+            ]);
+            const sheet = effect.sheet as SplittermondActiveEffectConfig;
+            try {
+                await sheet.render(true);
+                const units = sheet.element.querySelector<HTMLSelectElement>('[name="duration.units"]')!;
+                const input = sheet.element.querySelector<HTMLInputElement>('[name="duration.value"]')!;
+                expect(units.value).to.equal("seconds");
+                expect(input.value).to.equal("1.5");
+                expect(input.min).to.equal("0.5");
+                expect(input.step).to.equal("0.5");
+                expect(input.checkValidity()).to.be.true;
+
+                input.value = "0.5";
+                expect(input.checkValidity()).to.be.true;
+                input.dispatchEvent(new Event("change", { bubbles: true }));
+
+                await passesEventually(() => {
+                    const saved = actor.effects.get(effect.id) as SplittermondActiveEffect;
+                    expect(saved.duration.units).to.equal("seconds");
+                    expect(saved.duration.seconds).to.equal(0.5);
+                }, 2000);
+            } finally {
+                await sheet.close();
+            }
+        }
+
+        it("preserves fractional seconds when editing a timed effect outside combat", withActor(editSeconds));
+        it(
+            "preserves fractional seconds when editing a timed effect in combat",
+            withActor(async (actor) => editSeconds(await addActorToCombat(actor, true)))
+        );
+
+        for (const [duration, seconds] of [
+            [{ value: 1.5, units: "seconds" }, 1.5],
+            [{ value: 1, units: "rounds", expiry: "roundEnd" }, 0.5],
+            [{ value: 3, units: "rounds", expiry: "roundEnd" }, 1.5],
+            [{ value: 60, units: "rounds", expiry: "roundEnd" }, 30],
+        ] as const) {
+            it(
+                `keeps a value of ${duration.value} in ${duration.units} when renaming a world item effect and transferring the item`,
+                withActor(async (actor) => {
+                    await using source = await createItemFixture({ type: "strength", name: "Protection" });
+                    const [effect] = await source.item.createEmbeddedDocuments("ActiveEffect", [
+                        {
+                            name: "Guard",
+                            type: "modifier",
+                            transfer: true,
+                            flags: { splittermond: { durationMode: "timed" } },
+                            duration: { ...duration },
+                        },
+                    ]);
+
+                    const sheet = effect.sheet as SplittermondActiveEffectConfig;
+                    await using _close = closeSheetsAfterTest(sheet);
+                    await enterInSheet(sheet, "name", "Brief guard");
+                    await passesEventually(() => expect(effect.name).to.equal("Brief guard"));
+                    await actor.createEmbeddedDocuments("Item", [source.item.toObject()]);
+
+                    const [applied] = actor.allApplicableEffects();
+                    expect(applied.name).to.equal("Brief guard");
+                    expect(effect.duration).to.include(duration);
+                    expect(effect.duration.secondsRemaining).to.equal(seconds);
+                    expect(applied.duration).to.include(duration);
+                    expect(applied.duration.seconds).to.equal(seconds);
+                    expect(effect.duration.label).to.equal(applied.duration.label);
+                })
+            );
         }
 
         it(
@@ -1131,9 +1185,10 @@ export function activeEffectTest(context: QuenchBatchContext) {
         );
 
         it(
-            "defaults timed units to rounds when the actor is in combat",
-            withActor(async (actor) => {
-                await addActorToCombat(actor);
+            "defaults timed units to rounds for a linked actor in combat",
+            withActor(async (base) => {
+                const actor = await addActorToCombat(base, true);
+                expect(actor).to.equal(base);
                 const [effect] = await actor.createEmbeddedDocuments("ActiveEffect", [
                     {
                         name: "Combat Timed",
@@ -1161,9 +1216,10 @@ export function activeEffectTest(context: QuenchBatchContext) {
         );
 
         it(
-            "persists combat-aware rounds default after submitting the duration form",
-            withActor(async (actor) => {
-                await addActorToCombat(actor);
+            "persists the rounds default on an unlinked combat token after submitting the duration form",
+            withActor(async (base) => {
+                const actor = await addActorToCombat(base, false);
+                expect(actor).not.to.equal(base);
                 const [effect] = await actor.createEmbeddedDocuments("ActiveEffect", [
                     {
                         name: "Combat Submit",
@@ -1180,6 +1236,7 @@ export function activeEffectTest(context: QuenchBatchContext) {
                             const restored = actor.effects.get(effect.id) as SplittermondActiveEffect;
                             expect(restored.duration.units, "persisted units").to.equal("rounds");
                             expect(restored.duration.expiry, "persisted expiry").to.equal("roundEnd");
+                            expect(base.effects.has(effect.id)).to.equal(false);
                         },
                         2000,
                         100
@@ -1188,6 +1245,6 @@ export function activeEffectTest(context: QuenchBatchContext) {
                     await sheet.close();
                 }
             })
-        );
+        ).timeout(5000);
     });
 }

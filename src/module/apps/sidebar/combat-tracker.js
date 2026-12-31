@@ -73,11 +73,12 @@ export default class SplittermondCombatTracker extends foundry.applications.side
         const c = combat.combatants.get(li.dataset.combatantId);
 
         if (combatantIsPaused(c)) {
+            const tick = combat.currentTick;
             switch (c.initiative) {
                 case CombatPauseType.wait:
-                    return combat.setInitiative(c.id, parseInt(combat.round));
+                    return combat.setInitiative(c.id, tick);
                 case CombatPauseType.keepReady:
-                    return combat.setInitiative(c.id, parseInt(combat.round), true);
+                    return combat.setInitiative(c.id, tick, true);
                 default:
                     break;
             }
@@ -90,6 +91,23 @@ export default class SplittermondCombatTracker extends foundry.applications.side
         }
     }
 
+    _onUpdateInitiative(event) {
+        const combat = this.viewed;
+        const input = event.target;
+        const tick = Number(input.value);
+        if (!combat?.started || !input.value.trim() || !Number.isInteger(tick)) {
+            return super._onUpdateInitiative(event);
+        }
+
+        // A direct combatant update loses the previous shared tick needed to correct world time.
+        const combatant = combat.combatants.get(closestData(input, "combatant-id"));
+        if (combatant.initiative !== null && Math.round(combatant.initiative) === tick) {
+            input.value = input.defaultValue;
+            return;
+        }
+        return combat.setInitiative(combatant.id, tick);
+    }
+
     async _onAddTicks(ev, target) {
         ev.preventDefault();
         ev.stopPropagation();
@@ -100,17 +118,24 @@ export default class SplittermondCombatTracker extends foundry.applications.side
             foundryApi.format("splittermond.applications.combatTracker.addTickDialogueMessage", { name: c.name })
         );
 
-        const newInitiative = Math.round(c.initiative) + ticksToAdd;
-        return combat.setInitiative(c.id, newInitiative);
+        return combat.addTicks(c.id, ticksToAdd);
     }
 
     _onRender(context, options) {
         super._onRender(context, options);
 
         const combat = this.viewed;
+        const acting = combat?.started && combat.actingTick !== null ? combat.combatant : null;
+        // A tracker-only render keeps the previous title even when the acting tick returns to the stored round.
+        if (combat?.started) {
+            const title = this.element.querySelector(".encounter-title");
+            if (title) title.textContent = foundryApi.format("COMBAT.Round", { round: String(combat.currentTick) });
+        }
+
         this.element.querySelectorAll(".combatant").forEach((/**@type HTMLElement*/ element) => {
             const cid = element.dataset.combatantId;
             const c = combat.combatants.get(cid);
+            if (combat.started) element.classList.toggle("active", c === acting && c.visible);
             if (c && c.isOwner) {
                 const combatantControls = element.querySelector(".combatant-controls");
                 if (!combatantControls) {

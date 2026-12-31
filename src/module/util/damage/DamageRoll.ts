@@ -8,7 +8,7 @@ import {
 } from "../../item/dataModel/propertyModels/ItemFeaturesModel";
 import { ItemFeature } from "../../config/itemFeatures";
 import { condense, Expression, mapRoll, toRollFormula } from "../../modifiers/expressions/scalar";
-import { toDisplayFormula, toRollFormula as rollFormulaReplacer } from "./util";
+import { sharpnessLimit, toDisplayFormula, toRollFormula as rollFormulaReplacer } from "./util";
 
 export class DamageRoll {
     /**
@@ -196,7 +196,7 @@ async function evaluateDamageRoll(roll: FoundryRoll, features: ItemFeaturesModel
     }
 
     function getCappedSharpness(scharfValue: number, faces: number) {
-        const cappedSharpness = Math.min(scharfValue, faces / 2); //They are no odd sided dice, so faces/2 is always an integer
+        const cappedSharpness = Math.min(scharfValue, sharpnessLimit(faces));
         if (cappedSharpness < scharfValue) {
             console.debug(
                 `Splittermond | Feature 'Scharf ${scharfValue}' capped to ${cappedSharpness}, because the dice only have ${faces} sides.`

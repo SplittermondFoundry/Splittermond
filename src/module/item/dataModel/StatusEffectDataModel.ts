@@ -13,6 +13,7 @@ function StatusEffectDataModelSchema() {
         combatEvent: new fields.SchemaField(
             {
                 startTick: new fields.NumberField({ required: true, nullable: true, initial: null }),
+                worldTimeStart: new fields.NumberField({ required: true, nullable: true, initial: null }),
                 interval: new fields.NumberField({
                     required: true,
                     nullable: true,
