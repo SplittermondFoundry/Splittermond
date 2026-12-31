@@ -76,40 +76,34 @@ describe("tick-bar-resizing", () => {
 
         sandbox.stub(foundryApi, "combats").get(() => [combat]);
         sandbox.stub(foundryApi, "currentScene").get(() => ({ id: "sceneId" }));
-        requestAnimationFrameStub = sandbox.stub();
+        requestAnimationFrameStub = sandbox.stub().returns(1);
 
         global.requestAnimationFrame = requestAnimationFrameStub;
     });
     afterEach(() => sandbox.restore());
 
+    function runFrame() {
+        expect(requestAnimationFrameStub.callCount, "one pending frame").to.equal(1);
+        const callback = requestAnimationFrameStub.firstCall.firstArg;
+        requestAnimationFrameStub.resetHistory();
+        callback();
+    }
+
     describe("initMaxWidthTransitionForTickBarHud", () => {
-        it("should add window resize event listener", async () => {
-            // Setup: Create mock TickBarHud and spy on window.addEventListener
+        it("recalculates the available space when the window resizes", async () => {
             const { underTest, dom } = await setupTickBarHud();
-            const addEventListenerSpy = sandbox.spy(dom.window, "addEventListener");
-
-            // Action: Call initMaxWidthTransitionForTickBarHud
+            const sidebar = dom.window.document.querySelector("#sidebar")!;
+            const bounds = sandbox.stub(sidebar, "getBoundingClientRect").returns(new dom.window.DOMRect(1252, 0, 348));
+            const bar = underTest.element.querySelector<HTMLElement>(".tick-bar-hud")!;
             initMaxWidthTransitionForTickBarHud(underTest);
+            runFrame();
+            const initialWidth = parseFloat(bar.style.maxWidth);
 
-            // Result: Window resize listener should be added. Other listeners may be added by jsdom's
-            // selector engine on first .matches() usage, so we assert on the resize call specifically.
-            const resizeCalls = addEventListenerSpy.getCalls().filter((call) => call.args[0] === "resize");
-            expect(resizeCalls.length).to.be.at.least(1);
-            expect(typeof resizeCalls[0].args[1]).to.equal("function");
-        });
+            bounds.returns(new dom.window.DOMRect(1202, 0, 348));
+            dom.window.dispatchEvent(new dom.window.Event("resize"));
+            runFrame();
 
-        it("should initialize sidebar toggle listener", async () => {
-            const { underTest } = await setupTickBarHud();
-            const sidebarToggle = underTest.element.ownerDocument.querySelector(
-                foundryUISelectors.sidebarExpansionToggle
-            ) as HTMLElement;
-
-            const addEventListenerSpy = sandbox.spy(sidebarToggle, "addEventListener");
-
-            initMaxWidthTransitionForTickBarHud(underTest);
-
-            expect(addEventListenerSpy.firstCall?.firstArg).to.equal("click");
-            expect(typeof addEventListenerSpy.firstCall?.lastArg).to.equal("function");
+            expect(parseFloat(bar.style.maxWidth)).to.equal(initialWidth - 50);
         });
 
         it("should initialize mutation observer for sidebar changes", async () => {
@@ -139,13 +133,13 @@ describe("tick-bar-resizing", () => {
             const setTimeoutStub = sandbox.stub(dom.window, "setTimeout");
 
             initMaxWidthTransitionForTickBarHud(underTest);
-            requestAnimationFrameStub.firstCall.firstArg();
+            runFrame();
             expect(tickBarElement.style.maxWidth).to.equal("120px");
 
             sidebarRectStub.returns({ left: 800 } as DOMRect);
-            expect(setTimeoutStub.callCount).to.equal(2);
+            expect(setTimeoutStub.getCalls().map((call) => call.args[1])).to.deep.equal([300, 800]);
             setTimeoutStub.secondCall.firstArg();
-            requestAnimationFrameStub.lastCall.firstArg();
+            runFrame();
 
             expect(tickBarElement.style.maxWidth).to.equal("520px");
         });
@@ -167,8 +161,7 @@ describe("tick-bar-resizing", () => {
 
             await expectEventually(() => requestAnimationFrameStub.called);
 
-            const callback = requestAnimationFrameStub.firstCall.firstArg;
-            callback();
+            runFrame();
 
             expect(tickBarElement.style.maxWidth).to.equal("520px");
         });
@@ -178,7 +171,8 @@ describe("tick-bar-resizing", () => {
             const sidebar = underTest.element.ownerDocument.querySelector(foundryUISelectors.sidebar) as HTMLElement;
             sidebar.remove();
 
-            expect(() => initMaxWidthTransitionForTickBarHud(underTest)).not.to.throw();
+            initMaxWidthTransitionForTickBarHud(underTest);
+            expect(runFrame).not.to.throw();
         });
 
         it("should handle missing tick bar element gracefully", async () => {
@@ -189,109 +183,61 @@ describe("tick-bar-resizing", () => {
             const consoleWarnStub = sandbox.spy(console, "warn");
 
             initMaxWidthTransitionForTickBarHud(underTest);
+            runFrame();
 
             expect(consoleWarnStub.firstCall?.firstArg).to.include("Could not find necessary Foundry UI elements");
-            expect(requestAnimationFrameStub.called).to.be.false;
         });
 
         it("should handle missing left column element gracefully", async () => {
             const { underTest } = await setupTickBarHud();
-            const leftColumn = underTest.element.ownerDocument.querySelector(
-                foundryUISelectors.controlPanel
-            ) as HTMLElement;
-            leftColumn.remove();
-
+            underTest.element.ownerDocument.querySelector(foundryUISelectors.controlPanel)!.remove();
+            const bar = underTest.element.querySelector<HTMLElement>(".tick-bar-hud")!;
             const consoleWarnStub = sandbox.spy(console, "warn");
 
             initMaxWidthTransitionForTickBarHud(underTest);
+            runFrame();
 
             expect(consoleWarnStub.firstCall?.firstArg).to.include("Could not find necessary Foundry UI elements");
-            expect(requestAnimationFrameStub.called).to.be.false;
+            expect(bar.style.maxWidth).to.equal("");
         });
     });
 
-    describe("sidebar toggle listener", () => {
-        it("should reposition tick bar after sidebar toggle with delay", async () => {
-            const { underTest } = await setupTickBarHud();
-            const sidebarToggle = underTest.element.ownerDocument.querySelector(
-                foundryUISelectors.sidebarExpansionToggle
-            ) as HTMLElement;
-            const leftColumn = underTest.element.ownerDocument.querySelector(
-                foundryUISelectors.controlPanel
-            ) as HTMLElement;
-            const sidebar = underTest.element.ownerDocument.querySelector(foundryUISelectors.sidebar) as HTMLElement;
-            sandbox.stub(leftColumn, "getBoundingClientRect").returns({ right: 250 } as DOMRect);
-            sandbox.stub(sidebar, "getBoundingClientRect").returns({ left: 800 } as DOMRect);
+    describe("sidebar interactions", () => {
+        for (const action of ["toggleState", "tab"]) {
+            it(`follows the actual width change after ${action} without delayed retries`, async () => {
+                const { underTest, dom } = await setupTickBarHud();
+                const sidebar = dom.window.document.querySelector("#sidebar")!;
+                const bounds = sandbox
+                    .stub(sidebar, "getBoundingClientRect")
+                    .returns(new dom.window.DOMRect(1552, 0, 48));
+                initMaxWidthTransitionForTickBarHud(underTest);
+                runFrame();
 
+                const clock = sandbox.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+
+                sidebar.querySelector<HTMLButtonElement>(`[data-action=${action}]`)!.click();
+                bounds.returns(new dom.window.DOMRect(1252, 0, 348));
+                TestResizeObserver.callbacks.get(sidebar)!();
+                runFrame();
+                clock.runAll();
+
+                expect(requestAnimationFrameStub.called, "no delayed retries").to.be.false;
+            });
+        }
+
+        it("leaves the tick bar alone when switching tabs without resizing", async () => {
+            const { underTest, dom } = await setupTickBarHud();
+            const sidebar = dom.window.document.querySelector("#sidebar")!;
+            sidebar.querySelector("#sidebar-content")!.classList.add("expanded");
             initMaxWidthTransitionForTickBarHud(underTest);
-            const setTimeoutStub = sandbox.stub(global, "setTimeout");
+            runFrame();
 
-            requestAnimationFrameStub.resetHistory();
+            const clock = sandbox.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
 
-            sidebarToggle.click();
+            sidebar.querySelector<HTMLButtonElement>("[data-action=tab]")!.click();
+            clock.runAll();
 
-            //Positioning should be scheduled twice with increasing delays
-            expect(setTimeoutStub.callCount).to.equal(2);
-            expect(setTimeoutStub.firstCall.lastArg).to.be.lessThan(setTimeoutStub.secondCall.lastArg);
-
-            // Execute the timeout callbacks to verify positioning is called
-            setTimeoutStub.firstCall.firstArg();
-            setTimeoutStub.secondCall.firstArg();
-
-            expect(requestAnimationFrameStub.callCount).to.equal(2);
-        });
-
-        it("should reposition tick bar when sidebar gets expanded by button click", async () => {
-            const { underTest } = await setupTickBarHud();
-            const sidebarToggle = underTest.element.ownerDocument.querySelector(
-                foundryUISelectors.sidebarButtons + "[data-action=tab]"
-            ) as HTMLElement;
-            const leftColumn = underTest.element.ownerDocument.querySelector(
-                foundryUISelectors.controlPanel
-            ) as HTMLElement;
-            const sidebar = underTest.element.ownerDocument.querySelector(foundryUISelectors.sidebar) as HTMLElement;
-            sandbox.stub(leftColumn, "getBoundingClientRect").returns({ right: 250 } as DOMRect);
-            sandbox.stub(sidebar, "getBoundingClientRect").returns({ left: 800 } as DOMRect);
-
-            initMaxWidthTransitionForTickBarHud(underTest);
-            const setTimeoutStub = sandbox.stub(global, "setTimeout");
-
-            requestAnimationFrameStub.resetHistory();
-
-            sidebarToggle.click();
-
-            //Positioning should be scheduled twice with increasing delays
-            expect(setTimeoutStub.callCount).to.equal(2);
-            expect(setTimeoutStub.firstCall.lastArg).to.be.lessThan(setTimeoutStub.secondCall.lastArg);
-
-            // Execute the timeout callbacks to verify positioning is called
-            setTimeoutStub.firstCall.firstArg();
-            setTimeoutStub.secondCall.firstArg();
-
-            expect(requestAnimationFrameStub.callCount).to.equal(2);
-        });
-
-        it("should not reposition tick bar when button clicked on expanded sidebar", async () => {
-            const { underTest } = await setupTickBarHud();
-            const sidebarToggle = underTest.element.ownerDocument.querySelector(
-                foundryUISelectors.sidebarButtons + "[data-action=tab]"
-            ) as HTMLElement;
-            const leftColumn = underTest.element.ownerDocument.querySelector(
-                foundryUISelectors.controlPanel
-            ) as HTMLElement;
-            const sidebar = underTest.element.ownerDocument.querySelector(foundryUISelectors.sidebar) as HTMLElement;
-            sidebar.querySelector(foundryUISelectors.sidebarContent)?.classList.add("expanded");
-            sandbox.stub(leftColumn, "getBoundingClientRect").returns({ right: 250 } as DOMRect);
-            sandbox.stub(sidebar, "getBoundingClientRect").returns({ left: 800 } as DOMRect);
-
-            initMaxWidthTransitionForTickBarHud(underTest);
-            const setTimeoutStub = sandbox.stub(global, "setTimeout");
-
-            requestAnimationFrameStub.resetHistory();
-
-            sidebarToggle.click();
-
-            expect(setTimeoutStub.callCount).to.equal(0);
+            expect(requestAnimationFrameStub.called).to.be.false;
         });
     });
 
@@ -304,18 +250,18 @@ describe("tick-bar-resizing", () => {
                 .returns(new dom.window.DOMRect(1552, 0, 48, 1000));
             const bar = underTest.element.querySelector<HTMLElement>(".tick-bar-hud")!;
             initMaxWidthTransitionForTickBarHud(underTest);
-            const resize = TestResizeObserver.callbacks.get(sidebar);
-            requestAnimationFrameStub.lastCall.firstArg();
+            const resize = TestResizeObserver.callbacks.get(sidebar)!;
+            runFrame();
             const collapsedWidth = parseFloat(bar.style.maxWidth);
 
             bounds.returns(new dom.window.DOMRect(1252, 0, 348, 1000));
-            resize?.();
-            requestAnimationFrameStub.lastCall.firstArg();
+            resize();
+            runFrame();
             expect(parseFloat(bar.style.maxWidth), "expanded sidebar takes 300 px").to.equal(collapsedWidth - 300);
 
             bounds.returns(new dom.window.DOMRect(1552, 0, 48, 1000));
-            resize?.();
-            requestAnimationFrameStub.lastCall.firstArg();
+            resize();
+            runFrame();
             expect(parseFloat(bar.style.maxWidth), "collapsed sidebar releases the space").to.equal(collapsedWidth);
         });
 
@@ -328,10 +274,14 @@ describe("tick-bar-resizing", () => {
             const hooks = sandbox.spy(foundryApi.hooks, "on");
             const observe = sandbox.spy(TestResizeObserver.prototype, "observe");
             initMaxWidthTransitionForTickBarHud(underTest);
+            runFrame();
             const rendered = hooks.withArgs("splittermond.tickBarHudRendered").firstCall.args[1];
+            const bar = underTest.element.querySelector<HTMLElement>(".tick-bar-hud")!;
+            const initialWidth = bar.style.maxWidth;
+            bar.style.maxWidth = "";
             rendered(underTest);
+            expect(bar.style.maxWidth, "render restores the width immediately").to.equal(initialWidth);
             rendered(underTest);
-            requestAnimationFrameStub.resetHistory();
 
             bounds.returns(new dom.window.DOMRect(1252, 0, 348, 900));
             TestResizeObserver.callbacks.get(sidebar)!();
@@ -340,55 +290,80 @@ describe("tick-bar-resizing", () => {
             expect(requestAnimationFrameStub.called, "height-only changes require no positioning").to.be.false;
         });
 
-        it("disconnects sidebar observers when the HUD closes", async () => {
+        it("ignores sidebar and window changes and releases the render hook after close", async () => {
             const { underTest, dom } = await setupTickBarHud();
             const listeners = sandbox.spy(underTest, "addEventListener");
             const disconnect = sandbox.spy(TestResizeObserver.prototype, "disconnect");
+            sandbox.stub(foundryApi.hooks, "on").returns(42);
+            const off = sandbox.stub(foundryApi.hooks, "off");
+            initMaxWidthTransitionForTickBarHud(underTest);
+            runFrame();
+
+            for (const listener of listeners.withArgs("close").getCalls()) {
+                listener.args[1](new dom.window.Event("close"));
+            }
+            dom.window.dispatchEvent(new dom.window.Event("resize"));
+            dom.window.document.querySelector("#sidebar")!.classList.add("changed");
+            await new Promise<void>((resolve) => dom.window.queueMicrotask(resolve));
+
+            expect(disconnect.calledOnce, "stopped observing sidebar size").to.be.true;
+            expect(requestAnimationFrameStub.called, "closed HUD ignores later changes").to.be.false;
+            expect(off.calledOnceWithExactly("splittermond.tickBarHudRendered", 42)).to.be.true;
+        });
+
+        it("cancels the pending frame and both startup retries on early close", async () => {
+            const { underTest, dom } = await setupTickBarHud();
+            const listeners = sandbox.spy(underTest, "addEventListener");
+            const timers = sandbox.stub(dom.window, "setTimeout");
+            timers.onFirstCall().returns(2);
+            timers.onSecondCall().returns(3);
+            const clear = sandbox.spy(dom.window, "clearTimeout");
+            const cancel = sandbox.spy();
+            sandbox.define(global, "cancelAnimationFrame", cancel);
             initMaxWidthTransitionForTickBarHud(underTest);
 
             for (const listener of listeners.withArgs("close").getCalls()) {
                 listener.args[1](new dom.window.Event("close"));
             }
-            requestAnimationFrameStub.resetHistory();
-            dom.window.document.querySelector("#sidebar")!.classList.add("changed");
-            await new Promise<void>((resolve) => dom.window.queueMicrotask(resolve));
 
-            expect(disconnect.calledOnce, "stopped observing sidebar size").to.be.true;
-            expect(requestAnimationFrameStub.called, "closed HUD ignores sidebar attributes").to.be.false;
+            expect(cancel.calledOnceWithExactly(1)).to.be.true;
+            expect(clear.calledWith(2) && clear.calledWith(3)).to.be.true;
         });
     });
 
     describe("sidebar mutation observer", () => {
-        it("should reposition on sidebar style changes", async () => {
-            const { underTest } = await setupTickBarHud();
-            const sidebar = underTest.element.ownerDocument.querySelector(foundryUISelectors.sidebar) as HTMLElement;
+        for (const attribute of ["class", "style"]) {
+            it(`repositions once for a sidebar ${attribute} change and a simultaneous resize`, async () => {
+                const { underTest, dom } = await setupTickBarHud();
+                const sidebar = dom.window.document.querySelector("#sidebar")!;
+                const bounds = sandbox
+                    .stub(sidebar, "getBoundingClientRect")
+                    .returns(new dom.window.DOMRect(1252, 0, 348));
+                const bar = underTest.element.querySelector<HTMLElement>(".tick-bar-hud")!;
+                initMaxWidthTransitionForTickBarHud(underTest);
+                runFrame();
+                const initialWidth = parseFloat(bar.style.maxWidth);
+
+                sidebar.setAttribute(attribute, attribute === "class" ? "changed" : "width: 350px");
+                await new Promise<void>((resolve) => dom.window.queueMicrotask(resolve));
+                expect(requestAnimationFrameStub.calledOnce, "attribute change schedules positioning").to.be.true;
+                bounds.returns(new dom.window.DOMRect(1250, 0, 350));
+                TestResizeObserver.callbacks.get(sidebar)!();
+                runFrame();
+
+                expect(parseFloat(bar.style.maxWidth)).to.equal(initialWidth - 2);
+            });
+        }
+
+        it("ignores changes to the tick bar itself", async () => {
+            const { underTest, dom } = await setupTickBarHud();
+            const bar = underTest.element.querySelector<HTMLElement>(".tick-bar-hud")!;
             initMaxWidthTransitionForTickBarHud(underTest);
+            runFrame();
 
-            sidebar.setAttribute("style", sidebar.getAttribute("style") + "; width: 300px;");
+            bar.style.maxWidth = "500px";
+            await new Promise<void>((resolve) => dom.window.queueMicrotask(resolve));
 
-            await expectEventually(() => requestAnimationFrameStub.callCount === 2);
-        });
-
-        it("should reposition on sidebar class changes", async () => {
-            const { underTest } = await setupTickBarHud();
-            const sidebar = underTest.element.ownerDocument.querySelector(foundryUISelectors.sidebar) as HTMLElement;
-            initMaxWidthTransitionForTickBarHud(underTest);
-
-            sidebar.classList.add("some-class");
-
-            await expectEventually(() => requestAnimationFrameStub.callCount === 2);
-        });
-
-        it("should not reposition when changes come from tick bar element", async () => {
-            const { underTest } = await setupTickBarHud();
-            const tickBarElement = underTest.element.querySelector(".tick-bar-hud") as HTMLElement;
-            initMaxWidthTransitionForTickBarHud(underTest);
-
-            requestAnimationFrameStub.resetHistory();
-
-            tickBarElement.setAttribute("style", tickBarElement.getAttribute("style") + "; max-width: 500px;");
-
-            await new Promise((resolve) => setTimeout(resolve, 100));
             expect(requestAnimationFrameStub.called).to.be.false;
         });
     });
