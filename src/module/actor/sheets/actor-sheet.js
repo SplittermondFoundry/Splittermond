@@ -950,6 +950,7 @@ export default class SplittermondActorSheet extends SplittermondBaseActorSheet {
 function mapAttacks(actor) {
     return actor.attacks.map((attack) => ({
         ...attack.toObject(),
+        itemId: attack.item.id,
         damageImplements: mapDamageImplements(attack),
     }));
 }

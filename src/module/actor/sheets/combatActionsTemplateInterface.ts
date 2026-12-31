@@ -1,5 +1,6 @@
 export interface CombatActionsAttackTemplateItem {
     id: string;
+    itemId: string;
     img: string;
     name: string;
     isDamaged?: boolean;
