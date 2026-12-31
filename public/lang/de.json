@@ -924,7 +924,7 @@
         "genesisImport": {
             "overwriteWarning": "Beim Überschreiben können vorhandene Zauber oder ergänzte Angaben verloren gehen. Einige Zauber fehlen im Export oder sind unvollständig. „Aktualisieren“ behält die vorhandenen Angaben bei diesen Zaubern.",
             "overwriteAnyway": "Trotzdem überschreiben",
-            "summary": "Genesis hat {total} Zauber übernommen. Davon sind {incomplete} unvollständig. Zusätzliche Zuordnungen wurden bei {linked} Zaubern hinterlegt.",
+            "summary": "Genesis-Import · {total} Zauber übernommen · {incomplete} unvollständig · {linked} mit zusätzlicher Zuordnung",
             "spellValidation": {
                 "nameUnknown": "Unbekannter Zauber",
                 "incomplete": "Unvollständiger Genesis-Zauber",

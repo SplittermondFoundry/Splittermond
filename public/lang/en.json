@@ -12,7 +12,7 @@
         "genesisImport": {
             "overwriteWarning": "Overwriting can remove existing spells or details you have added. The export contains fewer spells or incomplete data. Updating preserves existing details of incomplete entries.",
             "overwriteAnyway": "Overwrite anyway",
-            "summary": "Genesis imported {total} spells. {incomplete} are incomplete. Additional entries were attached to {linked} spells.",
+            "summary": "Genesis spell import · {total} imported · {incomplete} incomplete · {linked} with an additional school",
             "spellValidation": {
                 "nameUnknown": "Unknown spell",
                 "incomplete": "Incomplete Genesis spell",
