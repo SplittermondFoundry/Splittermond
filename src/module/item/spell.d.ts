@@ -1,5 +1,5 @@
 import SplittermondItem from "./item";
-import type { GenesisSpellOrigin } from "./genesisSpell";
+import type { GenesisSpellOrigin, SpellIssue } from "./genesisSpell";
 import AttackableItem from "./attackable-item";
 import { SpellDataModelType } from "./dataModel/SpellDataModel";
 import { DamageInitializer } from "../util/chat/damageChatMessage/initDamage";
@@ -10,7 +10,7 @@ type ProtoDamageImplement = Parameters<typeof DamageInitializer.rollFromDamageRo
 declare class SplittermondSpellItem extends AttackableItem(SplittermondItem) {
     type: "spell";
     readonly genesisSpell: GenesisSpellOrigin | undefined;
-    readonly importIssues: string[];
+    readonly importIssues: SpellIssue[];
     readonly incomplete: boolean;
     system: SpellDataModelType;
     constructor(data: any, context: any, availabilityParser: any): void;

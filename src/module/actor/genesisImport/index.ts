@@ -34,21 +34,31 @@ export async function importGenesis(
 ) {
     const { system, items, spells, assignments } = genesisCharacterImport(actor, data);
     const { matches, unmatched } = matchSpells(actor.spells, spells);
-    const atRisk = unmatched.size > 0 || matches.some((m) => m.current && m.incomplete);
+    const atRisk =
+        unmatched.size > 0 ||
+        matches.some(
+            ({ current, incomplete, spell }) =>
+                current &&
+                (incomplete || (current.genesisSpell?.additional && !spell.flags.splittermond.genesisSpell.additional))
+        );
     if (updateActor === undefined || (!updateActor && atRisk)) {
         const mode = await chooseImportMode(atRisk);
         if (mode !== "update" && mode !== "overwrite") return actor;
         updateActor = mode === "update";
     }
-    const preparedSpells = await prepareSpells(matches, updateActor);
-    const linked = spells.filter((spell) => spell.flags.splittermond.genesisSpell.additional).length;
+    const selected = updateActor ? matches.filter((match) => !match.ambiguous) : matches;
+    const preparedSpells = await prepareSpells(selected, updateActor);
     function report(result: SplittermondActor) {
-        const incomplete = result.spells.filter(
-            (spell) => spell.incomplete && (!updateActor || !unmatched.has(spell.id))
-        ).length;
+        if (selected.length !== matches.length) {
+            const names = new Set(matches.filter((match) => match.ambiguous).map(({ spell }) => spell.name));
+            foundryApi.warnUser("splittermond.genesisImport.ambiguousSpells", { names: [...names].join(", ") });
+        }
+        const imported = result.spells.filter((spell) => !updateActor || !unmatched.has(spell.id));
+        const incomplete = imported.filter((spell) => spell.incomplete).length;
+        const linked = imported.filter((spell) => spell.genesisSpell?.additional).length;
         if (incomplete || linked) {
             foundryApi.warnUser("splittermond.genesisImport.summary", {
-                total: String(spells.length),
+                total: String(imported.length),
                 incomplete: String(incomplete),
                 linked: String(linked),
             });

@@ -59,7 +59,11 @@ export function groupGenesisSpells(spells: GenesisSpell[]) {
     for (const extra of spells) {
         if (extra.school !== "Arkane Kunde" || extra.schoolGrade !== -1 || !extra.id?.trim()) continue;
         const matches = spells.filter(
-            (spell) => spell.id === extra.id && validSpellGrade(spell.schoolGrade) && sameSpell(extra, spell)
+            (spell) =>
+                spell.id === extra.id &&
+                spell.school !== extra.school &&
+                validSpellGrade(spell.schoolGrade) &&
+                sameSpell(extra, spell)
         );
         if (matches.length === 1 && !linked.has(matches[0])) linked.set(matches[0], extra);
     }

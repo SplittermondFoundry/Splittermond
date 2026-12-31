@@ -28,7 +28,12 @@
     {{/if}}
     {{#with item.genesisSpell.additional}}
         <p class="genesis-spell-additional">
-            <i class="fa-solid fa-circle-info"></i> {{localize "splittermond.genesisImport.spellValidation.additional"}}
+            <i class="fa-solid fa-circle-info"></i>
+            {{#if retained}}
+                {{localize "splittermond.genesisImport.spellValidation.retained"}}
+            {{else}}
+                {{localize "splittermond.genesisImport.spellValidation.additional"}}
+            {{/if}}
             {{school}} · {{localize "splittermond.spellLevel"}} {{grade}} · {{localize "splittermond.genesisImport.spellValidation.value"}} {{value}}
         </p>
     {{/with}}

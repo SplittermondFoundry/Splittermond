@@ -11,7 +11,7 @@ interface GenesisSchool {
 export interface GenesisSpellOrigin extends GenesisSchool {
     id: string;
     missingDuration: boolean;
-    additional?: GenesisSchool;
+    additional?: GenesisSchool & { retained?: boolean };
 }
 
 export function genesisSpellFlags(origin: GenesisSpellOrigin) {
@@ -30,11 +30,14 @@ export function validSpellDifficulty(difficulty: string) {
     return /^(?:\d+|gw|vtd|kw)$/i.test(difficulty.trim());
 }
 
+const spellIssueCodes = ["invalidSkillLevel", "invalidFocusCosts", "missingDuration", "invalidDifficulty"] as const;
+export type SpellIssue = (typeof spellIssueCodes)[number];
+
 export function spellIssues(
     { skillLevel, costs, difficulty }: Pick<SpellDataModelType, "skillLevel" | "costs" | "difficulty">,
     origin: GenesisSpellOrigin
 ) {
-    const issues: string[] = [];
+    const issues: SpellIssue[] = [];
     if (!validSpellGrade(skillLevel)) issues.push("invalidSkillLevel");
     if (!validSpellCosts(costs)) issues.push("invalidFocusCosts");
     if (origin.missingDuration) issues.push("missingDuration");

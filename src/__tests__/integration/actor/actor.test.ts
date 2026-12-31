@@ -491,6 +491,143 @@ export function actorTest(context: QuenchBatchContext) {
         );
 
         it(
+            "keeps distinct Arcane Lore grades stable across reordered imports and a manual correction",
+            withActor(async (actor) => {
+                const graded = { ...extra, schoolGrade: 0, longDescription: "Eigener Zauber" };
+                await actor.importFromJSON(source(graded), true);
+                const [original] = actor.spells;
+                await actor.importFromJSON(source(extra), true);
+                expect(actor.spells).to.have.length(2);
+                const relic = actor.spells.find((s) => s.id !== original.id)!;
+                await relic.update({ "system.skillLevel": 3 });
+
+                await actor.importFromJSON(source(extra, graded), true);
+                await actor.importFromJSON(source(graded, extra), true);
+
+                expect(actor.spells.map((s) => s.id)).to.have.members([original.id, relic.id]);
+                expect(original.genesisSpell?.grade).to.equal(0);
+                expect(relic.genesisSpell?.grade).to.equal(-1);
+                expect(relic.system.skillLevel).to.equal(3);
+            })
+        );
+
+        it(
+            "warns and leaves ambiguous spell matches untouched instead of duplicating them",
+            withActor(async (actor) => {
+                await actor.importFromJSON(source(partial, { ...partial, longDescription: "Variante" }), true);
+                const before = actor.spells.map((s) => s.toObject());
+                const warnings = sinon.spy(foundryApi, "warnUser");
+                try {
+                    await actor.importFromJSON(source(complete), true);
+
+                    expect(actor.spells.map((s) => s.toObject())).to.deep.equal(before);
+                    expect(warnings.calledWith("splittermond.genesisImport.ambiguousSpells")).to.equal(true);
+                } finally {
+                    warnings.restore();
+                }
+            })
+        );
+
+        it(
+            "does not infer a single tick from template costs or reactivate disabled options on update",
+            withActor(async (actor) => {
+                await using entry = await createItemFixture({
+                    type: "spell",
+                    name: complete.name,
+                    system: { costs: "4" },
+                });
+                await actor.importFromJSON(source(partial), true);
+                const [spell] = actor.spells;
+                expect(spell.system.costs).to.equal("4");
+                expect(spell.importIssues).to.deep.equal(["missingDuration"]);
+                await spell.update({ "system.degreeOfSuccessOptions.castDuration": false });
+
+                await actor.importFromJSON(
+                    source({ ...complete, castDuration: "1T", enhancementOptions: "Auslösezeit" }),
+                    true
+                );
+                await entry.item.update({ "system.castDuration.value": 6 });
+                await actor.importFromJSON(source(partial), true);
+
+                expect(spell.incomplete).to.equal(false);
+                expect(spell.castDuration.value).to.equal(1);
+                expect(spell.system.degreeOfSuccessOptions.castDuration).to.equal(false);
+            })
+        );
+
+        it(
+            "fills empty costs on a legacy spell without replacing its known duration",
+            withActor(async (actor) => {
+                await actor.createEmbeddedDocuments("Item", [
+                    {
+                        type: "spell",
+                        name: complete.name,
+                        system: {
+                            skill: "shadowmagic",
+                            skillLevel: 2,
+                            costs: "",
+                            castDuration: { value: 6, unit: "T" },
+                        },
+                    },
+                ]);
+
+                await actor.importFromJSON(source({ ...partial, focus: "3V1" }), true);
+
+                expect(actor.spells).to.have.length(1);
+                expect(actor.spells[0].system.costs).to.equal("3V1");
+                expect(actor.spells[0].castDuration.value).to.equal(6);
+                expect(actor.spells[0].incomplete).to.equal(false);
+            })
+        );
+
+        it(
+            "labels a retained extra school until Genesis supplies it again",
+            withActor(async (actor) => {
+                await actor.importFromJSON(source(partial, extra), true);
+                const [spell] = actor.spells;
+                const warnings = sinon.spy(foundryApi, "warnUser");
+                try {
+                    await actor.importFromJSON(source(complete), true);
+                    expect(spell.genesisSpell?.additional).to.include({
+                        school: extra.school,
+                        grade: -1,
+                        retained: true,
+                    });
+                    expect(
+                        warnings.calledWith("splittermond.genesisImport.summary", {
+                            total: "1",
+                            incomplete: "0",
+                            linked: "1",
+                        })
+                    ).to.equal(true);
+                    await actor.importFromJSON(source(partial, extra), true);
+                    expect(spell.genesisSpell?.additional).to.include({
+                        school: extra.school,
+                        grade: -1,
+                        retained: false,
+                    });
+                } finally {
+                    warnings.restore();
+                }
+            })
+        );
+
+        it(
+            "drops a previous additional assignment only after a confirmed overwrite",
+            withActor(async (actor) => {
+                await actor.importFromJSON(source(partial, extra), true);
+                const prompt = sinon.stub(FoundryDialog, "prompt").resolves("overwrite");
+                try {
+                    await actor.importFromJSON(source(complete), false);
+                    expect(prompt.calledOnce).to.equal(true);
+                    expect(actor.spells[0].genesisSpell?.additional).to.equal(undefined);
+                } finally {
+                    prompt.restore();
+                }
+            })
+        );
+
+        it(
             "keeps manual spell details and separate schools on repeated incomplete updates",
             withActor(async (actor) => {
                 const other = { ...partial, school: "Lichtmagie", schoolGrade: 0, value: partial.value + 1 };

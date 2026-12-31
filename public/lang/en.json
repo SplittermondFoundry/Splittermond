@@ -10,7 +10,8 @@
     },
     "splittermond": {
         "genesisImport": {
-            "overwriteWarning": "Overwriting can remove existing spells or details you have added. The export contains fewer spells or incomplete data. Updating preserves existing details of incomplete entries.",
+            "ambiguousSpells": "The Genesis import could not uniquely match “{names}”. The affected spells were left unchanged.",
+            "overwriteWarning": "Overwriting can remove existing spells or details you have added. The export omits spells, school assignments or individual details. Updating preserves existing details of incomplete entries.",
             "overwriteAnyway": "Overwrite anyway",
             "summary": "Genesis spell import · {total} imported · {incomplete} incomplete · {linked} with an additional school",
             "spellValidation": {
@@ -23,6 +24,7 @@
                 "invalidDifficulty": "Check the difficulty.",
                 "invalidDamage": "Skipped spell '{spellName}' because its damage is invalid.",
                 "additional": "Additional Genesis entry, possibly a placeholder for a relic.",
+                "retained": "Additional entry retained from an earlier Genesis import.",
                 "value": "Skill value"
             }
         },

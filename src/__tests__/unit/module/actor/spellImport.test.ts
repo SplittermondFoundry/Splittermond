@@ -52,6 +52,11 @@ describe("Genesis Spell Import", () => {
         });
     }
 
+    it("keeps a graded Arcane Lore spell separate from an otherwise identical relic placeholder", () => {
+        const graded = { ...extra, schoolGrade: 0 };
+        expect(groupGenesisSpells([extra, graded]).map((entry) => entry.spell)).to.deep.equal([extra, graded]);
+    });
+
     it("does not collapse valid schools or attach an ambiguous placeholder", () => {
         const second = { ...regular, school: "Schattenmagie" };
         expect(groupGenesisSpells([regular, second, extra]).map((entry) => entry.spell)).to.deep.equal([
