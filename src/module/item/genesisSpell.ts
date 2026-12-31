@@ -22,15 +22,22 @@ export function validSpellGrade(grade: number | null): grade is number {
     return grade !== null && Number.isInteger(grade) && grade >= 0 && grade <= 5;
 }
 
+export function validSpellCosts(costs: string | null) {
+    return !!costs && !/[-/]/.test(costs) && !parseCostString(costs).asPrimaryCost().isZero();
+}
+
+export function validSpellDifficulty(difficulty: string) {
+    return /^(?:\d+|gw|vtd|kw)$/i.test(difficulty.trim());
+}
+
 export function spellIssues(
     { skillLevel, costs, difficulty }: Pick<SpellDataModelType, "skillLevel" | "costs" | "difficulty">,
     origin: GenesisSpellOrigin
 ) {
     const issues: string[] = [];
     if (!validSpellGrade(skillLevel)) issues.push("invalidSkillLevel");
-    if (!costs || /[-/]/.test(costs) || parseCostString(costs).asPrimaryCost().isZero())
-        issues.push("invalidFocusCosts");
+    if (!validSpellCosts(costs)) issues.push("invalidFocusCosts");
     if (origin.missingDuration) issues.push("missingDuration");
-    if (difficulty && !/^(?:\d+|gw|vtd|kw)$/i.test(difficulty.trim())) issues.push("invalidDifficulty");
+    if (difficulty && !validSpellDifficulty(difficulty)) issues.push("invalidDifficulty");
     return issues;
 }

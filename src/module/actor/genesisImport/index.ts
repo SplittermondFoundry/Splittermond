@@ -6,7 +6,7 @@ import { genesisCharacterImport, type ImportedItem, itemKey, modifierUuid } from
 import type { GenesisCharacter } from "./types";
 import { FoundryDialog } from "module/api/Application";
 import { foundryApi } from "module/api/foundryApi";
-import { matchSpells, updateSpell } from "./spellUpdates";
+import { matchSpells, prepareSpells } from "./spellUpdates";
 
 async function chooseImportMode(atRisk: boolean) {
     return FoundryDialog.prompt({
@@ -40,6 +40,7 @@ export async function importGenesis(
         if (mode !== "update" && mode !== "overwrite") return actor;
         updateActor = mode === "update";
     }
+    const preparedSpells = await prepareSpells(matches, updateActor);
     const linked = spells.filter((spell) => spell.flags.splittermond.genesisSpell.additional).length;
     function report(result: SplittermondActor) {
         const incomplete = result.spells.filter(
@@ -65,7 +66,7 @@ export async function importGenesis(
     if (updateActor) {
         // Writing a snapshot of the entire actor here would restore stale items and currency.
         await actor.update({ name: data.name, system });
-        const created = await updateItems(actor, [...items, ...matches.map(updateSpell)]);
+        const created = await updateItems(actor, [...items, ...preparedSpells]);
         await applyEffects(created, assignments, true);
         return report(actor);
     }
@@ -77,7 +78,7 @@ export async function importGenesis(
             name: data.name,
             prototypeToken: { ...source.prototypeToken, name: data.name, actorLink: true },
             system: { ...system, currency: currency(data.telare) },
-            items: [...items, ...spells],
+            items: [...items, ...preparedSpells],
         })
     );
     await applyEffects(imported.items.contents, assignments, false);

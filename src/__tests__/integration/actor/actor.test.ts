@@ -14,7 +14,7 @@ import SplittermondSpellSheet from "module/item/sheets/spell-sheet";
 import { SpellDataModel } from "module/item/dataModel/SpellDataModel";
 import { FoundryDialog } from "module/api/Application";
 import SplittermondActorSheet from "module/actor/sheets/actor-sheet";
-import { deleteTestMessages, withActor } from "../fixtures";
+import { createItemFixture, createItemPackFixture, deleteTestMessages, withActor } from "../fixtures";
 import type { FoundryChatMessage } from "module/api/ChatMessage";
 import SplittermondCharacterSheet from "module/actor/sheets/character-sheet";
 import { passesEventually } from "../../util";
@@ -275,7 +275,10 @@ export function actorTest(context: QuenchBatchContext) {
 
     describe("Genesis spell imports", function () {
         this.timeout(5000);
-        const complete = Cara_Aeternia.spells.find((spell) => spell.id === "shadowarrow")!;
+        const complete = {
+            ...Cara_Aeternia.spells.find((spell) => spell.id === "shadowarrow")!,
+            name: "Quench Genesis Pfeil",
+        };
         const partial = {
             ...complete,
             focus: "",
@@ -303,6 +306,134 @@ export function actorTest(context: QuenchBatchContext) {
                 notes: "Notiz",
             });
         }
+
+        const template = {
+            type: "spell",
+            name: complete.name,
+            system: {
+                skill: "lightmagic",
+                skillLevel: 4,
+                costs: "3V1",
+                difficulty: "21",
+                castDuration: { value: 5, unit: "T" },
+                description: "<p>Bibliothek</p>",
+                range: "15 m",
+                damage: { stringInput: "2W6" },
+                degreeOfSuccessOptions: { damage: true },
+            },
+        };
+        const placeholder = {
+            ...partial,
+            longDescription:
+                "Du hast keine Lizenz beim Uhrwerk Verlag gekauft.\nKey: spell.shadowarrow.descr\nsiehe Grundregelwerk, S.242",
+        };
+
+        it(
+            "fills gaps from a world spell without changing Arcane Lore or either exported grade",
+            withActor(async (actor) => {
+                await using library = await createItemFixture(template);
+                const arcane = {
+                    ...placeholder,
+                    name: library.item.name.toLowerCase(),
+                    school: "Arkane Kunde",
+                    schoolGrade: 0,
+                };
+
+                await actor.importFromJSON(source(arcane, extra), false);
+
+                const graded = actor.spells.find((s) => s.genesisSpell?.grade === 0)!;
+                expect(graded.system.skill).to.equal("arcanelore");
+                expect(graded.system.skillLevel).to.equal(0);
+                expect(graded.system.description).to.include("Bibliothek");
+                expect(graded.system.difficulty).to.equal(partial.difficulty);
+                expect(graded.system.costs).to.equal(template.system.costs);
+                expect(graded.name).to.equal(arcane.name);
+                expect(graded.castDuration.value).to.equal(5);
+                expect(graded.system.damage.stringInput).to.equal("2W6");
+                expect(graded.system.degreeOfSuccessOptions.damage).to.equal(true);
+                expect(graded.incomplete).to.equal(false);
+
+                const relic = actor.spells.find((s) => s.genesisSpell?.grade === -1)!;
+                expect(relic.system.skill).to.equal("arcanelore");
+                expect(relic.system.skillLevel).to.equal(null);
+                expect(relic.system.description).to.include("Export");
+                expect(relic.importIssues).to.deep.equal(["invalidSkillLevel"]);
+            })
+        );
+
+        it(
+            "fills a previous import from a compendium while preserving edits and the linked assignment",
+            withActor(async (actor) => {
+                const linked = { ...extra, longDescription: placeholder.longDescription };
+                await actor.importFromJSON(source(placeholder, linked), true);
+                const [spell] = actor.spells;
+                await spell.update({ "system.costs": "4", "system.range": "1 m" });
+                await using compendium = await createItemPackFixture();
+                {
+                    await using entry = await createItemFixture(template);
+                    await compendium.pack.importDocument(entry.item);
+                }
+                await actor.importFromJSON(source(placeholder, linked), true);
+
+                expect(actor.spells.map((s) => s.id)).to.deep.equal([spell.id]);
+                expect(spell.system.skill).to.equal("shadowmagic");
+                expect(spell.system.skillLevel).to.equal(2);
+                expect(spell.genesisSpell?.additional?.grade).to.equal(-1);
+                expect(spell.system.costs).to.equal("4");
+                expect(spell.system.range).to.equal("1 m");
+                expect(spell.system.description).to.include("Bibliothek");
+                expect(spell.castDuration.value).to.equal(5);
+                expect(spell.incomplete).to.equal(false);
+            })
+        );
+
+        it(
+            "ignores prefixes and ambiguous matches and prefers a unique world spell to a pack",
+            withActor(async (actor) => {
+                await using prefix = await createItemFixture({ ...template, name: template.name + " II" });
+                await actor.importFromJSON(source(partial), true);
+                expect(actor.spells[0].incomplete).to.equal(true);
+                await using world = await createItemFixture(template);
+                await using compendium = await createItemPackFixture();
+                await prefix.item.update({ name: world.item.name, "system.costs": "8" });
+                await actor.importFromJSON(source(partial), true);
+                expect(actor.spells[0].incomplete).to.equal(true);
+
+                await compendium.pack.importDocument(prefix.item);
+                await prefix.item.update({ name: template.name + " II" });
+
+                await actor.importFromJSON(source(partial), true);
+                expect(actor.spells[0].system.costs).to.equal(template.system.costs);
+                expect(actor.spells[0].system.description).to.include("Export");
+            })
+        );
+
+        it(
+            "ignores a conflicting Genesis ID and never fills in a default tick from an empty world spell",
+            withActor(async (actor) => {
+                await using entry = await createItemFixture({
+                    ...template,
+                    flags: { splittermond: { genesisSpell: { id: "another" } } },
+                });
+                await actor.importFromJSON(source(partial), true);
+                const [spell] = actor.spells;
+                expect(spell.system.costs).to.equal("");
+                expect(spell.genesisSpell?.missingDuration).to.equal(true);
+
+                await entry.item.update({
+                    "flags.splittermond.-=genesisSpell": null,
+                    "system.costs": "",
+                    "system.castDuration.value": 1,
+                });
+                await actor.importFromJSON(source({ ...partial, focus: "4" }), true);
+                expect(spell.importIssues).to.deep.equal(["missingDuration"]);
+
+                await entry.item.update({ "system.castDuration.value": 6 });
+                await actor.importFromJSON(source(partial), true);
+                expect(spell.castDuration.value).to.equal(6);
+                expect(spell.incomplete).to.equal(false);
+            })
+        );
 
         it(
             "retains the additional school and blocks casting and tick costs until the missing values are entered",

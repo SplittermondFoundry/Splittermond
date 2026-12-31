@@ -3,6 +3,7 @@ import {
     clearSkillMapper,
     genesisSpellImport,
     groupGenesisSpells,
+    hasSpellDescription,
 } from "../../../../module/actor/genesisImport/spellImport";
 import { spellIssues } from "module/item/genesisSpell";
 import { afterEach, beforeEach, describe, it } from "mocha";
@@ -30,6 +31,15 @@ describe("Genesis Spell Import", () => {
         expect(imported).not.to.equal(null);
         expect(imported?.system.source).to.equal(spell.page);
         expect(imported?.flags.splittermond.genesisSpell).to.include({ id: spell.id, missingDuration: true });
+    });
+
+    it("replaces only the matching Genesis licence notice, keeping additional text", () => {
+        const notice =
+            "Du hast keine Lizenz beim Uhrwerk Verlag gekauft.\r\nKey: spell.shadowarrow.descr\r\nsiehe Grundregelwerk, S.242";
+
+        expect(hasSpellDescription(notice, "shadowarrow")).to.equal(false);
+        expect(hasSpellDescription(notice, "other")).to.equal(true);
+        expect(hasSpellDescription(notice + "\nEigene Notiz", "shadowarrow")).to.equal(true);
     });
 
     const regular = { ...getSpell("Blenden"), schoolGrade: 0 };

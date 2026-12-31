@@ -119,6 +119,18 @@ export function genesisSpellImport(genesisSpell: GenesisSpell, additional?: Gene
     return mappedSkill;
 }
 
+export function hasSpellDescription(text: string | null | undefined, id: string) {
+    if (!text?.trim()) return false;
+    // A Genesis licence notice is a placeholder. Keep any text added to it.
+    const lines = text.trim().split(/\r?\n/);
+    return !(
+        lines.length === 3 &&
+        lines[0] === "Du hast keine Lizenz beim Uhrwerk Verlag gekauft." &&
+        lines[1] === `Key: spell.${id}.descr` &&
+        /^siehe .+, S\.\s*\d+$/.test(lines[2])
+    );
+}
+
 function findDamageInDescription(description: string) {
     const regularDamage = /([1-9]+[wWdD][0-9]{1,2}[ \-+0-9]*)/.exec(description)?.[0];
     const damage = regularDamage ?? findDamageWithOmittedLeadingNumber(description);
