@@ -482,6 +482,8 @@ export function actorTest(context: QuenchBatchContext) {
                     expect(field("castDuration.innateDuration").value).to.equal("");
                     change("costs", "3V1");
                     await passesEventually(() => expect(spell.importIssues).to.deep.equal(["missingDuration"]));
+                    expect(spell.genesisSpell?.missingOptions).to.equal(true);
+                    expect(spell.degreeOfSuccessOptions.castDuration).to.equal(false);
                     expect(field("castDuration.innateDuration").value).to.equal("");
                     change("castDuration.innateDuration", "1T");
                     await passesEventually(() => {
@@ -613,8 +615,19 @@ export function actorTest(context: QuenchBatchContext) {
             withActor(async (actor) => {
                 await actor.importFromJSON(source(partial), true);
                 const [spell] = actor.spells;
-                await spell.update({ "system.degreeOfSuccessOptions.range": true });
-                await spell.update({ "system.degreeOfSuccessOptions.range": false });
+                const sheet = new SplittermondSpellSheet({ document: spell });
+                try {
+                    await sheet.render({ force: true });
+                    sheet.changeTab("properties", "primary");
+                    const range = () =>
+                        sheet.element.querySelector<HTMLInputElement>('[name="system.degreeOfSuccessOptions.range"]')!;
+                    range().click();
+                    await passesEventually(() => expect(spell.degreeOfSuccessOptions.range).to.equal(true));
+                    range().click();
+                    await passesEventually(() => expect(spell.degreeOfSuccessOptions.range).to.equal(false));
+                } finally {
+                    await sheet.close();
+                }
 
                 await actor.importFromJSON(source(complete), true);
 

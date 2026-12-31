@@ -50,6 +50,13 @@ export default class SplittermondSpellSheet extends SplittermondItemSheet {
         formData: { object: Record<string, unknown> },
         updateObject: object = {}
     ): object {
+        if (this.item.genesisSpell) {
+            // An unchecked box would otherwise restore the schema default of true on unrelated edits.
+            const option = form.querySelector<HTMLInputElement>(
+                'input[name="system.degreeOfSuccessOptions.castDuration"]'
+            );
+            if (option) formData.object[option.name] = option.checked;
+        }
         const input = formData.object["system.castDuration.innateDuration"];
         if (typeof input === "string") {
             const duration = parseCastDuration(input);
