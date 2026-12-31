@@ -45,12 +45,20 @@ export default class SplittermondSpellItem extends AttackableItem(SplittermondIt
     }
 
     async _preUpdate(changes, options, user) {
-        // Once an option was chosen, clearing it again is an explicit choice too.
-        const selection = changes.system?.degreeOfSuccessOptions;
-        if (selection && this.genesisSpell?.missingOptions && Object.values(selection).some(Boolean)) {
-            foundryApi.utils.mergeObject(changes, {
-                flags: { splittermond: { genesisSpell: { missingOptions: false } } },
-            });
+        const origin = this.genesisSpell;
+        if (origin && changes.system) {
+            const { castDuration, degreeOfSuccessOptions: selection } = changes.system;
+            const supplied = {};
+            if (origin.missingDuration && (castDuration?.value > 0 || castDuration?.unit)) {
+                supplied.missingDuration = false;
+            }
+            // Once an option was chosen, clearing it again is an explicit choice too.
+            if (origin.missingOptions && selection && Object.values(selection).some(Boolean)) {
+                supplied.missingOptions = false;
+            }
+            if (Object.keys(supplied).length) {
+                foundryApi.utils.mergeObject(changes, { flags: { splittermond: { genesisSpell: supplied } } });
+            }
         }
         return super._preUpdate(changes, options, user);
     }

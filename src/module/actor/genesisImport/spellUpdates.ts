@@ -10,6 +10,7 @@ import { type genesisSpellImport, hasSpellDescription } from "./spellImport";
 import type { DataModelConstructorInput, DeepPartial } from "module/api/DataModel";
 import type { SpellDataModelType } from "module/item/dataModel/SpellDataModel";
 import { spellLibrary } from "./spellLibrary";
+import { toRollFormula } from "module/util/damage/util";
 import type { ImportedItem } from "./characterImport";
 
 type Spell = NonNullable<ReturnType<typeof genesisSpellImport>>;
@@ -85,7 +86,7 @@ export async function prepareSpells(matches: SpellMatch[], update: boolean): Pro
         if (entry) {
             const template = entry.system;
             fillGaps(system, current?.system, template, origin.id);
-            if (origin.missingOptions && !entry.genesisSpell?.missingOptions) {
+            if (origin.missingOptions && hasTemplateOptions(entry)) {
                 system.degreeOfSuccessOptions = template.degreeOfSuccessOptions;
                 origin.missingOptions = false;
             }
@@ -110,6 +111,14 @@ function isDefaultDuration(duration: SpellDataModelType["castDuration"]) {
     return duration.value === 1 && duration.unit === "T";
 }
 
+function hasTemplateOptions(entry: SplittermondSpellItem) {
+    const missing = entry.genesisSpell?.missingOptions;
+    if (missing !== undefined) return !missing;
+    // A spell created with costs alone already has the casting time option checked.
+    const { castDuration, ...other } = entry.degreeOfSuccessOptions;
+    return !castDuration || Object.values(other).some(Boolean);
+}
+
 function preserveExisting(system: SpellChanges, saved: SpellDataModelType, id: string, incomplete: boolean) {
     delete system.features;
     for (const key of textFields) {
@@ -126,6 +135,10 @@ function preserveExisting(system: SpellChanges, saved: SpellDataModelType, id: s
     if (validSpellGrade(saved.skillLevel) || system.skillLevel === null) delete system.skillLevel;
     if (validSpellCosts(saved.costs) || !system.costs?.trim()) delete system.costs;
     if (saved.difficulty && validSpellDifficulty(saved.difficulty)) delete system.difficulty;
+}
+
+function damageFormula(value: string) {
+    return toRollFormula(value).replace(/\s/g, "");
 }
 
 function fillGaps(
@@ -146,8 +159,11 @@ function fillGaps(
     if (!hasSpellDescription(existing.description, id) && hasSpellDescription(template.description, id)) {
         system.description = template.description;
     }
-    if (!existing.damage?.stringInput && template.damage.stringInput) {
-        system.damage = template.damage.toObject();
+    const damage = existing.damage?.stringInput;
+    const templateDamage = template.damage.stringInput;
+    // Genesis supplies dice, but no damage or cost type. Keep existing choices on reimport.
+    if (templateDamage && (!damage || (!saved && damageFormula(damage) === damageFormula(templateDamage)))) {
+        if (!damage) system.damage = template.damage.toObject();
         if (!saved?.damageType || saved.damageType === "physical") system.damageType = template.damageType;
         if (!saved?.costType || saved.costType === "V") system.costType = template.costType;
     }

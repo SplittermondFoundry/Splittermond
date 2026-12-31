@@ -7,9 +7,9 @@
 
 ### Fixes
 
-- Der Genesis-Import ergänzt fehlende Zauberdaten aus der Weltbibliothek oder aus Kompendien. Schule und Grad bleiben erhalten. Unvollständige Zauber sind gekennzeichnet. Eine fehlende Zauberdauer wird bei einer Vorlage mit dem Standardwert von 1 Tick zur manuellen Eingabe offengelassen.
-- Bei unvollständigen Exporten bleiben manuelle Ergänzungen und vorhandene Zauberdauern erhalten. Fehlende Erfolgsgradoptionen werden einmalig ergänzt. Die eigene Auswahl bleibt erhalten, auch wenn alle Optionen abgewählt wurden.
-- Beim Aktualisieren werden mehrdeutige Zuordnungen gemeldet. Zusätzliche Einträge aus früheren Importen sind gekennzeichnet. Vor einem möglichen Datenverlust beim Überschreiben erscheint eine Warnung.
+- Der Genesis-Import ergänzt fehlende Zauberdaten aus der Weltbibliothek oder aus Kompendien. Bei gleicher Schadensformel übernimmt er für neue Zauber auch Schadenstyp und Schadensart. Schule und Grad bleiben erhalten. Unvollständige Zauber sind gekennzeichnet. Der Standardwert von 1 Tick aus einer Vorlage ersetzt keine fehlende Zauberdauer.
+- Bei einem Tippfehler im Zauberbogen bleibt die bisherige Zauberdauer erhalten. Bei unvollständigen Exporten bleiben manuelle Ergänzungen und vorhandene Zauberdauern erhalten. Fehlende Erfolgsgradoptionen werden einmalig ergänzt. Die eigene Auswahl bleibt erhalten, auch wenn alle Optionen abgewählt wurden.
+- Beim Aktualisieren werden mehrdeutige Zuordnungen gemeldet. Zusätzliche Einträge aus früheren Importen sind gekennzeichnet. Der Import warnt vor Datenverlust beim Überschreiben, auch wenn im Export die Erfolgsgradoptionen fehlen.
 - Beim Aktualisieren eines Charakters aus Genesis wird die Anzahl vorhandener Ausrüstungsgegenstände übernommen. Neue Stärken und Meisterschaften erhalten ihren Kompendiumseffekt nur einmal.
 - Leere Bereiche der Token-Aktionsleiste lassen Mausaktionen auf der darunterliegenden Spielfläche zu.
 - Der Tickzuschlag wird jetzt auch beim Auslösen von Zaubern und Fernkampfangriffen berücksichtigt.

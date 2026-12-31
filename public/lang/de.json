@@ -505,6 +505,7 @@
         "magicFumblePriest": "Zauberpatzer (Priester)",
         "attackFumble": "Kampfpatzer",
         "message": {
+            "castDurationParsingFailure": "„{input}“ ist keine gültige Zauberdauer. Gib zum Beispiel 7 T oder 2 min ein.",
             "itemImported": "Das Item \"{name}\" wurde als \"{type}\" importiert!",
             "mangledTableData": "Tabellendaten sind beschädigt. Bitte überprüfen Sie Attribute und abgeleitete Werte.",
             "featureParsingFailure": "Merkmal '{feature}' konnte nicht in ein bekanntes Merkmal umgewandelt werden.",
@@ -923,7 +924,7 @@
         },
         "genesisImport": {
             "ambiguousSpells": "Der Genesis-Import konnte „{names}“ nicht eindeutig zuordnen. Die betroffenen Zauber blieben unverändert.",
-            "overwriteWarning": "Beim Überschreiben können vorhandene Zauber oder ergänzte Angaben verloren gehen. Im Export fehlen Zauber, Zuordnungen oder einzelne Angaben. „Aktualisieren“ erhält vorhandene Ergänzungen bei unvollständigen Zaubern.",
+            "overwriteWarning": "Beim Überschreiben können vorhandene Zauber oder ergänzte Angaben verloren gehen. Im Export fehlen Zauber, Zuordnungen oder einzelne Angaben. „Aktualisieren“ erhält deine Auswahl der Erfolgsgradoptionen und Ergänzungen bei unvollständigen Zaubern.",
             "overwriteAnyway": "Trotzdem überschreiben",
             "summary": "Genesis-Import · {total} Zauber übernommen · {incomplete} unvollständig · {linked} mit zusätzlicher Zuordnung",
             "spellValidation": {

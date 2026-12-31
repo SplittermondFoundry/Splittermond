@@ -36,11 +36,15 @@ export async function importGenesis(
     const { matches, unmatched } = matchSpells(actor.spells, spells);
     const atRisk =
         unmatched.size > 0 ||
-        matches.some(
-            ({ current, incomplete, spell }) =>
-                current &&
-                (incomplete || (current.genesisSpell?.additional && !spell.flags.splittermond.genesisSpell.additional))
-        );
+        matches.some(({ current, incomplete, spell }) => {
+            if (!current) return false;
+            const incoming = spell.flags.splittermond.genesisSpell;
+            return (
+                incomplete ||
+                (current.genesisSpell?.additional && !incoming.additional) ||
+                (incoming.missingOptions && Object.values(current.degreeOfSuccessOptions).some(Boolean))
+            );
+        });
     if (updateActor === undefined || (!updateActor && atRisk)) {
         const mode = await chooseImportMode(atRisk);
         if (mode !== "update" && mode !== "overwrite") return actor;

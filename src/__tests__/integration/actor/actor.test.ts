@@ -322,6 +322,8 @@ export function actorTest(context: QuenchBatchContext) {
                 degreeOfSuccessOptions: { damage: true },
             },
         };
+        const costsOnly = { type: "spell", name: complete.name, system: { costs: "4" } };
+        const fireSpell = { ...template, system: { ...template.system, damageType: "fire", costType: "E" } };
         const placeholder = {
             ...partial,
             longDescription:
@@ -536,17 +538,91 @@ export function actorTest(context: QuenchBatchContext) {
         );
 
         it(
-            "does not infer a single tick from template costs or reactivate disabled options on update",
+            "rejects a mistyped duration without making the previous value replaceable on update",
+            withActor(async (actor) => {
+                await actor.importFromJSON(source(complete), true);
+                const [spell] = actor.spells;
+                const sheet = new SplittermondSpellSheet({ document: spell });
+                const warning = sinon.spy(foundryApi, "warnUser");
+                try {
+                    await sheet.render({ force: true });
+                    sheet.changeTab("properties", "primary");
+                    const input = sheet.element.querySelector<HTMLInputElement>(
+                        '[name="system.castDuration.innateDuration"]'
+                    )!;
+                    input.value = "7 TT";
+                    input.dispatchEvent(new Event("change", { bubbles: true }));
+                    await passesEventually(() =>
+                        expect(warning.calledOnceWith("splittermond.message.castDurationParsingFailure")).to.equal(true)
+                    );
+                    expect(input.value).to.equal("7 TT");
+                    expect(sheet.rendered).to.equal(true);
+                } finally {
+                    warning.restore();
+                    await sheet.close();
+                }
+                expect(spell.incomplete).to.equal(false);
+
+                await using entry = await createItemFixture(template);
+                await actor.importFromJSON(source({ ...partial, name: entry.item.name }), true);
+                expect(spell.castDuration.value).to.equal(7);
+            })
+        );
+
+        it(
+            "keeps a duration supplied by a direct item update",
+            withActor(async (actor) => {
+                await actor.importFromJSON(source({ ...complete, castDuration: "" }), true);
+                const [spell] = actor.spells;
+                await spell.update({ "system.castDuration.value": 6 });
+                expect(spell.incomplete).to.equal(false);
+
+                await using entry = await createItemFixture(template);
+                await actor.importFromJSON(source({ ...partial, name: entry.item.name }), true);
+
+                expect(spell.castDuration.value).to.equal(6);
+            })
+        );
+
+        it(
+            "still accepts Genesis options after a library spell supplied only costs",
+            withActor(async (actor) => {
+                await using entry = await createItemFixture(costsOnly);
+                await actor.importFromJSON(source({ ...partial, name: entry.item.name }), true);
+                const [spell] = actor.spells;
+                expect(spell.system.costs).to.equal("4");
+                expect(spell.degreeOfSuccessOptions.castDuration).to.equal(false);
+
+                await actor.importFromJSON(source(complete), true);
+
+                expect(spell.degreeOfSuccessOptions.range).to.equal(true);
+                expect(spell.degreeOfSuccessOptions.consumedFocus).to.equal(true);
+            })
+        );
+
+        it(
+            "accepts the casting time option alone when the template confirms it",
             withActor(async (actor) => {
                 await using entry = await createItemFixture({
-                    type: "spell",
-                    name: complete.name,
-                    system: { costs: "4" },
+                    ...costsOnly,
+                    flags: { splittermond: { genesisSpell: { id: complete.id, missingOptions: false } } },
                 });
+
+                await actor.importFromJSON(source({ ...partial, name: entry.item.name }), true);
+
+                expect(actor.spells[0].degreeOfSuccessOptions.castDuration).to.equal(true);
+            })
+        );
+
+        it(
+            "does not infer a single tick from template costs or reactivate disabled options on update",
+            withActor(async (actor) => {
+                await using entry = await createItemFixture(costsOnly);
                 await actor.importFromJSON(source(partial), true);
                 const [spell] = actor.spells;
                 expect(spell.system.costs).to.equal("4");
                 expect(spell.importIssues).to.deep.equal(["missingDuration"]);
+                await spell.update({ "system.degreeOfSuccessOptions.castDuration": true });
                 await spell.update({ "system.degreeOfSuccessOptions.castDuration": false });
 
                 await actor.importFromJSON(
@@ -770,6 +846,62 @@ export function actorTest(context: QuenchBatchContext) {
                     exhaustedFocus: true,
                     range: true,
                 });
+            })
+        );
+
+        it(
+            "uses template damage types for matching dice and keeps subsequent manual choices",
+            withActor(async (actor) => {
+                await using entry = await createItemFixture(fireSpell);
+                const spellData = { ...complete, name: entry.item.name, longDescription: "2d6 Schaden" };
+
+                await actor.importFromJSON(source(spellData), true);
+
+                const [spell] = actor.spells;
+                expect(spell.system.damage.stringInput).to.equal("2d6");
+                expect(spell.system.damageType).to.equal("fire");
+                expect(spell.system.costType).to.equal("E");
+
+                await spell.update({ "system.damageType": "physical", "system.costType": "V" });
+                await actor.importFromJSON(source(spellData), true);
+                expect(spell.system.damageType).to.equal("physical");
+                expect(spell.system.costType).to.equal("V");
+            })
+        );
+
+        it(
+            "ignores template damage types when the dice disagree",
+            withActor(async (actor) => {
+                await using entry = await createItemFixture(fireSpell);
+
+                await actor.importFromJSON(
+                    source({ ...complete, name: entry.item.name, longDescription: "3W6 Schaden" }),
+                    true
+                );
+
+                const [spell] = actor.spells;
+                expect(spell.system.damage.stringInput).to.equal("3W6");
+                expect(spell.system.damageType).to.equal("physical");
+                expect(spell.system.costType).to.equal("V");
+            })
+        );
+
+        it(
+            "warns before overwriting active options missing from an otherwise complete export",
+            withActor(async (actor) => {
+                await actor.importFromJSON(source(complete), true);
+                const prompt = sinon.stub(FoundryDialog, "prompt").resolves("cancel");
+                try {
+                    await actor.importFromJSON(source({ ...complete, enhancementOptions: "" }), false);
+
+                    expect(prompt.calledOnce).to.equal(true);
+                    expect(prompt.firstCall.args[0].content).to.equal(
+                        foundryApi.localize("splittermond.genesisImport.overwriteWarning")
+                    );
+                    expect(actor.spells[0].degreeOfSuccessOptions.range).to.equal(true);
+                } finally {
+                    prompt.restore();
+                }
             })
         );
 
