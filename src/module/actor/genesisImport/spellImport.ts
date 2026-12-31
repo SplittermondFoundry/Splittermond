@@ -71,6 +71,8 @@ export function groupGenesisSpells(spells: GenesisSpell[]) {
     return spells.filter((spell) => !extras.has(spell)).map((spell) => ({ spell, additional: linked.get(spell) }));
 }
 
+export type ImportedSpell = NonNullable<ReturnType<typeof genesisSpellImport>>;
+
 export function genesisSpellImport(genesisSpell: GenesisSpell, additional?: GenesisSpell) {
     const duration = parseCastDuration(genesisSpell.castDuration);
     const damage: string | null = findDamageInDescription(genesisSpell.longDescription);

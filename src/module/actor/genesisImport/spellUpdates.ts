@@ -7,7 +7,13 @@ import {
     validSpellDifficulty,
     validSpellGrade,
 } from "module/item/genesisSpell";
-import { type GenesisSpell, genesisSpellImport, groupGenesisSpells, hasSpellDescription } from "./spellImport";
+import {
+    type GenesisSpell,
+    type ImportedSpell,
+    genesisSpellImport,
+    groupGenesisSpells,
+    hasSpellDescription,
+} from "./spellImport";
 import type { DataModelConstructorInput, DeepPartial } from "module/api/DataModel";
 import type { SpellDataModelType } from "module/item/dataModel/SpellDataModel";
 import { spellLibrary } from "./spellLibrary";
@@ -19,7 +25,7 @@ function sameOrigin(origin: GenesisSpellOrigin | undefined, id: string, school: 
 }
 
 function importSpells(existing: SplittermondSpellItem[], entries: GenesisSpell[]) {
-    const spells: { spell: NonNullable<ReturnType<typeof genesisSpellImport>>; updateOnly: boolean }[] = [];
+    const spells: { spell: ImportedSpell; updateOnly: boolean }[] = [];
     for (const { spell, additional } of groupGenesisSpells(entries)) {
         const primary = genesisSpellImport(spell, additional);
         if (!primary) continue;
@@ -79,7 +85,7 @@ const textFields = ["source", "range", "effectDuration", "enhancementCosts", "en
 
 export async function prepareSpells(matches: SpellMatch[], update: boolean): Promise<ImportedItem[]> {
     if (!update) matches = matches.filter((match) => !match.updateOnly);
-    const lookup = await spellLibrary(matches.map(({ spell }) => spell.name));
+    const library = await spellLibrary(matches.map(({ spell }) => spell));
     return matches.map((match) => {
         const { spell } = match;
         const origin = { ...spell.flags.splittermond.genesisSpell };
@@ -114,7 +120,7 @@ export async function prepareSpells(matches: SpellMatch[], update: boolean): Pro
             }
         }
 
-        const entry = lookup(spell.name, origin.id);
+        const entry = library.get(spell);
         if (entry) {
             const template = entry.system;
             fillGaps(system, current, template, origin.id);

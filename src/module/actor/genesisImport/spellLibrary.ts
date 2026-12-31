@@ -1,26 +1,40 @@
 import { foundryApi } from "module/api/foundryApi";
 import SplittermondSpellItem from "module/item/spell";
+import type { ImportedSpell } from "./spellImport";
 
 function spellName(name: string) {
     return name.trim().replace(/\s+/g, " ").toLowerCase();
 }
 
-export async function spellLibrary(names: string[]) {
-    const wanted = new Set(names.map(spellName).filter(Boolean));
-    const library = new Map<string, SplittermondSpellItem | null>();
+export async function spellLibrary(spells: ImportedSpell[]) {
+    const wanted = new Map<string, ImportedSpell[]>();
+    const library = new Map<ImportedSpell, SplittermondSpellItem | null>();
+    for (const spell of spells) {
+        const key = spellName(spell.name);
+        if (key) wanted.set(key, [...(wanted.get(key) ?? []), spell]);
+    }
 
     function collect(item: FoundryDocument | null) {
         if (!(item instanceof SplittermondSpellItem)) return;
-        const key = spellName(item.name);
-        if (!wanted.has(key)) return;
+        const requests = wanted.get(spellName(item.name));
+        if (!requests) return;
         if (!item.visible || !item.testUserPermission(foundryApi.currentUser, "OBSERVER") || item.incomplete) return;
-        // An ambiguous name must not depend on collection or pack order.
-        library.set(key, library.has(key) ? null : item);
+        const templateId = item.genesisSpell?.id;
+        for (const spell of requests) {
+            const id = spell.flags.splittermond.genesisSpell.id;
+            if (templateId && id && templateId !== id) continue;
+            // Only compatible templates compete. A second match makes the choice ambiguous.
+            library.set(spell, library.has(spell) ? null : item);
+        }
     }
 
     if (wanted.size) {
         foundryApi.collections.items.forEach(collect);
-        for (const key of library.keys()) wanted.delete(key);
+        for (const [key, requests] of wanted) {
+            const missing = requests.filter((spell) => !library.has(spell));
+            if (missing.length) wanted.set(key, missing);
+            else wanted.delete(key);
+        }
     }
     if (wanted.size) {
         const packs = foundryApi.collections.packs.filter((pack) => pack.documentName === "Item" && pack.visible);
@@ -39,9 +53,5 @@ export async function spellLibrary(names: string[]) {
         }
     }
 
-    return (name: string, id: string) => {
-        const item = library.get(spellName(name));
-        if (item?.genesisSpell?.id && id && item.genesisSpell.id !== id) return;
-        return item;
-    };
+    return library;
 }

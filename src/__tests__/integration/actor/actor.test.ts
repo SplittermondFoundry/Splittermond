@@ -417,6 +417,37 @@ export function actorTest(context: QuenchBatchContext) {
         );
 
         it(
+            "resolves same-name templates per Genesis ID before preferring world spells to compendium spells",
+            withActor(async (actor) => {
+                const entry = (id: string, costs: string) => ({
+                    ...template,
+                    system: { ...template.system, costs },
+                    flags: { splittermond: { genesisSpell: { id } } },
+                });
+                await using compendium = await createItemPackFixture();
+                for (const [id, costs] of [
+                    ["both", "8"],
+                    ["pack", "5"],
+                ]) {
+                    await using spell = await createItemFixture(entry(id, costs));
+                    await compendium.pack.importDocument(spell.item);
+                }
+                await using _world = await createItemFixture(entry("world", "3"));
+                await using _both = await createItemFixture(entry("both", "4"));
+
+                await actor.importFromJSON(
+                    source(...["world", "both", "pack"].map((id) => ({ ...partial, id }))),
+                    true
+                );
+
+                const costs = Object.fromEntries(
+                    actor.spells.map((spell) => [spell.genesisSpell?.id, spell.system.costs])
+                );
+                expect(costs).to.deep.equal({ world: "3", both: "4", pack: "5" });
+            })
+        );
+
+        it(
             "ignores a conflicting Genesis ID and never fills in a default tick from an empty world spell",
             withActor(async (actor) => {
                 await using entry = await createItemFixture({
