@@ -28,6 +28,28 @@ describe("Skill", () => {
 
     afterEach(() => sandbox.restore());
 
+    it("offers a numeric difficulty of zero in the skill dialog", async () => {
+        const skill = Skill.initialize(setUpActor(sandbox), "arcanelore");
+        sandbox.stub(foundryApi, "settings").get(() => ({ get: () => "public" }));
+        sandbox.stub(foundryApi, "rollModes").get(() => ({}));
+        const dialog = sandbox.stub(CheckDialog, "create").resolves(null);
+
+        await skill.roll({ difficulty: 0 });
+
+        expect(dialog.firstCall.args[0].difficulty).to.equal(0);
+    });
+
+    it("succeeds against zero without a dialog even when the roll is below the default difficulty", async () => {
+        const skill = Skill.initialize(setUpActor(sandbox), "arcanelore");
+        stubFoundryRoll(createTestRoll("2d10", [4, 5]), sandbox);
+        const chat = sandbox.stub(Chat, "prepareCheckMessageData").resolves({});
+        sandbox.stub(foundryApi, "createChatMessage").resolves();
+
+        await skill.roll({ difficulty: 0, askUser: false });
+
+        expect(chat.firstCall.args[3]).to.include({ difficulty: 0, succeeded: true });
+    });
+
     it("should allow overwriting options with the check dialog", async () => {
         const actor = setUpActor(sandbox);
         const underTest = Skill.initialize(actor, "Testskill");
@@ -164,7 +186,7 @@ describe("Skill", () => {
         expect(createMessageStub.calledOnce).to.be.true;
     });
 
-    it("should use default options if askUser is false and no options where passed", async () => {
+    it("should use default options if askUser is false and no other options were passed", async () => {
         const actor = setUpActor(sandbox);
         const underTest = Skill.initialize(actor, "Testskill");
 
@@ -192,6 +214,7 @@ describe("Skill", () => {
         await underTest.roll(customOptions);
 
         expect(diceCheckStub.calledOnce).to.be.true;
+        expect(diceCheckStub.firstCall.args[1]).to.equal(15);
         expect(chatPrepareStub.calledOnce).to.be.true;
         expect(chatPrepareStub.firstCall.args[0]).to.equal(actor);
         expect(chatPrepareStub.firstCall.args[1]).to.equal("public");

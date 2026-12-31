@@ -7,7 +7,7 @@
         <div>
             <h2>{{localize title}}</h2>
             <span class="roll-type">{{rollType}}</span>
-            {{#if difficulty}}
+            {{#if difficulty includeZero=true}}
             <span class="{{#if hideDifficulty}}gm-only{{/if}}">
                 &nbsp;{{localize "splittermond.versus"}}&nbsp;<span class="difficulty">{{difficulty}}</span>
             </span>
@@ -18,7 +18,7 @@
         <div class="roll-total">{{roll.total}}</div>
         {{{tooltip}}}
     </div>
-    {{#if difficulty}}
+    {{#if difficulty includeZero=true}}
         {{> degree-of-success-display degreeOfSuccessDisplay}}
     {{/if}}
     {{#if degreeOfSuccessDescription}}
