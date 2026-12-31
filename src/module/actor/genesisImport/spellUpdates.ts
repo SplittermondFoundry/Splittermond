@@ -59,7 +59,7 @@ export function matchSpells(existing: SplittermondSpellItem[], entries: GenesisS
             ? exact
             : candidates.filter(
                   (item) =>
-                      (!item.genesisSpell?.id || !origin.id) &&
+                      (!item.genesisSpell?.id || !origin.id?.trim()) &&
                       item.name.trim().toLowerCase() === spell.name.trim().toLowerCase()
               );
         const current = found.length === 1 ? found[0] : undefined;
@@ -84,7 +84,16 @@ type SpellMatch = ReturnType<typeof matchSpells>["matches"][number];
 const textFields = ["source", "range", "effectDuration", "enhancementCosts", "enhancementDescription"] as const;
 
 export async function prepareSpells(matches: SpellMatch[], update: boolean): Promise<ImportedItem[]> {
-    if (!update) matches = matches.filter((match) => !match.updateOnly);
+    if (update) {
+        // A name match must keep its known ID for both template selection and subsequent imports.
+        for (const { spell, current } of matches) {
+            const origin = spell.flags.splittermond.genesisSpell;
+            const savedId = current?.genesisSpell?.id;
+            if (savedId && !origin.id?.trim()) origin.id = savedId;
+        }
+    } else {
+        matches = matches.filter((match) => !match.updateOnly);
+    }
     const library = await spellLibrary(matches.map(({ spell }) => spell));
     return matches.map((match) => {
         const { spell } = match;

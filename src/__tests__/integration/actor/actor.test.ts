@@ -911,6 +911,31 @@ export function actorTest(context: QuenchBatchContext) {
         );
 
         it(
+            "keeps the matched spell's Genesis ID for template selection and later updates after a rename",
+            withActor(async (actor) => {
+                const arcane = { ...partial, school: "Arkane Kunde", schoolGrade: 0 };
+                await actor.importFromJSON(source(arcane), true);
+                const [spell] = actor.spells;
+                await using compendium = await createItemPackFixture();
+                await using world = await createItemFixture({
+                    ...template,
+                    flags: { splittermond: { genesisSpell: { id: arcane.id } } },
+                });
+                await compendium.pack.importDocument(world.item);
+                await world.item.update({ "flags.splittermond.genesisSpell.id": "other", "system.costs": "9" });
+
+                await actor.importFromJSON(source({ ...arcane, id: "" }), true);
+
+                expect(spell.system.costs).to.equal(template.system.costs);
+                expect(spell.genesisSpell?.id).to.equal(arcane.id);
+                await spell.update({ name: "Mein Relikt" });
+                await actor.importFromJSON(source(arcane), true);
+                expect(actor.spells.map((item) => item.id)).to.deep.equal([spell.id]);
+                expect(spell.name).to.equal("Mein Relikt");
+            })
+        );
+
+        it(
             "matches an older item by name and school without overwriting a different Genesis ID",
             withActor(async (actor) => {
                 const [existing] = await actor.createEmbeddedDocuments("Item", [
