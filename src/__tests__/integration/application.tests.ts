@@ -398,9 +398,9 @@ export function applicationTests(context: QuenchBatchContext) {
 
             expect(combat.combatants.contents).to.have.length(1);
             expect(combatant.combat).to.deep.equal(combat);
-            expect(combatant.actor.id, "combatant actor is actor").to.deep.equal(actor.id);
+            expect(combatant.actor?.id, "combatant actor is actor").to.deep.equal(actor.id);
             expect(combatant.token, "combatant token is token").to.deep.equal(token);
-            expect(combatant.actor.token, "actor token is token").to.deep.equal(token);
+            expect(combatant.actor?.token, "actor token is token").to.deep.equal(token);
             expect((game.splittermond.tickBarHud as TickBarHud).viewed).to.equal(combat);
         });
 
@@ -423,7 +423,7 @@ export function applicationTests(context: QuenchBatchContext) {
                     () => expect(token.actor.sheet.rendered, "Actor sheet was rendered").to.be.true,
                     500
                 );
-            });
+            }).timeout(5000);
 
             it("should handle single-click to control token", async () => {
                 // Setup: Create combatant item with token

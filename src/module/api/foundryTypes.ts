@@ -58,12 +58,20 @@ export interface User {
     get character(): Actor | null;
     /** @internal*/
     set character(actor: Actor | null);
+    query(name: string, data: object): Promise<unknown>;
 }
 
 export interface Socket {
     on: (key: string, callback: (data: unknown) => void) => void;
     off: (key: string, callback: (data: unknown) => void) => void;
     emit: (key: string, object: object) => void;
+}
+
+export interface WorldTime {
+    /** Persisted seconds, preserving fractional ticks across Foundry server synchronization. */
+    readonly worldTime: number;
+    advance(seconds: number): Promise<number>;
+    set(seconds: number): Promise<number>;
 }
 
 export interface Hooks {
@@ -131,6 +139,7 @@ declare global {
         get isToken(): boolean;
 
         applyActiveEffects(phase: string): void;
+        reset(): void;
         allApplicableEffects(): Generator<FoundryActiveEffect, void, void>;
     }
 
@@ -164,6 +173,7 @@ declare global {
         readonly parent: FoundryDocument;
         actor: Actor;
         actorLink: boolean;
+        readonly hidden: boolean;
         x: number;
         y: number;
         get object(): Token;
@@ -213,6 +223,9 @@ declare global {
     }
 
     const CONFIG: {
+        queries: Record<string, (data: unknown, context: { user: User | undefined }) => Promise<unknown>>;
+        specialStatusEffects: { DEFEATED: string };
+        time: { roundTime: number; turnTime: number };
         Item: {
             documentClass: Function;
             dataModels: Record<string, unknown>;

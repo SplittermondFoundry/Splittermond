@@ -224,30 +224,34 @@ export async function prepareCheckMessageData(actor, rollMode, roll, data) {
  */
 
 /**
- * @param {SplittermondActor} actor
+ * @param {Actor} actor
  * @param {StatusEffectMessageData} data
  * @return {Promise<{user, speaker: any, content: string, sound: string, type: (0 & CHAT_MESSAGE_STYLES) | (3 & DetectionMode.DETECTION_TYPES) | number}>}
  */
 export async function prepareStatusEffectMessage(actor, data) {
     let template = `${TEMPLATE_BASE_PATH}/chat/status-effect.hbs`;
+    const { virtualToken, activationNo, onTick } = data;
+    const subtitleKey = virtualToken.customStart ? "occurrence" : "elapsed";
     let templateContext = {
         ...data,
         actions: [],
-        title: `${data.virtualToken.name} ${data.virtualToken.level}`,
-        subtitle: foundryApi.format("splittermond.combatEffect.statusEffectActivated.subtitle", {
-            onTick: data.onTick,
-            activationNo: data.activationNo,
-            maxActivation: data.virtualToken.times,
-        }),
+        title: virtualToken.statusId ? `${virtualToken.name} ${virtualToken.level}` : virtualToken.name,
+        subtitle: virtualToken.expiryOnly
+            ? foundryApi.localize("splittermond.combatEffect.statusEffectActivated.expired")
+            : foundryApi.format(`splittermond.combatEffect.statusEffectActivated.${subtitleKey}`, {
+                  onTick,
+                  activationNo,
+                  maxActivation: virtualToken.times,
+              }),
     };
 
-    if (data.activationNo == data.virtualToken.times) {
+    if (virtualToken.statusId && !virtualToken.hasSeparateExpiry && activationNo === virtualToken.times) {
         templateContext.actions.push({
             name: foundryApi.localize(`splittermond.combatEffect.statusEffectActivated.remove`),
             icon: "fa-remove",
             classes: "remove-status",
             data: {
-                "status-id": data.virtualToken.statusId,
+                "status-id": virtualToken.statusId,
             },
         });
     }
