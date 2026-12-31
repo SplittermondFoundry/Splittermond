@@ -4,21 +4,57 @@ import { copyCompendiumEffectToItem } from "module/activeEffect/compendiumEffect
 import { substituteSkill } from "module/activeEffect/sentinelSubstitution";
 import { genesisCharacterImport, type ImportedItem, itemKey, modifierUuid } from "./characterImport";
 import type { GenesisCharacter } from "./types";
+import { FoundryDialog } from "module/api/Application";
+import { foundryApi } from "module/api/foundryApi";
+import { matchSpells, updateSpell } from "./spellUpdates";
 
-export const importDialog = {
-    titleKey: "Import",
-    contentKey: "splittermond.updateOrOverwriteActor",
-    yesKey: "splittermond.update",
-    noKey: "splittermond.overwrite",
-};
+async function chooseImportMode(atRisk: boolean) {
+    return FoundryDialog.prompt({
+        window: { title: "Import" },
+        content: foundryApi.localize(
+            atRisk ? "splittermond.genesisImport.overwriteWarning" : "splittermond.updateOrOverwriteActor"
+        ),
+        rejectClose: false,
+        ok: { action: "update", label: "splittermond.update", default: true },
+        buttons: [
+            {
+                action: "overwrite",
+                label: atRisk ? "splittermond.genesisImport.overwriteAnyway" : "splittermond.overwrite",
+            },
+            { action: "cancel", label: "splittermond.cancel" },
+        ],
+    });
+}
 
 export async function importGenesis(
     actor: SplittermondActor,
     data: GenesisCharacter,
-    updateActor: boolean,
+    updateActor: boolean | undefined,
     importDocument: (json: string) => Promise<SplittermondActor>
 ) {
-    const { system, items, assignments } = genesisCharacterImport(actor, data);
+    const { system, items, spells, assignments } = genesisCharacterImport(actor, data);
+    const { matches, unmatched } = matchSpells(actor.spells, spells);
+    const atRisk = unmatched.size > 0 || matches.some((m) => m.current && m.incomplete);
+    if (updateActor === undefined || (!updateActor && atRisk)) {
+        const mode = await chooseImportMode(atRisk);
+        if (mode !== "update" && mode !== "overwrite") return actor;
+        updateActor = mode === "update";
+    }
+    const linked = spells.filter((spell) => spell.flags.splittermond.genesisSpell.additional).length;
+    function report(result: SplittermondActor) {
+        const incomplete = result.spells.filter(
+            (spell) => spell.incomplete && (!updateActor || !unmatched.has(spell.id))
+        ).length;
+        if (incomplete || linked) {
+            foundryApi.warnUser("splittermond.genesisImport.summary", {
+                total: String(spells.length),
+                incomplete: String(incomplete),
+                linked: String(linked),
+            });
+        }
+        return result;
+    }
+
     // Updates may fill empty notes, but only an explicit overwrite may replace existing notes.
     if (!("notes" in actor.system) || (updateActor && actor.system.notes)) {
         delete system.notes;
@@ -29,9 +65,9 @@ export async function importGenesis(
     if (updateActor) {
         // Writing a snapshot of the entire actor here would restore stale items and currency.
         await actor.update({ name: data.name, system });
-        const created = await updateItems(actor, items);
+        const created = await updateItems(actor, [...items, ...matches.map(updateSpell)]);
         await applyEffects(created, assignments, true);
-        return actor;
+        return report(actor);
     }
 
     const source: { prototypeToken: object } = actor.toObject();
@@ -41,11 +77,11 @@ export async function importGenesis(
             name: data.name,
             prototypeToken: { ...source.prototypeToken, name: data.name, actorLink: true },
             system: { ...system, currency: currency(data.telare) },
-            items,
+            items: [...items, ...spells],
         })
     );
     await applyEffects(imported.items.contents, assignments, false);
-    return imported;
+    return report(imported);
 }
 
 function currency(telare = 0) {
@@ -61,7 +97,9 @@ async function updateItems(actor: SplittermondActor, items: ImportedItem[]) {
         const key = itemKey(item);
         const existing = item._id
             ? actor.items.get(item._id)
-            : actor.items.find((candidate) => itemKey(candidate) === key);
+            : item.type === "spell"
+              ? undefined
+              : actor.items.find((candidate) => itemKey(candidate) === key);
         if (existing) {
             const { img, ...changes } = item;
             updates.push({ ...changes, _id: existing.id });

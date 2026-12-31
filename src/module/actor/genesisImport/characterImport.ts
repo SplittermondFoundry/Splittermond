@@ -115,7 +115,7 @@ export function genesisCharacterImport(actor: SplittermondActor, data: GenesisCh
     const spells = groupGenesisSpells(data.spells)
         .map(({ spell, additional }) => genesisSpellImport(spell, additional))
         .filter((spell) => spell !== null);
-    items.push(...spells, ...genesisEquipmentImport(data));
+    items.push(...genesisEquipmentImport(data));
 
     const system = {
         ...genesisBiographyImport(data),
@@ -127,5 +127,5 @@ export function genesisCharacterImport(actor: SplittermondActor, data: GenesisCh
         experience: { free: data.freeExp, spent: data.investedExp },
         skills,
     };
-    return { system, items, assignments };
+    return { system, items, spells, assignments };
 }

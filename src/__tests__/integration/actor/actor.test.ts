@@ -10,6 +10,7 @@ import { CharacterDataModel } from "module/actor/dataModel/CharacterDataModel";
 import SplittermondMasteryItem from "module/item/mastery";
 import { MasteryDataModel } from "module/item/dataModel/MasteryDataModel";
 import SplittermondSpellItem from "module/item/spell";
+import SplittermondSpellSheet from "module/item/sheets/spell-sheet";
 import { SpellDataModel } from "module/item/dataModel/SpellDataModel";
 import { FoundryDialog } from "module/api/Application";
 import SplittermondActorSheet from "module/actor/sheets/actor-sheet";
@@ -270,6 +271,169 @@ export function actorTest(context: QuenchBatchContext) {
                 },
             });
         });
+    });
+
+    describe("Genesis spell imports", function () {
+        this.timeout(5000);
+        const complete = Cara_Aeternia.spells.find((spell) => spell.id === "shadowarrow")!;
+        const partial = {
+            ...complete,
+            focus: "",
+            castDuration: "",
+            longDescription: "Export",
+            castRange: "",
+            spellDuration: "",
+            enhancement: "",
+            enhancementDescription: null,
+            enhancementOptions: null,
+        };
+        const extra = { ...partial, school: "Arkane Kunde", schoolGrade: -1 };
+        function source(...spells: (typeof complete | typeof partial)[]) {
+            return JSON.stringify({
+                ...Cara_Aeternia,
+                skills: [],
+                powers: [],
+                resources: [],
+                items: [],
+                armors: [],
+                shields: [],
+                meleeWeapons: [],
+                longRangeWeapons: [],
+                spells,
+                notes: "Notiz",
+            });
+        }
+
+        it(
+            "retains the additional school and blocks casting and tick costs until the missing values are entered",
+            withActor(async (actor) => {
+                await actor.importFromJSON(source(extra, partial), false);
+                expect(actor.spells).to.have.length(1);
+                const [spell] = actor.spells;
+                expect(spell.genesisSpell?.additional).to.deep.equal({
+                    school: "Arkane Kunde",
+                    grade: -1,
+                    value: extra.value,
+                });
+                expect(spell.system.skillLevel).to.equal(2);
+                expect(spell.costs).to.equal("");
+                expect(spell.enoughFocus).to.equal(false);
+                expect(await spell.roll({})).to.equal(false);
+                const ticks = sinon.stub(actor, "addTicks").resolves();
+                try {
+                    await actor.preparedSpells.set(spell.id);
+                    expect(ticks.called, "incomplete spell must not advance ticks").to.equal(false);
+                    expect(actor.preparedSpells.preparedId).not.to.equal(spell.id);
+                } finally {
+                    ticks.restore();
+                }
+
+                const sheet = new SplittermondSpellSheet({ document: spell });
+                try {
+                    await sheet.render({ force: true });
+                    expect(sheet.element.querySelector(".genesis-spell-warning")?.textContent).to.include(partial.page);
+                    expect(sheet.element.querySelector(".genesis-spell-additional")?.textContent).to.include(
+                        extra.school
+                    );
+                    sheet.changeTab("properties", "primary");
+                    const field = (name: string) =>
+                        sheet.element.querySelector<HTMLInputElement>(`[name="system.${name}"]`)!;
+                    const change = (name: string, value: string) => {
+                        const input = field(name);
+                        input.value = value;
+                        input.dispatchEvent(new Event("change", { bubbles: true }));
+                    };
+                    expect(field("castDuration.innateDuration").value).to.equal("");
+                    change("costs", "3V1");
+                    await passesEventually(() => expect(spell.importIssues).to.deep.equal(["missingDuration"]));
+                    expect(field("castDuration.innateDuration").value).to.equal("");
+                    change("castDuration.innateDuration", "1T");
+                    await passesEventually(() => {
+                        expect(spell.incomplete).to.equal(false);
+                        expect(sheet.element.querySelector(".genesis-spell-warning")).to.equal(null);
+                    });
+                    expect(spell.costs).to.equal("3V1");
+                } finally {
+                    await sheet.close();
+                }
+            })
+        );
+
+        it(
+            "keeps manual spell details and separate schools on repeated incomplete updates",
+            withActor(async (actor) => {
+                const other = { ...partial, school: "Lichtmagie", schoolGrade: 0, value: partial.value + 1 };
+                await actor.importFromJSON(source(complete, other), true);
+                const spell = actor.spells.find((s) => s.system.skillLevel === 2)!;
+                await spell.update({ "system.description": "<p>Handarbeit</p>", "system.costs": "4" });
+                await actor.importFromJSON(source(other, partial, extra), true);
+                expect(actor.spells).to.have.length(2);
+                expect(actor.spells.find((s) => s.id !== spell.id)?.system.skillLevel).to.equal(0);
+                expect(spell.incomplete).to.equal(false);
+                expect(spell.system.costs).to.equal("4");
+                expect(spell.system.description).to.include("Handarbeit");
+                expect(spell.genesisSpell?.additional?.grade).to.equal(-1);
+            })
+        );
+
+        it(
+            "matches an older item by name and school without overwriting a different Genesis ID",
+            withActor(async (actor) => {
+                const [existing] = await actor.createEmbeddedDocuments("Item", [
+                    { type: "spell", name: complete.name, system: { skill: "shadowmagic", costs: "2", skillLevel: 2 } },
+                ]);
+                await actor.importFromJSON(source(partial), true);
+                await actor.importFromJSON(source({ ...partial, id: "other" }), true);
+
+                expect(actor.spells).to.have.length(2);
+                const saved = actor.spells.find((s) => s.id === existing.id)!;
+                expect(saved.genesisSpell?.id).to.equal(complete.id);
+                expect(saved.system.costs).to.equal("2");
+                expect(actor.spells.find((s) => s.id !== existing.id)?.genesisSpell?.id).to.equal("other");
+            })
+        );
+
+        it(
+            "keeps an unmatched negative grade unplayable after a native export and reimport",
+            withActor(async (actor) => {
+                await actor.importFromJSON(source({ ...complete, school: "Arkane Kunde", schoolGrade: -1 }), true);
+                const json = JSON.stringify(actor.toObject());
+                await actor.importFromJSON(json);
+                const [spell] = actor.spells;
+                expect(spell.genesisSpell?.grade).to.equal(-1);
+                expect(spell.system.skillLevel).to.equal(null);
+                expect(spell.importIssues).to.deep.equal(["invalidSkillLevel"]);
+            })
+        );
+
+        it(
+            "fills a previously missing duration and focus in place on a full update",
+            withActor(async (actor) => {
+                await actor.importFromJSON(source(partial), true);
+                const [spell] = actor.spells;
+                await actor.importFromJSON(source(complete), true);
+                expect(actor.spells.map((s) => s.id)).to.deep.equal([spell.id]);
+                expect(spell.incomplete).to.equal(false);
+                expect(spell.system.costs).to.equal(complete.focus);
+                expect(spell.castDuration.value).to.equal(7);
+            })
+        );
+
+        it(
+            "leaves the entire character untouched when cancelling a lossy overwrite",
+            withActor(async (actor) => {
+                await actor.createEmbeddedDocuments("Item", [{ type: "spell", name: "Manual" }]);
+                const before = actor.toObject();
+                const prompt = sinon.stub(FoundryDialog, "prompt").resolves("cancel");
+                try {
+                    await actor.importFromJSON(source(partial), false);
+                    expect(prompt.calledOnce, "overwriting would remove a spell").to.equal(true);
+                    expect(actor.toObject()).to.deep.equal(before);
+                } finally {
+                    prompt.restore();
+                }
+            })
+        );
     });
 
     describe("Actor JSON imports", () => {

@@ -7,6 +7,7 @@
 
 ### Fixes
 
+- Der Genesis-Import kennzeichnet unvollständige Zauber, bis die fehlenden Angaben ergänzt sind. Eindeutige Platzhalter bleiben am zugehörigen Zauber einsehbar. Beim Aktualisieren bleiben manuelle Ergänzungen bei unvollständigen Exporten erhalten. Vor einem möglichen Verlust von Zauberdaten beim Überschreiben erscheint eine Warnung.
 - Beim Aktualisieren eines Charakters aus Genesis wird die Anzahl vorhandener Ausrüstungsgegenstände übernommen. Neue Stärken und Meisterschaften erhalten ihren Kompendiumseffekt nur einmal.
 - Leere Bereiche der Token-Aktionsleiste lassen Mausaktionen auf der darunterliegenden Spielfläche zu.
 - Der Tickzuschlag wird jetzt auch beim Auslösen von Zaubern und Fernkampfangriffen berücksichtigt.
