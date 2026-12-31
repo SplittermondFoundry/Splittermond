@@ -141,7 +141,7 @@ export default class SplittermondItemSheet extends SplittermondBaseItemSheet {
         return data;
     }
 
-    private async _getItemProperties(): Promise<SplittermondItemSheetProperties> {
+    protected async _getItemProperties(): Promise<SplittermondItemSheetProperties> {
         const promisesToAwait: Promise<string>[] = [];
         const sheetProperties: SplittermondItemSheetProperties = foundryApi.utils.deepClone(this.itemSheetProperties);
         sheetProperties.forEach((grp) => {

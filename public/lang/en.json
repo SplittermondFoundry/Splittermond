@@ -9,6 +9,28 @@
         }
     },
     "splittermond": {
+        "genesisImport": {
+            "overwriteWarning": "Overwriting can remove existing spells or details you have added. The export contains fewer spells or incomplete data. Updating preserves existing details of incomplete entries.",
+            "overwriteAnyway": "Overwrite anyway",
+            "summary": "Genesis imported {total} spells. {incomplete} are incomplete. Additional entries were attached to {linked} spells.",
+            "spellValidation": {
+                "nameUnknown": "Unknown spell",
+                "incomplete": "Incomplete Genesis spell",
+                "explanation": "Some exports omit details, for example when a Genesis license is missing. Complete the following fields under Properties before casting this spell.",
+                "invalidSkillLevel": "Enter a valid spell level.",
+                "invalidFocusCosts": "Enter valid focus costs.",
+                "missingDuration": "Enter a casting time.",
+                "invalidDifficulty": "Check the difficulty.",
+                "invalidDamage": "Skipped spell '{spellName}' because its damage is invalid.",
+                "additional": "Additional Genesis entry, possibly a placeholder for a relic.",
+                "value": "Skill value"
+            }
+        },
+        "update": "Update",
+        "overwrite": "Overwrite",
+        "cancel": "Cancel",
+        "updateOrOverwriteActor": "Update or overwrite character data?",
+        "spellLevel": "Level",
         "notes": "Notes",
         "notesVisibility": "Only owners and game masters can see these notes on the character sheet",
         "biographyDetails": {
@@ -323,16 +345,6 @@
                 "weapon": "Fighting skill",
                 "mastery": "Skill"
             }
-        }
-    },
-    "genesisImport": {
-        "spellValidation": {
-            "nameUnknown": "unknown spell",
-            "spellsExcluded": "Upon import, some spells were omitted. See console for details.",
-            "invalidSkillLevel": "Spell '{spellName}' has no valid spell level.",
-            "invalidFocusCosts": "Spell '{spellName}' has no valid focus costs.",
-            "invalidDifficulty": "Spell '{spellName}' has no valid difficulty.",
-            "invalidDamage": "Spell '{spellName}' has no valid damage value."
         }
     },
     "applications": {

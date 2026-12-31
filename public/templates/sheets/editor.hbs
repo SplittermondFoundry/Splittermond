@@ -13,6 +13,25 @@
             {{/each}}
         </div>
     {{/if}}
+    {{#if item.incomplete}}
+        <div class="genesis-spell-warning">
+            <strong><i class="fa-solid fa-triangle-exclamation"></i> {{localize "splittermond.genesisImport.spellValidation.incomplete"}}</strong>
+            <p>{{localize "splittermond.genesisImport.spellValidation.explanation"}}</p>
+            <ul>
+                {{#each item.importIssues}}
+                    <li>{{localize (concat "splittermond.genesisImport.spellValidation." this)}}</li>
+                {{/each}}
+            </ul>
+            {{#if (eq item.genesisSpell.grade -1)}}<p>{{item.genesisSpell.school}} · {{localize "splittermond.spellLevel"}} {{item.genesisSpell.grade}}</p>{{/if}}
+            {{#if item.system.source}}<p>{{item.system.source}}</p>{{/if}}
+        </div>
+    {{/if}}
+    {{#with item.genesisSpell.additional}}
+        <p class="genesis-spell-additional">
+            <i class="fa-solid fa-circle-info"></i> {{localize "splittermond.genesisImport.spellValidation.additional"}}
+            {{school}} · {{localize "splittermond.spellLevel"}} {{grade}} · {{localize "splittermond.genesisImport.spellValidation.value"}} {{value}}
+        </p>
+    {{/with}}
     {{#if editable}}
         <prose-mirror
                 name="{{editor.target}}"

@@ -186,6 +186,7 @@ export default class SplittermondActorSheet extends SplittermondBaseActorSheet {
         await Promise.all(
             Object.values(sheetData.spellsBySkill)
                 .flatMap((spellsBySkill) => spellsBySkill.spells)
+                .filter((spell) => !spell.incomplete)
                 .map(async (spell) => (spell.castDurationInTicks = await spell.castDuration.inTicks()))
         );
 

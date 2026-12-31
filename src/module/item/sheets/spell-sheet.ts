@@ -20,24 +20,45 @@ export default class SplittermondSpellSheet extends SplittermondItemSheet {
             },
             {
                 label: "splittermond.focusCosts",
-                value: this.item.costs,
+                value: this.item.costs || (this.item.incomplete ? "—" : ""),
             },
             {
                 label: "splittermond.castDuration",
-                value: this.item.castDuration,
+                value: this.item.genesisSpell?.missingDuration ? "—" : this.item.castDuration,
             },
             {
                 label: "splittermond.range",
-                value: this.item.range,
+                value: this.item.range || (this.item.incomplete ? "—" : ""),
             },
         ];
     }
 
-    _prepareSubmitData(event: SubmitEvent, form: HTMLFormElement, formData: any, updateObject: object = {}): object {
-        if (formData.object["system.castDuration.innateDuration"] !== undefined) {
-            formData.object["system.castDuration"] = parseCastDuration(
-                formData.object["system.castDuration.innateDuration"]
-            );
+    protected async _getItemProperties() {
+        const groups = await super._getItemProperties();
+        if (this.item.genesisSpell?.missingDuration) {
+            const duration = groups
+                .flatMap((group) => group.properties)
+                .find((prop) => prop.field === "system.castDuration.innateDuration");
+            if (duration) duration.value = "";
+        }
+        return groups;
+    }
+
+    _prepareSubmitData(
+        event: SubmitEvent,
+        form: HTMLFormElement,
+        formData: { object: Record<string, unknown> },
+        updateObject: object = {}
+    ): object {
+        const input = formData.object["system.castDuration.innateDuration"];
+        if (typeof input === "string") {
+            const duration = parseCastDuration(input);
+            if (this.item.genesisSpell) {
+                if (duration) formData.object["system.castDuration"] = duration;
+                formData.object["flags.splittermond.genesisSpell.missingDuration"] = !duration;
+            } else {
+                formData.object["system.castDuration"] = duration;
+            }
             delete formData.object["system.castDuration.innateDuration"];
         }
         return super._prepareSubmitData(event, form, formData, updateObject);

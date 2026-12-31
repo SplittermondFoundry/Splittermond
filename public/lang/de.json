@@ -922,13 +922,20 @@
             }
         },
         "genesisImport": {
+            "overwriteWarning": "Beim Überschreiben können vorhandene Zauber oder ergänzte Angaben verloren gehen. Einige Zauber fehlen im Export oder sind unvollständig. „Aktualisieren“ behält die vorhandenen Angaben bei diesen Zaubern.",
+            "overwriteAnyway": "Trotzdem überschreiben",
+            "summary": "Genesis hat {total} Zauber übernommen. Davon sind {incomplete} unvollständig. Zusätzliche Zuordnungen wurden bei {linked} Zaubern hinterlegt.",
             "spellValidation": {
                 "nameUnknown": "Unbekannter Zauber",
-                "spellsExcluded": "Beim Import wurden einige Zauber ausgelassen. Überprüfen Sie die Browser-Konsole auf Details.",
-                "invalidSkillLevel": "Zauber '{spellName}' hat keinen gültigen Zaubergrad.",
-                "invalidFocusCosts": "Zauber '{spellName}' hat keine gültigen Fokuskosten.",
-                "invalidDifficulty": "Zauber '{spellName}' has no valid difficulty.",
-                "invalidDamage": "Zauber '{spellName}' hat keinen gültigen Schadenswert."
+                "incomplete": "Unvollständiger Genesis-Zauber",
+                "explanation": "Im Export können Angaben fehlen, etwa aufgrund einer fehlenden Genesis-Lizenz. Bitte ergänze die folgenden Angaben unter „Eigenschaften“, bevor du den Zauber verwendest.",
+                "invalidSkillLevel": "Gültigen Zaubergrad eintragen.",
+                "invalidFocusCosts": "Gültige Fokuskosten eintragen.",
+                "missingDuration": "Zauberdauer eintragen.",
+                "invalidDifficulty": "Schwierigkeit prüfen.",
+                "invalidDamage": "Zauber „{spellName}“ wurde wegen eines ungültigen Schadenswerts ausgelassen.",
+                "additional": "Zusätzlicher Genesis-Eintrag, möglicherweise ein Platzhalter für ein Relikt.",
+                "value": "Fertigkeitswert"
             }
         }
     },

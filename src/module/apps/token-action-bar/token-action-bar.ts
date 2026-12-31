@@ -184,7 +184,7 @@ export default class TokenActionBar extends SplittermondApplication {
                 .map((w) => w.toObject());
 
             data.spells = this._currentActor.spells
-                .filter((spell: SplittermondSpellItem) => spell.skill && spell.skill.id)
+                .filter((spell: SplittermondSpellItem) => !spell.incomplete && spell.skill && spell.skill.id)
                 .reduce(
                     (
                         result: Partial<
@@ -236,6 +236,7 @@ export default class TokenActionBar extends SplittermondApplication {
             await this.currentActor?.preparedSpells.release();
             throw new Error(`${preparedSpellId} does not point to a valid spell item`);
         }
+        if (preparedItem.incomplete) return null;
         return {
             castDuration: preparedItem.castDuration.display,
             costs: preparedItem.costs,

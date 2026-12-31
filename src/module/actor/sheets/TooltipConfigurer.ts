@@ -124,7 +124,7 @@ export class TooltipConfigurer {
             return;
         }
         this.setHover(".list.inventory [data-item-id]", (t) => this.displayInventoryTooltip(t));
-        this.setHover(".list.spells [data-item-id]", (t) => this.displaySpellTooltip(t));
+        this.setHover(".list.spells [data-item-id]:not(.incomplete)", (t) => this.displaySpellTooltip(t));
         this.setHover(".list.skills [data-skill]", (t) => this.displaySkillTooltip(t));
         this.setHover(".derived-attribute", (t) => this.displayDerivedAttributeTooltip(t));
         this.setHover(".damage-reduction", (t) => this.displayDamageReductionTooltip(t));
