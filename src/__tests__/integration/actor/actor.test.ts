@@ -20,6 +20,7 @@ import type { FoundryChatMessage } from "module/api/ChatMessage";
 import SplittermondCharacterSheet from "module/actor/sheets/character-sheet";
 import { passesEventually } from "../../util";
 import { Modifier } from "module/activeEffect";
+import { parseModifiers } from "module/modifiers/parsing";
 import { buildScalarEffectData } from "module/activeEffect/effectBuilder";
 import { of } from "module/modifiers/expressions/scalar";
 import { modifiers } from "module/config/modifiers";
@@ -1667,6 +1668,83 @@ export function actorTest(context: QuenchBatchContext) {
                 const bonuses = actor.modifier.getForId("watermagic").selectable().getModifiers();
                 expect(bonuses.map((mod) => mod.attributes.name)).to.include(name);
                 expect(entry.item.effects.contents[0].getFlag("splittermond", "rawInput")).to.equal(rawFragment);
+            })
+        );
+
+        const senses = { ...mastery, name: "QuenchSinne (Wald)", shortDescription: "Kurz" };
+        const specialized = JSON.stringify({
+            ...character,
+            powers: [],
+            skills: [{ id: "perception", points: 6, masterships: [senses] }],
+        });
+        const general = { type: "mastery", name: "QuenchSinne" };
+
+        for (const rawFragment of [
+            "perception emphasis='QuenchSinne' +3",
+            "perception emphasis=QuenchSinne +3",
+            "perception/QuenchSinne +3",
+        ]) {
+            it(
+                `retains the specialization when parsing the imported effect again for ${rawFragment}`,
+                withActor(async (actor) => {
+                    await using entry = await createItemFixture({
+                        ...general,
+                        system: { skill: "perception", level: 1 },
+                    });
+                    const attributes = { name: general.name, emphasis: general.name, type: "innate" } as const;
+                    const modifier = Modifier.create("perception", of(3), attributes, true);
+                    await entry.item.createEmbeddedDocuments("ActiveEffect", [
+                        buildScalarEffectData(
+                            [{ modifier, rawFragment, implementation: Modifier.key }],
+                            entry.item.uuid,
+                            rawFragment,
+                            "modifier"
+                        ),
+                    ]);
+
+                    await actor.importFromJSON(specialized, false);
+
+                    const item = actor.items.find((i) => i.name === senses.name)!;
+                    const input = item.effects.contents[0].getFlag("splittermond", "rawInput");
+                    const parsed = parseModifiers(String(input));
+                    expect(parsed.errors).to.be.empty;
+                    expect(parsed.modifiers[0].attributes).to.include({ emphasis: senses.name, value: 3 });
+                    expect(entry.item.effects.contents[0].getFlag("splittermond", "rawInput")).to.equal(rawFragment);
+                })
+            );
+        }
+
+        it(
+            "specializes only the matching emphasis in a legacy mastery modifier",
+            withActor(async (actor) => {
+                const modifier = "perception emphasis='QuenchSinne' +3, perception emphasis=Stadt +1";
+                await using _entry = await createItemFixture({
+                    ...general,
+                    system: { skill: "perception", level: 1, modifier },
+                });
+
+                await actor.importFromJSON(specialized, false);
+                await actor.importFromJSON(specialized, true);
+
+                const bonuses = actor.modifier.getForId("perception").selectable().getModifiers();
+                expect(bonuses.map((mod) => mod.attributes.name)).to.have.members([senses.name, "Stadt"]);
+                expect(bonuses.asProperty().summed().calculateSync()).to.equal(4);
+            })
+        );
+
+        it(
+            "uses the listed threshold for the selected skill only when the mastery has no conflicting level",
+            withActor(async (actor) => {
+                const system = { skill: "perception", availableIn: "perception 1", description: "Vorlage" };
+                await using entry = await createItemFixture({ ...general, system: { ...system, level: 2 } });
+                await actor.importFromJSON(specialized, false);
+                const item = actor.items.find((i) => i.name === senses.name)!;
+                expect(item.system).to.have.property("description", "Kurz");
+
+                await entry.item.update({ "system.level": 0 });
+                await actor.importFromJSON(specialized, true);
+
+                expect(item.system).to.deep.include({ description: "Vorlage", skill: "perception", level: 1 });
             })
         );
 

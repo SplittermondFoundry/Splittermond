@@ -1,5 +1,7 @@
 import SplittermondItem, { type GenesisTraitField, type GenesisTraitState } from "module/item/item";
 import type { FoundryActiveEffect } from "module/api/ActiveEffect";
+import { parseModifiers } from "module/modifiers/parsing";
+import { normalizeKey } from "module/modifiers/parsing/normalizer";
 import { MasteryDataModel, type MasteryDataModelType } from "module/item/dataModel/MasteryDataModel";
 import { StrengthDataModel, type StrengthDataModelType } from "module/item/dataModel/StrengthDataModel";
 import type SplittermondActor from "../actor";
@@ -69,6 +71,25 @@ function mastery(data: GenesisMastery, skill: SplittermondSkill): ImportedTrait 
         }
     }
     return item;
+}
+
+// Use the same emphasis in the legacy modifier and the editable input of a copied effect.
+export function specializeModifier(input: string, base: string, name: string) {
+    const quote = name.includes('"') ? "'" : '"';
+    if (name.includes(quote) || /=|\$\{/.test(name)) return input;
+    const { modifiers, errors } = parseModifiers(input);
+    if (errors.length) return input;
+    const emphasis = `emphasis=${quote}${name}${quote}`;
+    return modifiers
+        .map(({ attributes, path, rawFragment }) => {
+            const label = attributes.emphasis;
+            if (typeof label !== "string" || label.toLowerCase() !== base.toLowerCase()) return rawFragment;
+            if (rawFragment.startsWith(`${path}/`)) return rawFragment.replace(/^\S+/, () => `${path} ${emphasis}`);
+            return rawFragment.replace(/(?<=\s)([^\s=]+)=(?:"[^"]*"|'[^']*'|\S+)/g, (token, key: string) =>
+                normalizeKey(key) === "emphasis" ? emphasis : token
+            );
+        })
+        .join(", ");
 }
 
 function characterAttributes(attributes: Record<SplittermondAttribute, object>, data: GenesisCharacter) {
@@ -246,9 +267,11 @@ export function prepareTraits(traits: TraitRequest[], library: ItemLibrary) {
             const effects = template.effects.filter(
                 (effect) => effect.type === "modifier" && effect.transfer && !effect.disabled
             );
-            if (details.modifier?.trim()) system.modifier = details.modifier;
+            const base = trait.type === "mastery" ? generalMasteryName(trait.name, template) : undefined;
+            if (details.modifier?.trim()) {
+                system.modifier = base ? specializeModifier(details.modifier, base, trait.name) : details.modifier;
+            }
             if (effects.length) {
-                const base = trait.type === "mastery" ? generalMasteryName(trait.name, template) : undefined;
                 assignments.set(saved?.id ?? itemKey(trait), { effects, base });
                 break;
             }

@@ -3,7 +3,14 @@ import type SplittermondItem from "module/item/item";
 import { copyCompendiumEffectToItem } from "module/activeEffect/compendiumEffectAssignment";
 import { substituteSkill } from "module/activeEffect/sentinelSubstitution";
 import type { EffectDataObject } from "module/activeEffect";
-import { genesisCharacterImport, type ImportedItem, itemKey, modifierUuid, prepareTraits } from "./characterImport";
+import {
+    genesisCharacterImport,
+    type ImportedItem,
+    itemKey,
+    modifierUuid,
+    prepareTraits,
+    specializeModifier,
+} from "./characterImport";
 import type { GenesisCharacter } from "./types";
 import { FoundryDialog } from "module/api/Application";
 import { foundryApi } from "module/api/foundryApi";
@@ -147,17 +154,19 @@ async function updateItems(actor: SplittermondActor, items: ImportedItem[]) {
 }
 
 function specializeEffect(data: EffectDataObject, base: string, name: string) {
+    let changed = false;
     for (const { attributes, selectable } of data.system?.modifiers ?? []) {
         const label = attributes.emphasis;
         if (!selectable || typeof label !== "string" || label.toLowerCase() !== base.toLowerCase()) continue;
         attributes.emphasis = name;
         if (attributes.name === label) attributes.name = name;
-        const flags = data.flags?.splittermond;
-        if (flags?.rawInput) {
-            const input = flags.rawInput;
-            flags.rawInput = input.replace(`emphasis="${label}"`, () => `emphasis="${name}"`);
-            if (data.name === input) data.name = flags.rawInput;
-        }
+        changed = true;
+    }
+    const flags = data.flags?.splittermond;
+    if (changed && flags?.rawInput) {
+        const input = flags.rawInput;
+        flags.rawInput = specializeModifier(input, base, name);
+        if (data.name === input) data.name = flags.rawInput;
     }
 }
 

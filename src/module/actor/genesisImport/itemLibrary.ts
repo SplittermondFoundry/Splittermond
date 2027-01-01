@@ -61,13 +61,17 @@ function strengthPlaceholder(base: string, key: string) {
 
 function masteryPriority(system: MasteryDataModel, skill: string, level: number, requireLevel: boolean) {
     const sameLevel = (!requireLevel && !system.level) || system.level === level;
-    if (system.skill === skill) return sameLevel ? 3 : 0;
+    const direct = system.skill === skill;
+    // A general mastery may specify its threshold only in the availability list.
+    if (direct && sameLevel) return 3;
+    if (direct && system.level) return 0;
     if (!system.availableIn?.trim()) return !system.skill && sameLevel ? 1 : 0;
     const options = parseAvailableIn(system.availableIn, [...splittermond.skillGroups.all]);
     const listed = options.some(
         (option) => option.skill === skill && (option.level === null ? sameLevel : option.level === level)
     );
-    return listed ? 2 : 0;
+    if (!listed) return 0;
+    return direct ? 3 : 2;
 }
 
 export function traitSystem(item?: SplittermondItem) {
