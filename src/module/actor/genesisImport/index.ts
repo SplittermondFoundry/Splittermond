@@ -168,7 +168,7 @@ async function applyEffects(
                 };
             });
             const created = await item.createEmbeddedDocuments("ActiveEffect", effects);
-            if (created.length) await item.update({ "flags.splittermond.genesisTrait.effects": true });
+            if (created.length) await item.setGenesisTrait({ effects: true });
             continue;
         }
         // Item._onCreate handles matching names when creating embedded documents directly.

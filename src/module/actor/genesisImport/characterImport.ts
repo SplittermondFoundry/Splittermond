@@ -1,4 +1,4 @@
-import type SplittermondItem from "module/item/item";
+import SplittermondItem, { type GenesisTraitField, type GenesisTraitState } from "module/item/item";
 import type { FoundryActiveEffect } from "module/api/ActiveEffect";
 import { MasteryDataModel, type MasteryDataModelType } from "module/item/dataModel/MasteryDataModel";
 import { StrengthDataModel, type StrengthDataModelType } from "module/item/dataModel/StrengthDataModel";
@@ -28,14 +28,12 @@ export type ImportedTrait = { name: string } & (
     | { type: "strength"; system: Partial<StrengthDataModelType> & { quantity: number } }
     | { type: "mastery"; system: Partial<MasteryDataModelType> & { skill: SplittermondSkill; level: number } }
 );
-type TraitField = keyof StrengthDataModelType | keyof MasteryDataModelType;
-type TraitState = Partial<Record<TraitField | "effects", true>> & { fallback?: string | null };
 
 export type TraitRequest = ImportedTrait & {
     keys: string[];
     data: GenesisTrait;
     saved?: SplittermondItem;
-    supplied: TraitState;
+    supplied: GenesisTraitState;
 };
 
 type EffectAssignment = { uuid: string; skill?: SplittermondSkill } | { effects: FoundryActiveEffect[] };
@@ -97,8 +95,8 @@ export function genesisCharacterImport(actor: SplittermondActor, data: GenesisCh
             ambiguousTraits.add(item.name);
             return;
         }
-        const supplied: TraitState = {};
-        const pending = { ...item, flags: { splittermond: { genesisTrait: supplied } } };
+        const supplied: GenesisTraitState = {};
+        const pending = { ...item, flags: SplittermondItem.genesisTraitFlags(supplied) };
         items.push(saved ? { ...pending, _id: saved.id, name: saved.name } : pending);
         traits.push({ ...item, keys, data, saved, supplied });
     }
@@ -150,7 +148,7 @@ export function genesisCharacterImport(actor: SplittermondActor, data: GenesisCh
     return { system, items, traits, ambiguousTraits };
 }
 
-function fillTraitDetails(trait: TraitRequest, templates: SplittermondItem[], applied: object) {
+function fillTraitDetails(trait: TraitRequest, templates: SplittermondItem[], applied: Readonly<GenesisTraitState>) {
     const { system, keys, data } = trait;
     const previous = traitSystem(trait.saved);
     const details = templates.map(traitSystem).filter((entry) => entry !== undefined);
@@ -162,7 +160,7 @@ function fillTraitDetails(trait: TraitRequest, templates: SplittermondItem[], ap
     const description = hasText(system.description) ? system.description : templateText;
     const savedText = previous?.description;
     // A later export can omit the short text. Only replace the fallback we actually wrote.
-    const fallback = "fallback" in applied && typeof applied.fallback === "string" ? applied.fallback : undefined;
+    const fallback = applied.fallback;
     const edited = fallback ? savedText !== fallback : fullText(savedText) && savedText !== templateText;
     if (edited) {
         delete system.description;
@@ -177,7 +175,7 @@ function fillTraitDetails(trait: TraitRequest, templates: SplittermondItem[], ap
         } else if (savedText) delete system.description;
     }
     // A user can deliberately restore the schema default. Fill each property only once.
-    const supplied = (key: TraitField) => key in trait.supplied || key in applied;
+    const supplied = (key: GenesisTraitField) => key in trait.supplied || key in applied;
     const page = data.page?.trim() || details.find((entry) => entry.source?.trim())?.source;
     if (!previous?.source && page && !supplied("source")) {
         system.source = page;
@@ -187,7 +185,7 @@ function fillTraitDetails(trait: TraitRequest, templates: SplittermondItem[], ap
     function isDefault(key: string, value: unknown) {
         return !value || (key === "level" && value === 1);
     }
-    function fill<T extends object, K extends keyof T & TraitField>(
+    function fill<T extends object, K extends keyof T & GenesisTraitField>(
         target: Partial<T>,
         saved: T | undefined,
         template: T,
@@ -228,15 +226,9 @@ export function prepareTraits(traits: TraitRequest[], library: ItemLibrary) {
             if (group.length !== 1) break;
             templates.push(group[0]);
         }
-        const state = saved?.getFlag("splittermond", "genesisTrait");
-        const applied = state && typeof state === "object" ? state : {};
+        const applied = saved?.genesisTrait ?? {};
         fillTraitDetails(trait, templates, applied);
-        if (
-            "effects" in applied ||
-            "modifier" in applied ||
-            saved?.effects.size ||
-            traitSystem(saved)?.modifier?.trim()
-        ) {
+        if (applied.effects || applied.modifier || saved?.effects.size || traitSystem(saved)?.modifier?.trim()) {
             delete system.modifier;
             continue;
         }

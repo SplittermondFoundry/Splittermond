@@ -1466,6 +1466,11 @@ export function actorTest(context: QuenchBatchContext) {
                 });
                 const [effect] = item.effects.contents;
                 expect(effect.origin).to.equal(item.uuid);
+                expect(item.genesisTrait).to.deep.include({
+                    source: true,
+                    multiSelectable: true,
+                    effects: true,
+                });
                 expect(effect.getFlag("splittermond", "rawInput")).to.equal(rawFragment);
                 expect(actor.modifier.getForId("nature").getModifiers().asProperty().summed().calculateSync()).to.equal(
                     2
