@@ -154,23 +154,20 @@ async function applyEffects(
     for (const item of items) {
         const assignment = assignments.get(item.id) ?? assignments.get(itemKey(item));
         if (!assignment) continue;
-        if ("template" in assignment) {
-            // Generated effects follow the modifier string through the item lifecycle.
-            const effects = assignment.template.effects
-                .filter((effect) => effect.type === "modifier" && effect.transfer && !effect.disabled)
-                .map((effect) => {
-                    const { name, img, system, flags }: EffectDataObject = effect.toObject();
-                    return {
-                        name,
-                        img,
-                        system,
-                        type: "modifier",
-                        transfer: true,
-                        origin: item.uuid,
-                        flags: { splittermond: { rawInput: flags?.splittermond?.rawInput } },
-                    };
-                });
-            if (effects.length) await item.createEmbeddedDocuments("ActiveEffect", effects);
+        if ("effects" in assignment) {
+            const effects = assignment.effects.map((effect) => {
+                const { name, img, system, flags }: EffectDataObject = effect.toObject();
+                return {
+                    name,
+                    img,
+                    system,
+                    type: "modifier",
+                    transfer: true,
+                    origin: item.uuid,
+                    flags: { splittermond: { rawInput: flags?.splittermond?.rawInput } },
+                };
+            });
+            await item.createEmbeddedDocuments("ActiveEffect", effects);
             continue;
         }
         // Item._onCreate handles matching names when creating embedded documents directly.

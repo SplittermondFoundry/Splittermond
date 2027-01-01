@@ -9,7 +9,8 @@ import type { ImportedSpell } from "./spellImport";
 import type { TraitRequest, ImportedTrait } from "./characterImport";
 
 type Request = ImportedSpell | TraitRequest;
-export type ItemLibrary = Map<Request, SplittermondItem[]>;
+// Each group contains the best matches from one source, world before packs.
+export type ItemLibrary = Map<Request, SplittermondItem[][]>;
 
 export function hasDescription(text: string | null | undefined, ...keys: string[]) {
     if (!text?.trim()) return false;
@@ -125,25 +126,18 @@ export async function itemLibrary(requests: Request[]) {
     }
 
     function resolve() {
-        const missing = new Set<string>();
         for (const request of requests) {
-            if (library.has(request)) continue;
-            const key = nameKey(request.type, request.name);
-            const items = candidates.get(key);
-            if (!items) continue;
+            const items = candidates.get(nameKey(request.type, request.name));
+            if (!items?.length) continue;
             const matches = bestMatches(items, request, (item) => templatePriority(item, request));
-            if (matches.length) library.set(request, matches);
-            else missing.add(key);
+            if (matches.length) library.set(request, [...(library.get(request) ?? []), matches]);
         }
-        candidates.clear();
-        for (const key of missing) candidates.set(key, []);
+        for (const items of candidates.values()) items.length = 0;
     }
 
     if (candidates.size) {
         foundryApi.collections.items.forEach(collect);
         resolve();
-    }
-    if (candidates.size) {
         const packs = foundryApi.collections.packs.filter((pack) => pack.documentName === "Item" && pack.visible);
         await Promise.all(packs.map(loadPack));
         resolve();

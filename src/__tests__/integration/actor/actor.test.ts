@@ -433,6 +433,41 @@ export function actorTest(context: QuenchBatchContext) {
         );
 
         it(
+            "fills only gaps in a world spell from a compatible pack and leaves world conflicts unresolved",
+            withActor(async (actor) => {
+                await using pack = await createItemPackFixture();
+                {
+                    await using entry = await createItemFixture(template);
+                    await pack.pack.importDocument(entry.item);
+                }
+                const local = {
+                    type: "spell",
+                    name: complete.name,
+                    system: { description: "<p>Welt</p>", range: "1 m", castDuration: { value: 1, unit: "T" } },
+                };
+                await using _world = await createItemFixture(local);
+                await using _conflict = await createItemFixture({
+                    ...local,
+                    system: { ...local.system, range: "2 m" },
+                });
+
+                await actor.importFromJSON(
+                    source(placeholder, { ...extra, longDescription: placeholder.longDescription }),
+                    false
+                );
+
+                const spell = actor.spells.find((s) => s.system.skill === "shadowmagic")!;
+                expect(spell.system).to.deep.include({ costs: "3V1", description: "<p>Welt</p>", skillLevel: 2 });
+                expect(spell.system.range).not.to.be.ok;
+                expect(spell.castDuration.value).to.equal(1);
+                expect(spell.incomplete).to.equal(false);
+                const relic = actor.spells.find((s) => s.system.skill === "arcanelore")!;
+                expect(relic.system.costs).to.equal("3V1");
+                expect(relic.importIssues).to.deep.equal(["invalidSkillLevel"]);
+            })
+        );
+
+        it(
             "resolves same-name templates per Genesis ID before preferring world spells to compendium spells",
             withActor(async (actor) => {
                 const entry = (id: string, costs: string) => ({
@@ -1153,6 +1188,167 @@ export function actorTest(context: QuenchBatchContext) {
             powers: [strength],
             skills: ["shadowmagic", "watermagic"].map((id) => ({ id, points: 6, masterships: [mastery] })),
         };
+
+        it(
+            "keeps deliberately reset strength properties even while the description is still a fallback",
+            withActor(async (actor) => {
+                const data = JSON.stringify({
+                    ...character,
+                    skills: [],
+                    powers: [{ ...strength, shortDescription: "Kurz" }],
+                });
+                await using entry = await createItemFixture({
+                    name: strength.name,
+                    type: "strength",
+                    system: { level: 2, multiSelectable: true, onCreationOnly: true, source: "ABC 4" },
+                });
+                await actor.importFromJSON(data, false);
+                const power = actor.items.find((i) => i.type === "strength")!;
+                expect(power.system).to.deep.include({
+                    level: 2,
+                    multiSelectable: true,
+                    onCreationOnly: true,
+                    description: "Kurz",
+                    source: "ABC 4",
+                });
+                await power.update({
+                    "system.level": 1,
+                    "system.multiSelectable": false,
+                    "system.onCreationOnly": false,
+                    "system.source": "",
+                });
+
+                await actor.importFromJSON(data, true);
+
+                expect(power.system).to.deep.include({ level: 1, multiSelectable: false, onCreationOnly: false });
+                expect(power.system).to.have.property("source", "");
+                await entry.item.update({ "system.description": "<p>Lang</p>", "system.origin": "Vorlage" });
+                await actor.importFromJSON(data, true);
+                expect(power.system).to.deep.include({
+                    description: "<p>Lang</p>",
+                    origin: "Vorlage",
+                    level: 1,
+                    multiSelectable: false,
+                });
+            })
+        );
+
+        it(
+            "fills late properties independently of full Genesis text and upgrades generated specialization text",
+            withActor(async (actor) => {
+                const emphasis = {
+                    ...mastery,
+                    name: "Quench Thema 1",
+                    id: "topic",
+                    specialization: true,
+                    longDescription: null,
+                };
+                const data = JSON.stringify({
+                    ...character,
+                    powers: [{ ...strength, longDescription: "Lang", page: "ABC 3" }],
+                    skills: [
+                        {
+                            id: "nature",
+                            points: 6,
+                            masterships: [emphasis, { ...mastery, longDescription: "Lang", page: "ABC 4" }],
+                        },
+                    ],
+                });
+                await actor.importFromJSON(data, true);
+                const focus = actor.items.find((i) => i.name === emphasis.name)!;
+                expect(focus.system).to.have.property("description", foundryApi.localize("splittermond.emphasis"));
+                await using _topic = await createItemFixture({
+                    type: "mastery",
+                    name: emphasis.name,
+                    system: { skill: "nature", description: "Details" },
+                });
+                await using _power = await createItemFixture({
+                    type: "strength",
+                    name: strength.name,
+                    system: { level: 2, description: "Vorlage" },
+                });
+                await using _mastery = await createItemFixture({
+                    type: "mastery",
+                    name: mastery.name,
+                    system: { skill: "nature", isManeuver: true },
+                });
+
+                await actor.importFromJSON(data, true);
+
+                expect(focus.system).to.deep.include({
+                    description: "Details",
+                    modifier: 'nature emphasis="Quench Thema" +1',
+                });
+                expect(actor.items.find((i) => i.type === "strength")!.system).to.deep.include({
+                    description: "Lang",
+                    level: 2,
+                });
+                const maneuver = actor.items.find((i) => i.name === mastery.name)!;
+                expect(maneuver.system).to.deep.include({ description: "Lang", isManeuver: true });
+                await maneuver.update({ "system.isManeuver": false });
+                await focus.update({ "system.description": "Notiz" });
+                await actor.importFromJSON(data, true);
+                expect(maneuver.system).to.have.property("isManeuver", false);
+                expect(focus.system).to.have.property("description", "Notiz");
+            })
+        );
+
+        it(
+            "completes partial world traits from a pack without replacing world values or duplicating effects",
+            withActor(async (actor) => {
+                await using pack = await createItemPackFixture();
+                {
+                    await using power = await createItemFixture({
+                        name: strength.name + " (2)",
+                        type: "strength",
+                        system: { description: "<p>Lang</p>", source: "Pack", level: 2, multiSelectable: true },
+                    });
+                    await pack.pack.importDocument(power.item);
+                    await using entry = await createItemFixture({
+                        name: mastery.name,
+                        type: "mastery",
+                        system: { skill: "watermagic", isManeuver: true, description: "Pack" },
+                    });
+                    await entry.item.createEmbeddedDocuments("ActiveEffect", [
+                        { name: "Wasser", type: "modifier", transfer: true },
+                    ]);
+                    await pack.pack.importDocument(entry.item);
+                }
+                await using _power = await createItemFixture({
+                    type: "strength",
+                    name: strength.name,
+                    system: { source: "Welt" },
+                });
+                await using _mastery = await createItemFixture({
+                    type: "mastery",
+                    name: mastery.name,
+                    system: { description: "Welt" },
+                });
+                const data = JSON.stringify(character);
+
+                await actor.importFromJSON(data, true);
+                await actor.importFromJSON(data, true);
+
+                const power = actor.items.find((i) => i.type === "strength")!;
+                expect(power.system).to.deep.include({
+                    source: "Welt",
+                    description: "<p>Lang</p>",
+                    level: 2,
+                    multiSelectable: true,
+                    quantity: 2,
+                });
+                const water = actor.items.find(
+                    (i) => i.system instanceof MasteryDataModel && i.system.skill === "watermagic"
+                )!;
+                const shadow = actor.items.find(
+                    (i) => i.system instanceof MasteryDataModel && i.system.skill === "shadowmagic"
+                )!;
+                expect(water.system).to.deep.include({ description: "Welt", isManeuver: true });
+                expect(water.effects.map((effect) => effect.name)).to.deep.equal(["Wasser"]);
+                expect(shadow.system).to.deep.include({ description: "Welt", isManeuver: false });
+                expect(shadow.effects.size).to.equal(0);
+            })
+        );
 
         it(
             "upgrades a short description and fills missing effects on reimport without duplicating them",

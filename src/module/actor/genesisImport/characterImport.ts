@@ -1,4 +1,5 @@
 import type SplittermondItem from "module/item/item";
+import type { FoundryActiveEffect } from "module/api/ActiveEffect";
 import { MasteryDataModel, type MasteryDataModelType } from "module/item/dataModel/MasteryDataModel";
 import { StrengthDataModel, type StrengthDataModelType } from "module/item/dataModel/StrengthDataModel";
 import type SplittermondActor from "../actor";
@@ -27,9 +28,14 @@ export type ImportedTrait = { name: string } & (
     | { type: "strength"; system: Partial<StrengthDataModelType> & { quantity: number } }
     | { type: "mastery"; system: Partial<MasteryDataModelType> & { skill: SplittermondSkill; level: number } }
 );
-export type TraitRequest = ImportedTrait & { keys: string[]; data: GenesisTrait; saved?: SplittermondItem };
+export type TraitRequest = ImportedTrait & {
+    keys: string[];
+    data: GenesisTrait;
+    saved?: SplittermondItem;
+    supplied: Record<string, true>;
+};
 
-type EffectAssignment = { uuid: string; skill?: SplittermondSkill } | { template: SplittermondItem };
+type EffectAssignment = { uuid: string; skill?: SplittermondSkill } | { effects: FoundryActiveEffect[] };
 
 export function itemKey(item: Pick<ImportedItem, "name" | "type" | "system">) {
     const key = `${item.name.trim().toLowerCase()}|${item.type}`;
@@ -88,8 +94,10 @@ export function genesisCharacterImport(actor: SplittermondActor, data: GenesisCh
             ambiguousTraits.add(item.name);
             return;
         }
-        items.push(saved ? { ...item, _id: saved.id, name: saved.name } : item);
-        traits.push({ ...item, keys, data, saved });
+        const supplied: Record<string, true> = {};
+        const pending = { ...item, flags: { splittermond: { genesisTrait: supplied } } };
+        items.push(saved ? { ...pending, _id: saved.id, name: saved.name } : pending);
+        traits.push({ ...item, keys, data, saved, supplied });
     }
 
     for (const name of data.weaknesses) items.push({ type: "weakness", name });
@@ -139,37 +147,66 @@ export function genesisCharacterImport(actor: SplittermondActor, data: GenesisCh
     return { system, items, traits, ambiguousTraits };
 }
 
-function fillTraitDetails(trait: TraitRequest, details: MasteryDataModel | StrengthDataModel | undefined) {
+function fillTraitDetails(trait: TraitRequest, templates: SplittermondItem[]) {
     const { system, keys, data } = trait;
     const previous = traitSystem(trait.saved);
+    const details = templates.map(traitSystem).filter((entry) => entry !== undefined);
     const short = data.shortDescription?.trim();
+    const emphasis = system.modifier ? foundryApi.localize("splittermond.emphasis") : undefined;
     const hasText = (text?: string | null) => hasDescription(text, ...keys);
+    const fullText = (text?: string | null) => hasText(text) && text !== short && text !== emphasis;
+    const description = details.find((entry) => fullText(entry.description))?.description;
     const savedText = previous?.description;
-    const missing = !hasText(savedText) || savedText === short;
-    if (!missing && savedText !== details?.description) {
+    if (fullText(savedText) && savedText !== description) {
         delete system.description;
     } else if (!hasText(system.description)) {
-        if (hasText(details?.description)) system.description = details?.description;
+        if (description) system.description = description;
         else if (hasText(short)) system.description = short;
-        else if (system.modifier) system.description = foundryApi.localize("splittermond.emphasis");
+        else if (emphasis) system.description = emphasis;
         else if (savedText) delete system.description;
     }
-    const page = data.page?.trim() || details?.source;
-    if (!previous?.source && page) system.source = page;
-    // Older imports stored the template text alone. Preserve choices on already completed items.
-    if (!missing && (previous?.source || !page || savedText !== details?.description)) return;
-    if (details instanceof StrengthDataModel && trait.type === "strength") {
-        if (details.level && (!previous || previous.level === 1)) trait.system.level = details.level;
-        if (details.multiSelectable) trait.system.multiSelectable = true;
-        if (details.onCreationOnly) trait.system.onCreationOnly = true;
-        if (details.origin && !(previous instanceof StrengthDataModel && previous.origin))
-            trait.system.origin = details.origin;
+    // A user can deliberately restore the schema default. Fill each property only once.
+    const applied = trait.saved?.getFlag("splittermond", "genesisTrait");
+    const supplied = (key: string) =>
+        key in trait.supplied || (applied !== null && typeof applied === "object" && key in applied);
+    const page = data.page?.trim() || details.find((entry) => entry.source?.trim())?.source;
+    if (!previous?.source && page && !supplied("source")) {
+        system.source = page;
+        trait.supplied.source = true;
     }
-    if (details instanceof MasteryDataModel && trait.type === "mastery") {
-        if (details.isGrandmaster) trait.system.isGrandmaster = true;
-        if (details.isManeuver) trait.system.isManeuver = true;
-        if (details.availableIn && !(previous instanceof MasteryDataModel && previous.availableIn))
-            trait.system.availableIn = details.availableIn;
+
+    function isDefault(key: string, value: unknown) {
+        return !value || (key === "level" && value === 1);
+    }
+    function fill<T extends object>(
+        target: Partial<T>,
+        saved: T | undefined,
+        template: T,
+        fields: (keyof T & string)[]
+    ) {
+        for (const key of fields) {
+            if (supplied(key) || !isDefault(key, saved?.[key]) || isDefault(key, template[key])) continue;
+            target[key] = template[key];
+            trait.supplied[key] = true;
+        }
+    }
+    for (const entry of details) {
+        if (entry instanceof StrengthDataModel && trait.type === "strength") {
+            fill<StrengthDataModelType>(
+                trait.system,
+                previous instanceof StrengthDataModel ? previous : undefined,
+                entry,
+                ["level", "multiSelectable", "onCreationOnly", "origin"]
+            );
+        }
+        if (entry instanceof MasteryDataModel && trait.type === "mastery") {
+            fill<MasteryDataModelType>(
+                trait.system,
+                previous instanceof MasteryDataModel ? previous : undefined,
+                entry,
+                ["isGrandmaster", "isManeuver", "availableIn"]
+            );
+        }
     }
 }
 
@@ -178,10 +215,12 @@ export function prepareTraits(traits: TraitRequest[], library: ItemLibrary) {
     const assignments = new Map<string, EffectAssignment>();
     for (const trait of traits) {
         const { saved, system, data } = trait;
-        const matches = library.get(trait);
-        const template = matches?.length === 1 ? matches[0] : undefined;
-        const details = traitSystem(template);
-        fillTraitDetails(trait, details);
+        const templates: SplittermondItem[] = [];
+        for (const group of library.get(trait) ?? []) {
+            if (group.length !== 1) break;
+            templates.push(group[0]);
+        }
+        fillTraitDetails(trait, templates);
         if (saved?.effects.size || traitSystem(saved)?.modifier?.trim()) {
             delete system.modifier;
             continue;
@@ -192,11 +231,18 @@ export function prepareTraits(traits: TraitRequest[], library: ItemLibrary) {
             if (!saved) assignments.set(itemKey(trait), { uuid, skill });
             continue;
         }
-        if (!template || !details || system.modifier) continue;
-        // A listed skill also qualifies for the text, but a bound effect belongs to its own skill.
-        if (details instanceof MasteryDataModel && details.skill && details.skill !== skill) continue;
-        if (details.modifier?.trim()) system.modifier = details.modifier;
-        if (template.effects.size) assignments.set(saved?.id ?? itemKey(trait), { template });
+        if (system.modifier) continue;
+        // Keep modifiers and transferable effects together and bound to their own skill.
+        for (const template of templates) {
+            const details = traitSystem(template);
+            if (!details || (details instanceof MasteryDataModel && details.skill && details.skill !== skill)) continue;
+            const effects = template.effects.filter(
+                (effect) => effect.type === "modifier" && effect.transfer && !effect.disabled
+            );
+            if (details.modifier?.trim()) system.modifier = details.modifier;
+            if (effects.length) assignments.set(saved?.id ?? itemKey(trait), { effects });
+            if (system.modifier || effects.length) break;
+        }
     }
     return assignments;
 }

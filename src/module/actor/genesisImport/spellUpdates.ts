@@ -88,7 +88,9 @@ export function prepareSpells(matches: SpellMatch[], update: boolean, library: I
             }
         }
 
-        const templates = library.get(spell)?.filter((item) => item instanceof SplittermondSpellItem);
+        const templates = library
+            .get(spell)
+            ?.map((group) => group.filter((item) => item instanceof SplittermondSpellItem));
         if (templates?.length) fillGaps(system, current, templates, descriptionKey, origin);
         // Only a new spell without dice has known defaults. Older spells may have explicit choices.
         if (!current && !system.damage?.stringInput) {
@@ -139,64 +141,63 @@ function damageFormula(value: string) {
 function fillGaps(
     system: SpellChanges,
     current: SplittermondSpellItem | undefined,
-    entries: SplittermondSpellItem[],
+    entries: SplittermondSpellItem[][],
     descriptionKey: string,
     origin: GenesisSpellOrigin
 ) {
     // Only copy missing details. School and grade always belong to the character.
     const existing = { ...current?.system, ...system };
-    const [first, ...others] = entries;
-    const template = first.system;
-    // Compare serialized fields, including nested models, without choosing a winner on ties.
-    function agreed(key: keyof SpellDataModelType) {
-        return others.every((other) => JSON.stringify(other.system[key]) === JSON.stringify(template[key]));
+    // A lower priority source can fill an empty field, never settle a conflict.
+    function agreed<K extends keyof SpellDataModelType>(key: K, present: (item: SplittermondSpellItem) => boolean) {
+        const group = entries.find((items) => items.some(present));
+        if (!group || !group.every(present)) return;
+        const [first, ...others] = group;
+        const value = first.system[key];
+        return others.every((other) => JSON.stringify(other.system[key]) === JSON.stringify(value)) ? value : undefined;
     }
-    if (origin.missingDuration && agreed("castDuration")) {
-        system.castDuration = template.castDuration.toObject();
-        origin.missingDuration = false;
+    if (origin.missingDuration) {
+        const duration = agreed("castDuration", () => true);
+        if (duration) {
+            system.castDuration = duration.toObject();
+            origin.missingDuration = false;
+        }
     }
-    if (
-        origin.missingOptions &&
-        entries.every((item) => !item.genesisSpell?.missingOptions) &&
-        agreed("degreeOfSuccessOptions")
-    ) {
-        system.degreeOfSuccessOptions = template.degreeOfSuccessOptions;
-        origin.missingOptions = false;
+    if (origin.missingOptions) {
+        const options = agreed("degreeOfSuccessOptions", (item) => !item.genesisSpell?.missingOptions);
+        if (options) {
+            system.degreeOfSuccessOptions = options;
+            origin.missingOptions = false;
+        }
     }
-    for (const key of [...textFields, "effectArea", "spellType"] as const) {
-        if (!existing[key]?.trim() && template[key]?.trim() && agreed(key)) system[key] = template[key];
+    for (const key of [...textFields, "effectArea", "spellType", "costs", "difficulty"] as const) {
+        if (existing[key]?.trim()) continue;
+        const value = agreed(key, (item) => !!item.system[key]?.trim());
+        if (
+            !value ||
+            (key === "costs" && !validSpellCosts(value)) ||
+            (key === "difficulty" && !validSpellDifficulty(value))
+        )
+            continue;
+        system[key] = value;
     }
-    if (!existing.costs?.trim() && validSpellCosts(template.costs) && agreed("costs")) system.costs = template.costs;
-    if (
-        !existing.difficulty?.trim() &&
-        template.difficulty &&
-        validSpellDifficulty(template.difficulty) &&
-        agreed("difficulty")
-    ) {
-        system.difficulty = template.difficulty;
+    if (!hasDescription(existing.description, descriptionKey)) {
+        const description = agreed("description", (item) => hasDescription(item.system.description, descriptionKey));
+        if (description) system.description = description;
     }
-    if (
-        !hasDescription(existing.description, descriptionKey) &&
-        hasDescription(template.description, descriptionKey) &&
-        agreed("description")
-    ) {
-        system.description = template.description;
-    }
+    // Genesis supplies dice, but no damage or cost type. Keep all three on the same template.
     const damage = existing.damage?.stringInput;
-    const templateDamage = template.damage.stringInput;
-    // Genesis supplies dice, but no damage or cost type.
-    if (templateDamage && agreed("damage") && (!damage || damageFormula(damage) === damageFormula(templateDamage))) {
-        if (!damage) system.damage = template.damage.toObject();
-        if ((!current || current.genesisSpell?.missingDamageType) && agreed("damageType"))
-            system.damageType = template.damageType;
-        if ((!current || current.genesisSpell?.missingCostType) && agreed("costType"))
-            system.costType = template.costType;
+    const hasDice = (item: SplittermondSpellItem) => !!item.system.damage.stringInput;
+    const dice = agreed("damage", hasDice);
+    if (dice?.stringInput && (!damage || damageFormula(damage) === damageFormula(dice.stringInput))) {
+        if (!damage) system.damage = dice.toObject();
+        const damageType = agreed("damageType", hasDice);
+        const costType = agreed("costType", hasDice);
+        if ((!current || current.genesisSpell?.missingDamageType) && damageType !== undefined)
+            system.damageType = damageType;
+        if ((!current || current.genesisSpell?.missingCostType) && costType !== undefined) system.costType = costType;
     }
-    if (
-        !existing.features?.internalFeatureList?.length &&
-        template.features.internalFeatureList.length &&
-        agreed("features")
-    ) {
-        system.features = template.features.toObject();
+    if (!existing.features?.internalFeatureList?.length) {
+        const features = agreed("features", (item) => item.system.features.internalFeatureList.length > 0);
+        if (features) system.features = features.toObject();
     }
 }
