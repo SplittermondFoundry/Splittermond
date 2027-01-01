@@ -11,7 +11,7 @@ import type { SplittermondSkill } from "module/config/skillGroups";
 import type { DataModelConstructorInput, DeepPartial } from "module/api/DataModel";
 import type { SplittermondItemDataModelType } from "module/item";
 import { isMember } from "module/util/util";
-import { existingTrait, hasDescription, type ItemLibrary, traitSystem } from "./itemLibrary";
+import { existingTrait, hasDescription, generalMasteryName, type ItemLibrary, traitSystem } from "./itemLibrary";
 import { genesisBiographyImport } from "./biographyImport";
 import { genesisEquipmentImport } from "./equipmentImport";
 import type { GenesisCharacter, GenesisMastery, GenesisTrait } from "./types";
@@ -36,7 +36,7 @@ export type TraitRequest = ImportedTrait & {
     supplied: GenesisTraitState;
 };
 
-type EffectAssignment = { uuid: string; skill?: SplittermondSkill } | { effects: FoundryActiveEffect[] };
+type EffectAssignment = { uuid: string; skill?: SplittermondSkill } | { effects: FoundryActiveEffect[]; base?: string };
 
 export function itemKey(item: Pick<ImportedItem, "name" | "type" | "system">) {
     const key = `${item.name.trim().toLowerCase()}|${item.type}`;
@@ -248,7 +248,8 @@ export function prepareTraits(traits: TraitRequest[], library: ItemLibrary) {
             );
             if (details.modifier?.trim()) system.modifier = details.modifier;
             if (effects.length) {
-                assignments.set(saved?.id ?? itemKey(trait), { effects });
+                const base = trait.type === "mastery" ? generalMasteryName(trait.name, template) : undefined;
+                assignments.set(saved?.id ?? itemKey(trait), { effects, base });
                 break;
             }
         }

@@ -138,6 +138,32 @@ function damageFormula(value: string) {
     return toRollFormula(value).replace(/\s/g, "");
 }
 
+// Compare labels without resolving links or inserting template HTML into the sheet.
+function descriptionText(value: string) {
+    const template = document.createElement("template");
+    template.innerHTML = value;
+    if (template.content.querySelector("img, audio, video, iframe, svg")) return;
+    for (const block of template.content.querySelectorAll("p, br, div, li")) block.after(" ");
+    return template.content.textContent
+        .replace(/@UUID\[[^\]\r\n]+\]\{([^{}\r\n]+)\}/g, "$1")
+        .replace(/\s+/g, " ")
+        .trim();
+}
+
+function matchingDescription(group: SplittermondSpellItem[]) {
+    const descriptions = [...new Set(group.map((item) => item.system.description ?? ""))];
+    if (descriptions.length === 1) return group[0];
+    const text = descriptionText(descriptions[0]);
+    if (!text || descriptions.slice(1).some((value) => descriptionText(value) !== text)) return;
+
+    // Retain links and formatting regardless of the order packs loaded in.
+    const [best] = descriptions.sort(
+        (a, b) =>
+            Number(b.includes("@UUID[")) - Number(a.includes("@UUID[")) || b.length - a.length || a.localeCompare(b)
+    );
+    return group.find((item) => item.system.description === best);
+}
+
 function fillGaps(
     system: SpellChanges,
     current: SplittermondSpellItem | undefined,
@@ -151,6 +177,7 @@ function fillGaps(
     function agreed<K extends keyof SpellDataModelType>(key: K, present: (item: SplittermondSpellItem) => boolean) {
         const group = entries.find((items) => items.some(present));
         if (!group || !group.every(present)) return;
+        if (key === "description" && group.length > 1) return matchingDescription(group)?.system[key];
         const [first, ...others] = group;
         const value = first.system[key];
         return others.every((other) => JSON.stringify(other.system[key]) === JSON.stringify(value)) ? value : undefined;

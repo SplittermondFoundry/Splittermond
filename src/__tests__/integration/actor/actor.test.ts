@@ -390,6 +390,11 @@ export function actorTest(context: QuenchBatchContext) {
                 expect(relic.system.description).to.include("Bibliothek");
                 expect(relic.system.costs).to.equal(template.system.costs);
                 expect(relic.importIssues).to.deep.equal(["invalidSkillLevel"]);
+                const sheet = new SplittermondSpellSheet({ document: relic });
+                await using _sheet = closeSheetsAfterTest(sheet);
+                await sheet.render({ force: true });
+                const warning = sheet.element.querySelector(".genesis-spell-warning")!;
+                expect(warning.textContent).not.to.match(/Lizenz|licen[cs]e/i);
                 expect(spell.system.costs).to.equal("4");
                 expect(spell.system.range).to.equal("1 m");
                 expect(spell.system.description).to.include("Bibliothek");
@@ -400,6 +405,28 @@ export function actorTest(context: QuenchBatchContext) {
                 await actor.importFromJSON(source(complete), true);
                 expect(spell.degreeOfSuccessOptions.damage).to.equal(true);
                 expect(spell.degreeOfSuccessOptions.range).to.equal(false);
+            })
+        );
+
+        it(
+            "keeps the linked description when tied spells agree on the text but not the formatting",
+            withActor(async (actor) => {
+                const spell = (description: string) => ({ ...template, system: { ...template.system, description } });
+                await using plain = await createItemFixture(spell("Gewährt 3 Punkte."));
+                await using linked = await createItemFixture(
+                    spell("<p>Gew&auml;hrt&nbsp;4 @UUID[Item.abc]{Punkte}.</p>")
+                );
+
+                await actor.importFromJSON(source(placeholder), false);
+                expect(actor.spells[0].system.description).to.equal(placeholder.longDescription);
+
+                await plain.item.update({ "system.description": "Gewährt 4 Punkte." });
+                await actor.importFromJSON(source(placeholder), true);
+
+                expect(actor.spells[0].system.description).to.include("@UUID[Item.abc]{Punkte}");
+                await linked.item.update({ "system.description": "Anderer Text" });
+                await actor.importFromJSON(source(placeholder), true);
+                expect(actor.spells[0].system.description).to.include("@UUID[Item.abc]{Punkte}");
             })
         );
 
@@ -1588,6 +1615,94 @@ export function actorTest(context: QuenchBatchContext) {
                 expect(waterMagic.system).to.deep.include({ skill: "watermagic", description: "<p>Wasser</p>" });
                 expect(power.system).to.have.property("description", "<p>Eigene Stärke</p>");
                 expect(power.effects.contents).to.have.length(1);
+            })
+        );
+
+        it(
+            "keeps the chosen specialization on a matching general mastery and its selectable bonus",
+            withActor(async (actor) => {
+                const name = mastery.name + " (Nebel)";
+                const source = JSON.stringify({
+                    ...character,
+                    powers: [],
+                    skills: character.skills.map((skill) => ({
+                        ...skill,
+                        masterships: [{ ...mastery, name, shortDescription: "Kurz" }],
+                    })),
+                });
+                await actor.importFromJSON(source, false);
+                const template = {
+                    type: "mastery",
+                    system: { skill: "watermagic", level: 1, description: "<p>Bonus</p>" },
+                };
+                await using _wrong = await createItemFixture({ ...template, name: mastery.name + " (Schwelle 2)" });
+                await using _other = await createItemFixture({ ...template, name: mastery.name + " (Eis)" });
+                await using entry = await createItemFixture({ ...template, name: mastery.name + " (Schwelle 1)" });
+                const rawFragment = `watermagic emphasis="${mastery.name}" +3`;
+                const attributes = { name: mastery.name, emphasis: mastery.name, type: "innate" } as const;
+                const modifier = Modifier.create("watermagic", of(3), attributes, true);
+                await entry.item.createEmbeddedDocuments("ActiveEffect", [
+                    buildScalarEffectData(
+                        [{ modifier, rawFragment, implementation: Modifier.key }],
+                        entry.item.uuid,
+                        rawFragment,
+                        "modifier"
+                    ),
+                ]);
+
+                await actor.importFromJSON(source, true);
+                await actor.importFromJSON(source, true);
+
+                const items = actor.items.filter((item) => item.name === name);
+                expect(items).to.have.length(2);
+                const water = items.find(
+                    (item) => item.system instanceof MasteryDataModel && item.system.skill === "watermagic"
+                )!;
+                expect(water.system).to.have.property("description", "<p>Bonus</p>");
+                expect(items.find((item) => item !== water)!.system).to.have.property("description", "Kurz");
+                expect(water.effects.contents).to.have.length(1);
+                expect(water.effects.contents[0].getFlag("splittermond", "rawInput")).to.equal(
+                    `watermagic emphasis="${name}" +3`
+                );
+                const bonuses = actor.modifier.getForId("watermagic").selectable().getModifiers();
+                expect(bonuses.map((mod) => mod.attributes.name)).to.include(name);
+                expect(entry.item.effects.contents[0].getFlag("splittermond", "rawInput")).to.equal(rawFragment);
+            })
+        );
+
+        it(
+            "uses an explicit strength placeholder only when unique and behind a specific compendium entry",
+            withActor(async (actor) => {
+                const names = ["Quench Kind des Winterwinds", "Quench Kind des Nordwinds", "Quench Kind des Mondes"];
+                const data = JSON.stringify({
+                    ...character,
+                    skills: [],
+                    powers: names.map((name) => ({ ...strength, name, shortDescription: "Kurz" })),
+                });
+                const entry = (name: string, description: string) => ({
+                    type: "strength",
+                    name,
+                    system: { description },
+                });
+                await using pack = await createItemPackFixture();
+                {
+                    await using exact = await createItemFixture(entry(names[1] + " (1)", "Genau"));
+                    await pack.pack.importDocument(exact.item);
+                }
+                await using _general = await createItemFixture(entry("Quench Kind des ...winds (1*)", "Wind"));
+                await using other = await createItemFixture(entry("Quench Kind …winds", "Andere"));
+
+                await actor.importFromJSON(data, false);
+                const descriptions = () =>
+                    names.map((name) => {
+                        const item = actor.items.find((item) => item.name === name)!;
+                        return "description" in item.system && item.system.description;
+                    });
+                expect(descriptions()).to.deep.equal(["Kurz", "Genau", "Kurz"]);
+
+                await other.item.update({ name: "Quench Kind des …des" });
+                await actor.importFromJSON(data, true);
+                expect(descriptions()).to.deep.equal(["Wind", "Genau", "Andere"]);
             })
         );
 

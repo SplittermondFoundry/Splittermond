@@ -932,7 +932,7 @@
             "spellValidation": {
                 "nameUnknown": "Unbekannter Zauber",
                 "incomplete": "Unvollständiger Genesis-Zauber",
-                "explanation": "Im Export können Angaben fehlen, etwa aufgrund einer fehlenden Genesis-Lizenz. Bitte ergänze die folgenden Angaben unter „Eigenschaften“, bevor du den Zauber verwendest.",
+                "explanation": "Bitte ergänze die folgenden Angaben unter „Eigenschaften“, bevor du den Zauber verwendest.",
                 "invalidSkillLevel": "Gültigen Zaubergrad eintragen.",
                 "invalidFocusCosts": "Gültige Fokuskosten eintragen.",
                 "missingDuration": "Zauberdauer eintragen.",

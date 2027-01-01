@@ -38,8 +38,29 @@ function candidateName(type: string, name: string) {
     return { full, base, threshold };
 }
 
-function masteryPriority(system: MasteryDataModel, skill: string, level: number) {
-    const sameLevel = !system.level || system.level === level;
+function masteryBase(name: string) {
+    return /^(.+) \([^()]+\)$/.exec(name)?.[1];
+}
+
+export function generalMasteryName(name: string, template: SplittermondItem) {
+    const base = masteryBase(name);
+    return base && nameKey("mastery", base) === candidateName(template.type, template.name).base ? base : undefined;
+}
+
+function strengthPlaceholder(base: string, key: string) {
+    const parts = base.split(/\.\.\.|…/);
+    if (parts.length !== 2) return false;
+    const [prefix, suffix] = parts;
+    return (
+        prefix !== "strength|" &&
+        key.startsWith(prefix) &&
+        key.endsWith(suffix) &&
+        key.length > prefix.length + suffix.length
+    );
+}
+
+function masteryPriority(system: MasteryDataModel, skill: string, level: number, requireLevel: boolean) {
+    const sameLevel = (!requireLevel && !system.level) || system.level === level;
     if (system.skill === skill) return sameLevel ? 3 : 0;
     if (!system.availableIn?.trim()) return !system.skill && sameLevel ? 1 : 0;
     const options = parseAvailableIn(system.availableIn, [...splittermond.skillGroups.all]);
@@ -54,7 +75,7 @@ export function traitSystem(item?: SplittermondItem) {
     return system instanceof MasteryDataModel || system instanceof StrengthDataModel ? system : undefined;
 }
 
-function templatePriority(item: SplittermondItem, request: Request) {
+function templatePriority(item: SplittermondItem, request: Request, requireLevel = false) {
     if (request.type === "spell") {
         if (!(item instanceof SplittermondSpellItem) || item.incomplete) return 0;
         const templateId = item.genesisSpell?.id;
@@ -70,7 +91,7 @@ function templatePriority(item: SplittermondItem, request: Request) {
     }
     if (request.type !== "mastery" || !(useful || system.isGrandmaster || system.isManeuver || system.availableIn))
         return 0;
-    return masteryPriority(system, request.system.skill, request.system.level);
+    return masteryPriority(system, request.system.skill, request.system.level, requireLevel);
 }
 
 // An owned mastery belongs to its chosen skill, even if its template lists other skills.
@@ -86,7 +107,8 @@ export function existingTrait(items: readonly SplittermondItem[], trait: Importe
 function bestMatches(
     items: readonly SplittermondItem[],
     request: ImportedTrait | ImportedSpell,
-    priority: (item: SplittermondItem) => number
+    priority: (item: SplittermondItem, requireLevel: boolean) => number,
+    general = false
 ) {
     const key = nameKey(request.type, request.name);
     const best: SplittermondItem[] = [];
@@ -94,10 +116,11 @@ function bestMatches(
     for (const item of items) {
         if (item.type !== request.type) continue;
         const { full, base, threshold } = candidateName(item.type, item.name);
-        if (full !== key && base !== key) continue;
+        if (!general && full !== key && base !== key) continue;
+        if (general && request.type === "strength" && !strengthPlaceholder(base, key)) continue;
         if (request.type === "mastery" && threshold !== undefined && threshold !== request.system.level) continue;
-        const tier = priority(item);
-        if (!tier) continue;
+        const tier = priority(item, general && threshold === undefined);
+        if (!tier || (general && request.type === "mastery" && tier < 2)) continue;
         const rank = tier * 2 + Number(full === key);
         if (rank < highest) continue;
         if (rank > highest) best.length = 0;
@@ -109,38 +132,55 @@ function bestMatches(
 
 export async function itemLibrary(requests: Request[]) {
     const library: ItemLibrary = new Map();
-    const candidates = new Map<string, SplittermondItem[]>();
+    type Sources = { world: SplittermondItem[]; packs: SplittermondItem[] };
+    const candidates = new Map<string, Sources>();
+    const placeholders: Sources = { world: [], packs: [] };
+    const strengths: string[] = [];
     for (const request of requests) {
-        if (request.name.trim()) candidates.set(nameKey(request.type, request.name), []);
+        if (!request.name.trim()) continue;
+        const key = nameKey(request.type, request.name);
+        candidates.set(key, { world: [], packs: [] });
+        if (request.type === "strength") strengths.push(key);
+        const base = request.type === "mastery" && masteryBase(key);
+        if (base) candidates.set(base, { world: [], packs: [] });
     }
 
     function lookup(type: string, name: string) {
         const { full, base } = candidateName(type, name);
-        return candidates.get(full) ?? candidates.get(base);
+        const exact = candidates.get(full) ?? candidates.get(base);
+        if (exact || type !== "strength" || !/\.\.\.|…/.test(base)) return exact;
+        return strengths.some((key) => strengthPlaceholder(base, key)) ? placeholders : undefined;
     }
 
-    function collect(item: FoundryDocument | null) {
+    function collect(item: FoundryDocument | null, source: keyof Sources) {
         if (!(item instanceof SplittermondItem)) return;
         const matches = lookup(item.type, item.name);
-        if (matches && item.visible && item.testUserPermission(foundryApi.currentUser, "OBSERVER")) matches.push(item);
+        if (matches && item.visible && item.testUserPermission(foundryApi.currentUser, "OBSERVER"))
+            matches[source].push(item);
     }
+    if (!candidates.size) return library;
+    foundryApi.collections.items.forEach((item) => collect(item, "world"));
+    const packs = foundryApi.collections.packs.filter((pack) => pack.documentName === "Item" && pack.visible);
+    await Promise.all(packs.map(loadPack));
 
-    function resolve() {
-        for (const request of requests) {
-            const items = candidates.get(nameKey(request.type, request.name));
-            if (!items?.length) continue;
-            const matches = bestMatches(items, request, (item) => templatePriority(item, request));
-            if (matches.length) library.set(request, [...(library.get(request) ?? []), matches]);
+    for (const request of requests) {
+        const key = nameKey(request.type, request.name);
+        function groups(sources: Sources | undefined, general = false) {
+            if (!sources) return [];
+            const priority = (item: SplittermondItem, requireLevel: boolean) =>
+                templatePriority(item, request, requireLevel);
+            return [sources.world, sources.packs]
+                .map((items) => bestMatches(items, request, priority, general))
+                .filter((group) => group.length);
         }
-        for (const items of candidates.values()) items.length = 0;
-    }
-
-    if (candidates.size) {
-        foundryApi.collections.items.forEach(collect);
-        resolve();
-        const packs = foundryApi.collections.packs.filter((pack) => pack.documentName === "Item" && pack.visible);
-        await Promise.all(packs.map(loadPack));
-        resolve();
+        // A specific compendium entry takes precedence over a general world template.
+        let matches = groups(candidates.get(key));
+        if (!matches.length && request.type === "strength") matches = groups(placeholders, true);
+        if (!matches.length && request.type === "mastery") {
+            const base = masteryBase(key);
+            if (base) matches = groups(candidates.get(base), true);
+        }
+        if (matches.length) library.set(request, matches);
     }
 
     async function loadPack(pack: foundry.documents.collections.CompendiumCollection) {
@@ -148,7 +188,7 @@ export async function itemLibrary(requests: Request[]) {
             const index = await pack.getIndex();
             for (const { type, name, uuid } of index) {
                 if (typeof type !== "string" || typeof name !== "string" || typeof uuid !== "string") continue;
-                if (lookup(type, name)) collect(await foundryApi.utils.fromUUID(uuid));
+                if (lookup(type, name)) collect(await foundryApi.utils.fromUUID(uuid), "packs");
             }
         } catch (error) {
             console.warn("Splittermond | Failed to look up items in", pack.title, error);

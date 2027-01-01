@@ -7,9 +7,9 @@
 
 ### Fixes
 
-- Der Genesis-Import ergänzt fehlende Zauberdaten aus der Weltbibliothek und danach aus Kompendien. Schule und Grad bleiben erhalten, auch bei Reliktzaubern auf Arkane Kunde. Unvollständige Zauber zeigen an, welche Angaben fehlen.
+- Der Genesis-Import ergänzt fehlende Zauberdaten aus der Weltbibliothek und danach aus Kompendien. Schule und Grad bleiben erhalten, auch bei Reliktzaubern auf Arkane Kunde. Gleichlautende Beschreibungen werden auch bei unterschiedlicher Formatierung übernommen. Unvollständige Zauber zeigen die fehlenden Angaben an.
 - Beim Aktualisieren bleiben gleichnamige Zauber verschiedener Schulen getrennt. Der Import schützt manuelle Ergänzungen bei unvollständigen Zaubern, erhält die Auswahl der Erfolgsgradoptionen und warnt vor Datenverlust beim Überschreiben. Tippfehler im Zauberbogen ändern die bisherige Zauberdauer nicht.
-- Der Import erkennt Stärken und Meisterschaften auch mit Kosten oder Schwellen in Klammern und ergänzt sie aus passenden Vorlagen. Volltexte ersetzen unveränderte Kurztexte. Beim Aktualisieren stellt der Import zurückgesetzte Eigenschaften, gelöschte Modifikatoren und entfernte Vorlageneffekte nicht wieder her. Mehrdeutige Zuordnungen werden gemeldet.
+- Der Import erkennt Stärken und Meisterschaften auch mit Kosten oder Schwellen in Klammern und nutzt bei fehlenden spezifischen Einträgen eindeutige Platzhalter für Stärken und passende allgemeine Meisterschaften. Volltexte ersetzen unveränderte Kurztexte. Beim Aktualisieren stellt der Import zurückgesetzte Eigenschaften, gelöschte Modifikatoren und entfernte Vorlageneffekte nicht wieder her. Mehrdeutige Zuordnungen werden gemeldet.
 - Beim Aktualisieren eines Charakters aus Genesis wird die Anzahl vorhandener Ausrüstungsgegenstände übernommen. Neue Stärken und Meisterschaften erhalten ihren Kompendiumseffekt nur einmal.
 - Leere Bereiche der Token-Aktionsleiste lassen Mausaktionen auf der darunterliegenden Spielfläche zu.
 - Der Tickzuschlag wird jetzt auch beim Auslösen von Zaubern und Fernkampfangriffen berücksichtigt.

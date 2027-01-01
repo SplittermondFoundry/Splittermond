@@ -146,6 +146,21 @@ async function updateItems(actor: SplittermondActor, items: ImportedItem[]) {
     return created.map((item) => actor.items.get(item.id)).filter((item) => item !== undefined);
 }
 
+function specializeEffect(data: EffectDataObject, base: string, name: string) {
+    for (const { attributes, selectable } of data.system?.modifiers ?? []) {
+        const label = attributes.emphasis;
+        if (!selectable || typeof label !== "string" || label.toLowerCase() !== base.toLowerCase()) continue;
+        attributes.emphasis = name;
+        if (attributes.name === label) attributes.name = name;
+        const flags = data.flags?.splittermond;
+        if (flags?.rawInput) {
+            const input = flags.rawInput;
+            flags.rawInput = input.replace(`emphasis="${label}"`, () => `emphasis="${name}"`);
+            if (data.name === input) data.name = flags.rawInput;
+        }
+    }
+}
+
 async function applyEffects(
     items: readonly SplittermondItem[],
     assignments: ReturnType<typeof prepareTraits>,
@@ -156,7 +171,9 @@ async function applyEffects(
         if (!assignment) continue;
         if ("effects" in assignment) {
             const effects = assignment.effects.map((effect) => {
-                const { name, img, system, flags }: EffectDataObject = effect.toObject();
+                const data: EffectDataObject = effect.toObject();
+                if (assignment.base) specializeEffect(data, assignment.base, item.name);
+                const { name, img, system, flags } = data;
                 return {
                     name,
                     img,

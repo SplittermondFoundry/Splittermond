@@ -22,7 +22,7 @@
             "spellValidation": {
                 "nameUnknown": "Unknown spell",
                 "incomplete": "Incomplete Genesis spell",
-                "explanation": "Some exports omit details, for example when a Genesis license is missing. Complete the following fields under Properties before casting this spell.",
+                "explanation": "Complete the following fields under Properties before casting this spell.",
                 "invalidSkillLevel": "Enter a valid spell level.",
                 "invalidFocusCosts": "Enter valid focus costs.",
                 "missingDuration": "Enter a casting time.",
