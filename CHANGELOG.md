@@ -2,6 +2,7 @@
 
 ### Fixes
 
+- Beim NSC-Import werden Waffen aus der Angriffstabelle nicht mehr zusätzlich als Ausrüstung angelegt, wenn sie auch in der Beute stehen.
 - Leere Bereiche der Token-Aktionsleiste lassen Mausaktionen auf der darunterliegenden Spielfläche zu.
 - Der Tickzuschlag wird jetzt auch beim Auslösen von Zaubern und Fernkampfangriffen berücksichtigt.
   Zauber ohne verkürzbare Auslösezeit bieten ebenfalls die Tick-Abrechnung an; die Verkürzung bleibt auf zwei Ticks begrenzt.

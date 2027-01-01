@@ -532,7 +532,27 @@ export async function importNpc(rawData: string) {
         }
     }
 
+    actorData.items = removeDuplicateWeaponLoot(actorData.items);
     return actorCreator.createNpc(actorData, { renderSheet: true });
+}
+
+function removeDuplicateWeaponLoot(items: PartialItemData<SplittermondItemDataModelType>[]) {
+    const normalizeName = (name: string) => name.trim().replace(/\s+/g, " ").toLowerCase();
+    const weaponCounts = new Map<string, number>();
+    for (const item of items) {
+        if (item.type !== "weapon") continue;
+        const name = normalizeName(item.name);
+        weaponCounts.set(name, (weaponCounts.get(name) ?? 0) + 1);
+    }
+
+    return items.filter((item) => {
+        if (item.type !== "equipment") return true;
+        const name = normalizeName(item.name);
+        const count = weaponCounts.get(name);
+        if (!count) return true;
+        weaponCounts.set(name, count - 1);
+        return false;
+    });
 }
 
 function isNoFightingSkill(skill: SplittermondSkill): skill is Exclude<SplittermondSkill, SplittermondFightingSkill> {

@@ -203,22 +203,5 @@ export const expected = {
             system: {},
             type: "npcfeature",
         },
-        {
-            name: "Kriegshammer",
-            system: {
-                description: "18 Lunare",
-                availability: null,
-                complexity: "U",
-                damageLevel: null,
-                durability: null,
-                hardness: null,
-                price: "18 L",
-                quality: 0,
-                quantity: 1,
-                sufferedDamage: null,
-                weight: 0,
-            },
-            type: "equipment",
-        },
     ],
 };

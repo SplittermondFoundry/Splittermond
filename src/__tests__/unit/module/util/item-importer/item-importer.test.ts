@@ -18,6 +18,11 @@ import { foundryApi } from "module/api/foundryApi";
 import { initLocalizer } from "./poorMansLocalizer";
 import SplittermondCompendium from "../../../../../module/util/compendium";
 import { clearAvailabilityParserCache } from "module/item/availabilityParser";
+import type { SplittermondItemDataModelType } from "module/item";
+import type { PartialItemData } from "module/util/item-importer/types";
+
+type ImportedItem = PartialItemData<SplittermondItemDataModelType>;
+type CompendiumItem = { toObject(): ImportedItem };
 
 global.ClipboardEvent = class {
     constructor(private text: string) {}
@@ -28,6 +33,7 @@ global.ClipboardEvent = class {
 } as any;
 describe("ItemImporter", () => {
     let sandbox: SinonSandbox;
+    let findItem: SinonStub<Parameters<typeof SplittermondCompendium.findItem>, Promise<CompendiumItem | null>>;
     beforeEach(() => {
         sandbox = sinon.createSandbox();
         clearAvailabilityParserCache();
@@ -35,7 +41,8 @@ describe("ItemImporter", () => {
         sandbox.stub(foundryApi, "format").callsFake(initLocalizer());
         sandbox.stub(foundryApi, "informUser");
         sandbox.stub(foundryApi, "warnUser");
-        sandbox.stub(SplittermondCompendium, "findItem").callsFake((type, name) => {
+        findItem = sandbox.stub(SplittermondCompendium, "findItem");
+        findItem.callsFake((type, name) => {
             if (name === "Körper") {
                 return Promise.resolve(null);
             }
@@ -128,9 +135,11 @@ describe("ItemImporter", () => {
         });
 
         describe("Npc imports", () => {
-            let npcCreationStub: SinonStub;
+            type ImportedNpc = Parameters<typeof actorCreator.createNpc>[0] & { items: ImportedItem[] };
+            type NpcCreator = { createNpc(data: ImportedNpc): ReturnType<typeof actorCreator.createNpc> };
+            let npcCreationStub: sinon.SinonStubbedMember<NpcCreator["createNpc"]>;
             beforeEach(() => {
-                npcCreationStub = sandbox.stub(actorCreator, "createNpc").returns(Promise.resolve({} as any));
+                npcCreationStub = sandbox.stub<NpcCreator, "createNpc">(actorCreator, "createNpc");
                 sandbox.stub(foundryApi, "reportError").callsFake(() => {});
                 sandbox.stub(ItemImporter, "_folderDialog").returns(Promise.resolve("folderId"));
                 sandbox.stub(ItemImporter, "_skillDialog").returns(Promise.resolve("fightmagic"));
@@ -147,6 +156,93 @@ describe("ItemImporter", () => {
                     expect(npcCreationStub.lastCall.args[0].system).to.deep.equal(resource.expected.system);
                     expect(npcCreationStub.lastCall.args[0].items).to.deep.equal(resource.expected.items);
                 });
+            });
+
+            const npc = `Jäger
+AUS BEW INT KON MYS STÄ VER WIL
+1 4 3 2 1 3 3 2
+Fertigkeiten: Athletik 12`;
+            const weapons = `Waffen Wert Schaden WGS Reichw. INI Merkmale
+Kurzbogen 11 1W10+1 5 Ticks 20 m 7-1W6 Zweihändig
+Speer 9 1W6+4 8 Ticks – 7-1W6 Scharf 2`;
+            const loot = "Beute: Kurzbogen (8 L), Seil (2 L), Speer (8 L)";
+
+            function importedItems() {
+                return npcCreationStub.lastCall.args[0].items.map(({ type, name }) => [type, name]);
+            }
+
+            it("keeps ordinary loot alongside weapons listed in both sections", async () => {
+                await ItemImporter.pasteEventhandler(new ClipboardEvent(`${npc}\n${weapons}\n${loot}`));
+
+                expect(importedItems()).to.deep.equal([
+                    ["weapon", "Kurzbogen"],
+                    ["weapon", "Speer"],
+                    ["equipment", "Seil"],
+                ]);
+                expect(npcCreationStub.lastCall.args[0].items[2].system).to.include({ price: "2 L", quantity: 1 });
+            });
+
+            it("keeps loot when the weapon lookup only produces NPC attacks", async () => {
+                findItem.withArgs("weapon").resolves(null);
+
+                await ItemImporter.pasteEventhandler(new ClipboardEvent(`${npc}\n${weapons}\n${loot}`));
+
+                expect(importedItems()).to.deep.equal([
+                    ["npcattack", "Kurzbogen"],
+                    ["npcattack", "Speer"],
+                    ["equipment", "Kurzbogen"],
+                    ["equipment", "Seil"],
+                    ["equipment", "Speer"],
+                ]);
+            });
+
+            it("matches only actual weapons even when loot precedes the weapon table", async () => {
+                findItem.withArgs("weapon", "Speer").resolves(null);
+
+                await ItemImporter.pasteEventhandler(new ClipboardEvent(`${npc}\n${loot}\n${weapons}`));
+
+                expect(importedItems()).to.deep.equal([
+                    ["equipment", "Seil"],
+                    ["equipment", "Speer"],
+                    ["weapon", "Kurzbogen"],
+                    ["npcattack", "Speer"],
+                ]);
+            });
+
+            it("matches the full name of the retrieved weapon ignoring case and repeated whitespace", async () => {
+                findItem.withArgs("weapon", "Speer").resolves({
+                    toObject: () => ({ type: "weapon", name: "Speer der Jagd", system: { price: "15 L" } }),
+                });
+                const text = `${npc}
+Waffen Wert Schaden WGS INI Merkmale
+Speer 9 1W6+4 8 Ticks 7-1W6 Scharf 2
+Beute: Speer (8 L), Speer der Jagdgilde (12 L), SPEER   der Jagd (8 L)`;
+
+                await ItemImporter.pasteEventhandler(new ClipboardEvent(text));
+
+                expect(importedItems()).to.deep.equal([
+                    ["weapon", "Speer der Jagd"],
+                    ["equipment", "Speer"],
+                    ["equipment", "Speer der Jagdgilde"],
+                ]);
+                expect(npcCreationStub.lastCall.args[0].items[0].system).to.include({ price: "15 L", damage: "1W6+4" });
+            });
+
+            it("removes only one matching loot entry per imported weapon", async () => {
+                const text = `${npc}
+${weapons}
+Speer 10 1W6+5 8 Ticks – 7-1W6 Scharf 2
+Beute: Speer (8 L), Speer (8 L), Speer (3 L)`;
+
+                await ItemImporter.pasteEventhandler(new ClipboardEvent(text));
+
+                expect(importedItems()).to.deep.equal([
+                    ["weapon", "Kurzbogen"],
+                    ["weapon", "Speer"],
+                    ["weapon", "Speer"],
+                    ["equipment", "Speer"],
+                ]);
+                expect(npcCreationStub.lastCall.args[0].items[3].system).to.include({ price: "3 L" });
             });
         });
     });
