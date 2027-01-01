@@ -1748,6 +1748,41 @@ export function actorTest(context: QuenchBatchContext) {
             })
         );
 
+        const exactMastery = { type: "mastery", name: senses.name };
+        const wrongThreshold = {
+            ...exactMastery,
+            system: { skill: "perception", availableIn: "perception 2, nature 1", description: "Andere Schwelle" },
+        };
+
+        it(
+            "rejects an exact mastery name when the selected skill only lists a different threshold",
+            withActor(async (actor) => {
+                await using _wrong = await createItemFixture(wrongThreshold);
+
+                await actor.importFromJSON(specialized, false);
+
+                const item = actor.items.find((i) => i.name === senses.name)!;
+                expect(item.system).to.deep.include({ description: "Kurz", level: 1 });
+            })
+        );
+
+        it(
+            "resolves same-name mastery templates by the listed threshold on reimport",
+            withActor(async (actor) => {
+                await actor.importFromJSON(specialized, false);
+                const item = actor.items.find((i) => i.name === senses.name)!;
+                await using _wrong = await createItemFixture(wrongThreshold);
+                await using _right = await createItemFixture({
+                    ...exactMastery,
+                    system: { skill: "perception", availableIn: "perception 1", description: "Treffer" },
+                });
+
+                await actor.importFromJSON(specialized, true);
+
+                expect(item.system).to.deep.include({ description: "Treffer", skill: "perception", level: 1 });
+            })
+        );
+
         it(
             "uses an explicit strength placeholder only when unique and behind a specific compendium entry",
             withActor(async (actor) => {

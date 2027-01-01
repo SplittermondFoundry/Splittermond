@@ -3,7 +3,6 @@ import SplittermondItem from "module/item/item";
 import SplittermondSpellItem from "module/item/spell";
 import { StrengthDataModel } from "module/item/dataModel/StrengthDataModel";
 import { MasteryDataModel } from "module/item/dataModel/MasteryDataModel";
-import { splittermond } from "module/config";
 import { parseAvailableIn } from "../sheets/parseAvailableIn";
 import type { ImportedSpell } from "./spellImport";
 import type { TraitRequest, ImportedTrait } from "./characterImport";
@@ -60,18 +59,19 @@ function strengthPlaceholder(base: string, key: string) {
 }
 
 function masteryPriority(system: MasteryDataModel, skill: string, level: number, requireLevel: boolean) {
-    const sameLevel = (!requireLevel && !system.level) || system.level === level;
     const direct = system.skill === skill;
-    // A general mastery may specify its threshold only in the availability list.
-    if (direct && sameLevel) return 3;
-    if (direct && system.level) return 0;
-    if (!system.availableIn?.trim()) return !system.skill && sameLevel ? 1 : 0;
-    const options = parseAvailableIn(system.availableIn, [...splittermond.skillGroups.all]);
-    const listed = options.some(
-        (option) => option.skill === skill && (option.level === null ? sameLevel : option.level === level)
-    );
-    if (!listed) return 0;
-    return direct ? 3 : 2;
+    if (direct && system.level && system.level !== level) return 0;
+
+    // Even an exact name can have different thresholds for different skills.
+    const listed = parseAvailableIn(system.availableIn ?? "", [skill]);
+    const levels = listed.filter((option) => option.level !== null);
+    const sameLevel = levels.length
+        ? levels.some((option) => option.level === level)
+        : system.level === level || (!system.level && !requireLevel);
+    if (!sameLevel) return 0;
+    if (direct) return 3;
+    if (listed.length) return 2;
+    return !system.skill && !system.availableIn?.trim() ? 1 : 0;
 }
 
 export function traitSystem(item?: SplittermondItem) {
