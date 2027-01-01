@@ -167,7 +167,8 @@ async function applyEffects(
                     flags: { splittermond: { rawInput: flags?.splittermond?.rawInput } },
                 };
             });
-            await item.createEmbeddedDocuments("ActiveEffect", effects);
+            const created = await item.createEmbeddedDocuments("ActiveEffect", effects);
+            if (created.length) await item.update({ "flags.splittermond.genesisTrait.effects": true });
             continue;
         }
         // Item._onCreate handles matching names when creating embedded documents directly.

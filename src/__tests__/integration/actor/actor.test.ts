@@ -1351,6 +1351,82 @@ export function actorTest(context: QuenchBatchContext) {
         );
 
         it(
+            "upgrades the recorded fallback when a later export omits the short text, preserving edits",
+            withActor(async (actor) => {
+                const initial = { ...mastery, shortDescription: "Kurz" };
+                const data = (entry: typeof mastery) =>
+                    JSON.stringify({
+                        ...character,
+                        powers: [],
+                        skills: character.skills.map((skill) => ({ ...skill, masterships: [entry] })),
+                    });
+                await actor.importFromJSON(data(initial), false);
+                const [unchanged, edited] = actor.items.filter((i) => i.type === "mastery");
+                expect(unchanged.system).to.have.property("description", "Kurz");
+                await edited.update({ "system.description": "Notiz" });
+
+                await actor.importFromJSON(data({ ...mastery, longDescription: "Volltext" }), true);
+
+                expect(unchanged.system).to.have.property("description", "Volltext");
+                expect(edited.system).to.have.property("description", "Notiz");
+                await actor.importFromJSON(data(initial), true);
+                expect(unchanged.system).to.have.property("description", "Volltext");
+            })
+        );
+
+        it(
+            "keeps a removed template modifier cleared on subsequent imports",
+            withActor(async (actor) => {
+                const power = { ...strength, id: "custom", longDescription: "Text", count: 1 };
+                const data = JSON.stringify({ ...character, powers: [power], skills: [] });
+                await using _template = await createItemFixture({
+                    name: strength.name,
+                    type: "strength",
+                    system: { modifier: "nature +1" },
+                });
+                const bonus = () =>
+                    actor.modifier.getForId("nature").getModifiers().asProperty().summed().calculateSync();
+                await actor.importFromJSON(data, false);
+                const item = actor.items.find((i) => i.type === "strength")!;
+                expect(bonus()).to.equal(1);
+                await item.update({ "system.modifier": "" });
+                expect(bonus()).to.equal(0);
+
+                await actor.importFromJSON(data, true);
+
+                expect(item.system).to.have.property("modifier", "");
+                expect(bonus()).to.equal(0);
+            })
+        );
+
+        it(
+            "keeps a disabled template effect disabled and respects its subsequent deletion",
+            withActor(async (actor) => {
+                const data = JSON.stringify({ ...character, powers: [], skills: [character.skills[0]] });
+                await actor.importFromJSON(data, true);
+                const item = actor.items.find((i) => i.type === "mastery")!;
+                await using entry = await createItemFixture({
+                    name: mastery.name,
+                    type: "mastery",
+                    system: { skill: character.skills[0].id },
+                });
+                await entry.item.createEmbeddedDocuments("ActiveEffect", [
+                    { name: "Test", type: "modifier", transfer: true },
+                ]);
+                await actor.importFromJSON(data, true);
+                const [effect] = item.effects.contents;
+                await effect.update({ disabled: true });
+                await actor.importFromJSON(data, true);
+                expect(item.effects.map((e) => [e.id, e.disabled])).to.deep.equal([[effect.id, true]]);
+
+                await item.deleteEmbeddedDocuments("ActiveEffect", [effect.id]);
+                await actor.importFromJSON(data, true);
+
+                expect(item.effects.contents).to.have.length(0);
+            })
+        );
+
+        it(
             "upgrades a short description and fills missing effects on reimport without duplicating them",
             withActor(async (actor) => {
                 const power = {

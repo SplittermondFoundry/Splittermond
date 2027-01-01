@@ -28,11 +28,14 @@ export type ImportedTrait = { name: string } & (
     | { type: "strength"; system: Partial<StrengthDataModelType> & { quantity: number } }
     | { type: "mastery"; system: Partial<MasteryDataModelType> & { skill: SplittermondSkill; level: number } }
 );
+type TraitField = keyof StrengthDataModelType | keyof MasteryDataModelType;
+type TraitState = Partial<Record<TraitField | "effects", true>> & { fallback?: string | null };
+
 export type TraitRequest = ImportedTrait & {
     keys: string[];
     data: GenesisTrait;
     saved?: SplittermondItem;
-    supplied: Record<string, true>;
+    supplied: TraitState;
 };
 
 type EffectAssignment = { uuid: string; skill?: SplittermondSkill } | { effects: FoundryActiveEffect[] };
@@ -94,7 +97,7 @@ export function genesisCharacterImport(actor: SplittermondActor, data: GenesisCh
             ambiguousTraits.add(item.name);
             return;
         }
-        const supplied: Record<string, true> = {};
+        const supplied: TraitState = {};
         const pending = { ...item, flags: { splittermond: { genesisTrait: supplied } } };
         items.push(saved ? { ...pending, _id: saved.id, name: saved.name } : pending);
         traits.push({ ...item, keys, data, saved, supplied });
@@ -147,7 +150,7 @@ export function genesisCharacterImport(actor: SplittermondActor, data: GenesisCh
     return { system, items, traits, ambiguousTraits };
 }
 
-function fillTraitDetails(trait: TraitRequest, templates: SplittermondItem[]) {
+function fillTraitDetails(trait: TraitRequest, templates: SplittermondItem[], applied: object) {
     const { system, keys, data } = trait;
     const previous = traitSystem(trait.saved);
     const details = templates.map(traitSystem).filter((entry) => entry !== undefined);
@@ -155,20 +158,26 @@ function fillTraitDetails(trait: TraitRequest, templates: SplittermondItem[]) {
     const emphasis = system.modifier ? foundryApi.localize("splittermond.emphasis") : undefined;
     const hasText = (text?: string | null) => hasDescription(text, ...keys);
     const fullText = (text?: string | null) => hasText(text) && text !== short && text !== emphasis;
-    const description = details.find((entry) => fullText(entry.description))?.description;
+    const templateText = details.find((entry) => fullText(entry.description))?.description;
+    const description = hasText(system.description) ? system.description : templateText;
     const savedText = previous?.description;
-    if (fullText(savedText) && savedText !== description) {
+    // A later export can omit the short text. Only replace the fallback we actually wrote.
+    const fallback = "fallback" in applied && typeof applied.fallback === "string" ? applied.fallback : undefined;
+    const edited = fallback ? savedText !== fallback : fullText(savedText) && savedText !== templateText;
+    if (edited) {
         delete system.description;
-    } else if (!hasText(system.description)) {
-        if (description) system.description = description;
-        else if (hasText(short)) system.description = short;
-        else if (emphasis) system.description = emphasis;
-        else if (savedText) delete system.description;
+    } else if (description) {
+        system.description = description;
+        if (fallback) trait.supplied.fallback = null;
+    } else {
+        const replacement = hasText(short) ? short : emphasis;
+        if (replacement) {
+            system.description = replacement;
+            trait.supplied.fallback = replacement;
+        } else if (savedText) delete system.description;
     }
     // A user can deliberately restore the schema default. Fill each property only once.
-    const applied = trait.saved?.getFlag("splittermond", "genesisTrait");
-    const supplied = (key: string) =>
-        key in trait.supplied || (applied !== null && typeof applied === "object" && key in applied);
+    const supplied = (key: TraitField) => key in trait.supplied || key in applied;
     const page = data.page?.trim() || details.find((entry) => entry.source?.trim())?.source;
     if (!previous?.source && page && !supplied("source")) {
         system.source = page;
@@ -178,11 +187,11 @@ function fillTraitDetails(trait: TraitRequest, templates: SplittermondItem[]) {
     function isDefault(key: string, value: unknown) {
         return !value || (key === "level" && value === 1);
     }
-    function fill<T extends object>(
+    function fill<T extends object, K extends keyof T & TraitField>(
         target: Partial<T>,
         saved: T | undefined,
         template: T,
-        fields: (keyof T & string)[]
+        fields: K[]
     ) {
         for (const key of fields) {
             if (supplied(key) || !isDefault(key, saved?.[key]) || isDefault(key, template[key])) continue;
@@ -192,20 +201,19 @@ function fillTraitDetails(trait: TraitRequest, templates: SplittermondItem[]) {
     }
     for (const entry of details) {
         if (entry instanceof StrengthDataModel && trait.type === "strength") {
-            fill<StrengthDataModelType>(
-                trait.system,
-                previous instanceof StrengthDataModel ? previous : undefined,
-                entry,
-                ["level", "multiSelectable", "onCreationOnly", "origin"]
-            );
+            fill(trait.system, previous instanceof StrengthDataModel ? previous : undefined, entry, [
+                "level",
+                "multiSelectable",
+                "onCreationOnly",
+                "origin",
+            ]);
         }
         if (entry instanceof MasteryDataModel && trait.type === "mastery") {
-            fill<MasteryDataModelType>(
-                trait.system,
-                previous instanceof MasteryDataModel ? previous : undefined,
-                entry,
-                ["isGrandmaster", "isManeuver", "availableIn"]
-            );
+            fill(trait.system, previous instanceof MasteryDataModel ? previous : undefined, entry, [
+                "isGrandmaster",
+                "isManeuver",
+                "availableIn",
+            ]);
         }
     }
 }
@@ -220,8 +228,15 @@ export function prepareTraits(traits: TraitRequest[], library: ItemLibrary) {
             if (group.length !== 1) break;
             templates.push(group[0]);
         }
-        fillTraitDetails(trait, templates);
-        if (saved?.effects.size || traitSystem(saved)?.modifier?.trim()) {
+        const state = saved?.getFlag("splittermond", "genesisTrait");
+        const applied = state && typeof state === "object" ? state : {};
+        fillTraitDetails(trait, templates, applied);
+        if (
+            "effects" in applied ||
+            "modifier" in applied ||
+            saved?.effects.size ||
+            traitSystem(saved)?.modifier?.trim()
+        ) {
             delete system.modifier;
             continue;
         }
@@ -231,18 +246,21 @@ export function prepareTraits(traits: TraitRequest[], library: ItemLibrary) {
             if (!saved) assignments.set(itemKey(trait), { uuid, skill });
             continue;
         }
-        if (system.modifier) continue;
         // Keep modifiers and transferable effects together and bound to their own skill.
         for (const template of templates) {
+            if (system.modifier) break;
             const details = traitSystem(template);
             if (!details || (details instanceof MasteryDataModel && details.skill && details.skill !== skill)) continue;
             const effects = template.effects.filter(
                 (effect) => effect.type === "modifier" && effect.transfer && !effect.disabled
             );
             if (details.modifier?.trim()) system.modifier = details.modifier;
-            if (effects.length) assignments.set(saved?.id ?? itemKey(trait), { effects });
-            if (system.modifier || effects.length) break;
+            if (effects.length) {
+                assignments.set(saved?.id ?? itemKey(trait), { effects });
+                break;
+            }
         }
+        if (system.modifier) trait.supplied.modifier = true;
     }
     return assignments;
 }
