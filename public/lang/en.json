@@ -13,6 +13,7 @@
             "castDurationParsingFailure": "“{input}” is not a valid casting time. Enter a value such as 7 T or 2 min."
         },
         "genesisImport": {
+            "ambiguousTraits": "The Genesis import could not uniquely match “{names}”. The affected strengths and masteries were left unchanged.",
             "ambiguousSpells": "The Genesis import could not uniquely match “{names}”. The affected spells were left unchanged.",
             "overwriteWarning": "Overwriting can remove existing spells or details you have added. The export omits spells, school assignments or individual details. Updating keeps your selected degree of success options and existing details of incomplete entries.",
             "overwriteAnyway": "Overwrite anyway",

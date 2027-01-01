@@ -5,7 +5,7 @@ import { MasteryDataModel } from "module/item/dataModel/MasteryDataModel";
 import { splittermond } from "module/config";
 import { parseAvailableIn } from "../sheets/parseAvailableIn";
 import type { ImportedSpell } from "./spellImport";
-import type { DescriptionRequest } from "./characterImport";
+import type { DescriptionRequest, ImportedTrait } from "./characterImport";
 
 type Request = ImportedSpell | DescriptionRequest;
 export type ItemLibrary = Map<Request, SplittermondItem | null>;
@@ -22,86 +22,118 @@ export function hasDescription(text: string | null | undefined, ...keys: string[
     );
 }
 
-function templateKey(type: string, name: string) {
+function nameKey(type: string, name: string) {
     return type + "|" + name.trim().replace(/\s+/g, " ").toLowerCase();
 }
 
 // Only costs and thresholds are metadata. A specialization such as "(Eis)" belongs to the name.
-function annotation(type: string, key: string) {
-    if (type === "strength") return / \(\d\*?\)$/.exec(key);
-    if (type === "mastery") return / \(schwelle (\d)\)$/.exec(key);
-    return null;
+function candidateName(type: string, name: string) {
+    const full = nameKey(type, name);
+    const suffix =
+        type === "strength" ? / \(\d\*?\)$/.exec(full) : type === "mastery" ? / \(schwelle (\d)\)$/.exec(full) : null;
+    const base = suffix ? full.slice(0, suffix.index) : full;
+    const threshold = suffix?.[1] === undefined ? undefined : Number(suffix[1]);
+    return { full, base, threshold };
 }
 
-function compatible(item: SplittermondItem, request: Request) {
-    if (request.type === "spell") {
-        if (!(item instanceof SplittermondSpellItem) || item.incomplete) return false;
-        const templateId = item.genesisSpell?.id;
-        const id = request.flags.splittermond.genesisSpell.id;
-        return !templateId || !id || templateId === id;
-    }
-    const system = item.system;
-    if (!("description" in system) || !hasDescription(system.description, ...request.keys)) return false;
-    if (request.type === "strength") return true;
-    if (!(system instanceof MasteryDataModel)) return false;
-    const { skill, level } = request.system;
+function masteryPriority(system: MasteryDataModel, skill: string, level: number) {
     const sameLevel = !system.level || system.level === level;
-    if (system.skill === skill) return sameLevel;
-    if (!system.availableIn?.trim()) return !system.skill && sameLevel;
+    if (system.skill === skill) return sameLevel ? 3 : 0;
+    if (!system.availableIn?.trim()) return !system.skill && sameLevel ? 1 : 0;
     const options = parseAvailableIn(system.availableIn, [...splittermond.skillGroups.all]);
-    return options.some(
+    const listed = options.some(
         (option) => option.skill === skill && (option.level === null ? sameLevel : option.level === level)
     );
+    return listed ? 2 : 0;
+}
+
+function templatePriority(item: SplittermondItem, request: Request) {
+    if (request.type === "spell") {
+        if (!(item instanceof SplittermondSpellItem) || item.incomplete) return 0;
+        const templateId = item.genesisSpell?.id;
+        const id = request.flags.splittermond.genesisSpell.id;
+        return !templateId || !id || templateId === id ? 1 : 0;
+    }
+    const system = item.system;
+    if (!("description" in system) || !hasDescription(system.description, ...request.keys)) return 0;
+    if (request.type === "strength") return 1;
+    if (!(system instanceof MasteryDataModel)) return 0;
+    return masteryPriority(system, request.system.skill, request.system.level);
+}
+
+// An owned mastery belongs to its chosen skill, even if its template lists other skills.
+export function existingTrait(items: readonly SplittermondItem[], trait: ImportedTrait) {
+    return bestMatch(items, trait, (item) => {
+        if (trait.type === "strength") return 1;
+        return item.system instanceof MasteryDataModel && item.system.skill === trait.system.skill ? 1 : 0;
+    });
+}
+
+// Skill specificity comes first, then exact spelling. A tie at the best rank stays ambiguous.
+function bestMatch(
+    items: readonly SplittermondItem[],
+    request: ImportedTrait | ImportedSpell,
+    priority: (item: SplittermondItem) => number
+) {
+    const key = nameKey(request.type, request.name);
+    let best: SplittermondItem | null | undefined;
+    let highest = 0;
+    for (const item of items) {
+        if (item.type !== request.type) continue;
+        const { full, base, threshold } = candidateName(item.type, item.name);
+        if (full !== key && base !== key) continue;
+        if (request.type === "mastery" && threshold !== undefined && threshold !== request.system.level) continue;
+        const tier = priority(item);
+        if (!tier) continue;
+        const rank = tier * 2 + Number(full === key);
+        if (rank < highest) continue;
+        best = rank === highest ? null : item;
+        highest = rank;
+    }
+    return best;
 }
 
 export async function itemLibrary(requests: Request[]) {
-    const wanted = new Map<string, Request[]>();
     const library: ItemLibrary = new Map();
-    const annotated: ItemLibrary = new Map();
+    const candidates = new Map<string, SplittermondItem[]>();
     for (const request of requests) {
-        if (!request.name.trim()) continue;
-        const key = templateKey(request.type, request.name);
-        wanted.set(key, [...(wanted.get(key) ?? []), request]);
+        if (request.name.trim()) candidates.set(nameKey(request.type, request.name), []);
     }
 
-    function candidates(type: string, name: string) {
-        const key = templateKey(type, name);
-        const exact = wanted.get(key);
-        if (exact) return { requests: exact, matches: library };
-        const suffix = annotation(type, key);
-        if (!suffix) return;
-        const base = wanted.get(key.slice(0, suffix.index));
-        if (!base) return;
-        const requests =
-            type === "mastery"
-                ? base.filter((request) => request.type === "mastery" && request.system.level === Number(suffix[1]))
-                : base;
-        return requests.length ? { requests, matches: annotated } : undefined;
+    function lookup(type: string, name: string) {
+        const { full, base } = candidateName(type, name);
+        return candidates.get(full) ?? candidates.get(base);
     }
 
     function collect(item: FoundryDocument | null) {
         if (!(item instanceof SplittermondItem)) return;
-        const match = candidates(item.type, item.name);
-        if (!match || !item.visible || !item.testUserPermission(foundryApi.currentUser, "OBSERVER")) return;
-        const { requests, matches } = match;
-        for (const request of requests) {
-            if (!compatible(item, request)) continue;
-            // Only compatible templates compete. A second match makes the choice ambiguous.
-            matches.set(request, matches.has(request) ? null : item);
-        }
+        const matches = lookup(item.type, item.name);
+        if (matches && item.visible && item.testUserPermission(foundryApi.currentUser, "OBSERVER")) matches.push(item);
     }
 
-    if (wanted.size) {
-        foundryApi.collections.items.forEach(collect);
-        for (const [key, requests] of wanted) {
-            const missing = requests.filter((request) => !library.has(request) && !annotated.has(request));
-            if (missing.length) wanted.set(key, missing);
-            else wanted.delete(key);
+    function resolve() {
+        const missing = new Set<string>();
+        for (const request of requests) {
+            if (library.has(request)) continue;
+            const key = nameKey(request.type, request.name);
+            const items = candidates.get(key);
+            if (!items) continue;
+            const match = bestMatch(items, request, (item) => templatePriority(item, request));
+            if (match === undefined) missing.add(key);
+            else library.set(request, match);
         }
+        candidates.clear();
+        for (const key of missing) candidates.set(key, []);
     }
-    if (wanted.size) {
+
+    if (candidates.size) {
+        foundryApi.collections.items.forEach(collect);
+        resolve();
+    }
+    if (candidates.size) {
         const packs = foundryApi.collections.packs.filter((pack) => pack.documentName === "Item" && pack.visible);
         await Promise.all(packs.map(loadPack));
+        resolve();
     }
 
     async function loadPack(pack: foundry.documents.collections.CompendiumCollection) {
@@ -109,13 +141,12 @@ export async function itemLibrary(requests: Request[]) {
             const index = await pack.getIndex();
             for (const { type, name, uuid } of index) {
                 if (typeof type !== "string" || typeof name !== "string" || typeof uuid !== "string") continue;
-                if (candidates(type, name)) collect(await foundryApi.utils.fromUUID(uuid));
+                if (lookup(type, name)) collect(await foundryApi.utils.fromUUID(uuid));
             }
         } catch (error) {
             console.warn("Splittermond | Failed to look up items in", pack.title, error);
         }
     }
 
-    // Within each source, an exact name takes precedence even if the exact match is ambiguous.
-    return new Map([...annotated, ...library]);
+    return library;
 }

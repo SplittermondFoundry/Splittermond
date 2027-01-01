@@ -7,7 +7,7 @@ import type { SplittermondSkill } from "module/config/skillGroups";
 import type { DataModelConstructorInput, DeepPartial } from "module/api/DataModel";
 import type { SplittermondItemDataModelType } from "module/item";
 import { isMember } from "module/util/util";
-import { hasDescription } from "./itemLibrary";
+import { existingTrait, hasDescription } from "./itemLibrary";
 import { genesisBiographyImport } from "./biographyImport";
 import { genesisEquipmentImport } from "./equipmentImport";
 import type { GenesisCharacter, GenesisMastery } from "./types";
@@ -20,7 +20,7 @@ export interface ImportedItem {
     system?: DeepPartial<DataModelConstructorInput<SplittermondItemDataModelType>>;
 }
 
-type ImportedTrait = { name: string } & (
+export type ImportedTrait = { name: string } & (
     | { type: "strength"; system: { description?: string; quantity: number } }
     | { type: "mastery"; system: { description?: string; skill: SplittermondSkill; level: number; modifier?: string } }
 );
@@ -88,12 +88,17 @@ export function genesisCharacterImport(actor: SplittermondActor, data: GenesisCh
     const assignments = new Map<string, EffectAssignment>();
     const items: ImportedItem[] = [moonSign(data.moonSign, actor.items.find((item) => item.type === "moonsign")?.id)];
     const missingDescriptions: DescriptionRequest[] = [];
+    const ambiguousTraits = new Set<string>();
+    const existing = update ? actor.items.contents : [];
 
     function addTrait(item: ImportedTrait, ...keys: string[]) {
-        items.push(item);
+        const saved = existingTrait(existing, item);
+        if (saved === null) {
+            ambiguousTraits.add(item.name);
+            return;
+        }
+        items.push(saved ? { ...item, _id: saved.id, name: saved.name } : item);
         if (hasDescription(item.system.description, ...keys)) return;
-        const key = itemKey(item);
-        const saved = update ? actor.items.find((candidate) => itemKey(candidate) === key) : undefined;
         if (saved && "description" in saved.system) {
             if (saved.system.description) delete item.system.description;
             if (hasDescription(saved.system.description, ...keys)) return;
@@ -152,5 +157,5 @@ export function genesisCharacterImport(actor: SplittermondActor, data: GenesisCh
         experience: { free: data.freeExp, spent: data.investedExp },
         skills,
     };
-    return { system, items, assignments, missingDescriptions };
+    return { system, items, assignments, missingDescriptions, ambiguousTraits };
 }

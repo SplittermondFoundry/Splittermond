@@ -1249,6 +1249,96 @@ export function actorTest(context: QuenchBatchContext) {
         );
 
         it(
+            "updates annotated traits in place without replacing their names, effects or text with licence notices",
+            withActor(async (actor) => {
+                const power = { type: "strength", name: strength.name + " (2)" };
+                const focus = { type: "mastery", name: mastery.name + " (Schwelle 1)" };
+                await actor.createEmbeddedDocuments("Item", [
+                    { ...power, system: { description: "<p>Eigene Stärke</p>", quantity: 1 } },
+                    { ...focus, system: { skill: "shadowmagic", level: 1, description: "<p>Regeltext</p>" } },
+                    { ...focus, system: { skill: "watermagic", level: 1, description: mastery.longDescription } },
+                ]);
+                const robust = actor.items.find((item) => item.type === "strength")!;
+                const shadow = actor.items.find(
+                    (item) => "skill" in item.system && item.system.skill === "shadowmagic"
+                )!;
+                const water = actor.items.find((item) => "skill" in item.system && item.system.skill === "watermagic")!;
+                const [effect] = await robust.createEmbeddedDocuments("ActiveEffect", [
+                    { name: "Manual", type: "modifier" },
+                ]);
+                await using _power = await createItemFixture({ ...power, system: { description: "<p>Vorlage</p>" } });
+                await using _focus = await createItemFixture({ ...focus, system: { description: "<p>Ergänzung</p>" } });
+
+                await actor.importFromJSON(JSON.stringify(character), true);
+
+                const traits = actor.items.filter((item) => item.type === "strength" || item.type === "mastery");
+                expect(traits.map((item) => item.id)).to.have.members([robust.id, shadow.id, water.id]);
+                expect(robust.name).to.equal(power.name);
+                expect(robust.system).to.deep.include({ quantity: 2, description: "<p>Eigene Stärke</p>" });
+                expect(robust.effects.map((item) => item.id)).to.deep.equal([effect.id]);
+                expect(shadow.system).to.have.property("description", "<p>Regeltext</p>");
+                expect(water.name).to.equal(focus.name);
+                expect(water.system).to.have.property("description", "<p>Ergänzung</p>");
+            })
+        );
+
+        it(
+            "leaves equally matching actor strengths untouched instead of creating or updating one",
+            withActor(async (actor) => {
+                const power = { type: "strength", name: strength.name + " (1*)", system: { quantity: 1 } };
+                const existing = await actor.createEmbeddedDocuments("Item", [
+                    power,
+                    { ...power, name: strength.name + " (2)" },
+                ]);
+                const warnings = sinon.spy(foundryApi, "warnUser");
+                try {
+                    await actor.importFromJSON(JSON.stringify({ ...character, skills: [] }), true);
+
+                    const powers = actor.items.filter((item) => item.type === "strength");
+                    expect(powers.map((item) => item.id)).to.have.members(existing.map((item) => item.id));
+                    for (const item of powers) expect(item.system).to.have.property("quantity", 1);
+                    expect(warnings.calledWith("splittermond.genesisImport.ambiguousTraits")).to.equal(true);
+                } finally {
+                    warnings.restore();
+                }
+            })
+        );
+
+        it(
+            "prefers a dedicated mastery over listed skills and listed skills over unrestricted templates",
+            withActor(async (actor) => {
+                const template = { type: "mastery", name: mastery.name };
+                await using _generic = await createItemFixture({
+                    ...template,
+                    system: { description: "<p>Allgemein</p>" },
+                });
+                await using _direct = await createItemFixture({
+                    ...template,
+                    name: mastery.name + " (Schwelle 1)",
+                    system: { skill: "shadowmagic", description: "<p>Schatten</p>" },
+                });
+                await using _listed = await createItemFixture({
+                    ...template,
+                    system: {
+                        skill: "arcanelore",
+                        availableIn: "shadowmagic, watermagic",
+                        description: "<p>Magie</p>",
+                    },
+                });
+
+                await actor.importFromJSON(JSON.stringify({ ...character, powers: [] }), false);
+
+                const masteries = actor.items
+                    .map((item) => item.system)
+                    .filter((system) => system instanceof MasteryDataModel);
+                expect(masteries.map((system) => [system.skill, system.description])).to.have.deep.members([
+                    ["shadowmagic", "<p>Schatten</p>"],
+                    ["watermagic", "<p>Magie</p>"],
+                ]);
+            })
+        );
+
+        it(
             "only fills a mastery for its listed skill and level and keeps real Genesis text",
             withActor(async (actor) => {
                 const scoped = {

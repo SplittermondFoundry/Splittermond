@@ -51,7 +51,11 @@ export async function importGenesis(
         updateActor = mode === "update";
     }
     const selected = updateActor ? matches.filter((match) => !match.ambiguous) : matches;
-    const { system, items, assignments, missingDescriptions } = genesisCharacterImport(actor, data, updateActor);
+    const { system, items, assignments, missingDescriptions, ambiguousTraits } = genesisCharacterImport(
+        actor,
+        data,
+        updateActor
+    );
     if (updateActor) {
         // Keep a known ID for both template selection and subsequent imports.
         for (const { spell, current } of selected) {
@@ -69,6 +73,11 @@ export async function importGenesis(
     }
     const preparedSpells = prepareSpells(selected, updateActor, library);
     function report(result: SplittermondActor) {
+        if (ambiguousTraits.size) {
+            foundryApi.warnUser("splittermond.genesisImport.ambiguousTraits", {
+                names: [...ambiguousTraits].join(", "),
+            });
+        }
         if (selected.length !== matches.length) {
             const names = new Set(matches.filter((match) => match.ambiguous).map(({ spell }) => spell.name));
             foundryApi.warnUser("splittermond.genesisImport.ambiguousSpells", { names: [...names].join(", ") });
@@ -128,7 +137,7 @@ async function updateItems(actor: SplittermondActor, items: ImportedItem[]) {
         const key = itemKey(item);
         const existing = item._id
             ? actor.items.get(item._id)
-            : item.type === "spell"
+            : item.type === "spell" || item.type === "strength" || item.type === "mastery"
               ? undefined
               : actor.items.find((candidate) => itemKey(candidate) === key);
         if (existing) {

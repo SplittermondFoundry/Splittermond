@@ -923,6 +923,7 @@
             }
         },
         "genesisImport": {
+            "ambiguousTraits": "Der Genesis-Import konnte „{names}“ nicht eindeutig zuordnen. Die betroffenen Stärken und Meisterschaften blieben unverändert.",
             "ambiguousSpells": "Der Genesis-Import konnte „{names}“ nicht eindeutig zuordnen. Die betroffenen Zauber blieben unverändert.",
             "overwriteWarning": "Beim Überschreiben können vorhandene Zauber oder ergänzte Angaben verloren gehen. Im Export fehlen Zauber, Zuordnungen oder einzelne Angaben. „Aktualisieren“ erhält deine Auswahl der Erfolgsgradoptionen und Ergänzungen bei unvollständigen Zaubern.",
             "overwriteAnyway": "Trotzdem überschreiben",
