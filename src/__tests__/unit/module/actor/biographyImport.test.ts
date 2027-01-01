@@ -34,10 +34,22 @@ describe("Genesis biography import", () => {
         expect(genesisBiographyImport({ birthplace: " Tairion " })).to.deep.equal({ birthplace: "Tairion" });
     });
 
+    it("keeps Genesis notes separate from the biography and treats markup as plain text", () => {
+        const result = genesisBiographyImport({ notes: "A & B\r\n\r\n<em>Text</em>\nEnde" });
+
+        expect(result).to.deep.equal({ notes: "<p>A &amp; B<br><br>&lt;em&gt;Text&lt;/em&gt;<br>Ende</p>" });
+    });
+
     for (const value of [undefined, null, "", "  ", 0, false, {}]) {
         it(`omits unfilled or invalid text fields (${JSON.stringify(value)})`, () => {
             expect(
-                genesisBiographyImport({ hairColor: value, eyeColor: value, furColor: value, birthplace: value })
+                genesisBiographyImport({
+                    hairColor: value,
+                    eyeColor: value,
+                    furColor: value,
+                    birthplace: value,
+                    notes: value,
+                })
             ).to.deep.equal({});
         });
     }

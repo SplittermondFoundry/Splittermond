@@ -41,7 +41,7 @@ export class PreparedAction {
             };
         }
         const spell = this.actor.spells.find((candidate) => candidate.id === id);
-        if (!spell) return null;
+        if (!spell || spell.incomplete) return null;
         return {
             value: await spell.castDuration.inTicks(),
             label: `${foundryApi.localize("splittermond.castDuration")}: ${spell.name}`,

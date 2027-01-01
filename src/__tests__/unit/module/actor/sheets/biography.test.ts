@@ -1,5 +1,10 @@
 import { expect } from "chai";
 import { JSDOM } from "jsdom";
+import sinon from "sinon";
+import SplittermondActor from "module/actor/actor";
+import SplittermondActorSheet from "module/actor/sheets/actor-sheet";
+import SplittermondCharacterSheet from "module/actor/sheets/character-sheet";
+import { foundryApi } from "module/api/foundryApi";
 import { createHtml } from "../../../../handlebarHarness";
 import type { BiographyTemplateData } from "module/actor/sheets/biographyTemplateInterface";
 
@@ -18,6 +23,78 @@ describe("Biography editor", () => {
     ];
     const editor = { target: "system.biography", value: "<p>Geschichte</p>", content: "<p>Geschichte</p>" };
     const tabs = { editor: { id: "editor", cssClass: "active" } };
+
+    describe("Character notes", () => {
+        const sandbox = sinon.createSandbox();
+        afterEach(() => sandbox.restore());
+
+        function prepareSheet({
+            isOwner,
+            notes = "Notiztext",
+            editable = false,
+        }: {
+            isOwner: boolean;
+            notes?: string;
+            editable?: boolean;
+        }) {
+            const actor = sandbox.createStubInstance(SplittermondActor);
+            sandbox.define(actor, "isOwner", isOwner);
+            sandbox.stub(foundryApi.utils, "mergeObject").callsFake((a, b) => ({ ...a, ...b }));
+            sandbox.stub(foundryApi, "localize").callsFake((key) => key);
+            const enrich = sandbox.stub(foundryApi.utils, "enrichHtml").resolves(notes);
+            sandbox.stub(SplittermondActorSheet.prototype, "_prepareContext").resolves({
+                system: { appearance: {}, experience: {}, notes },
+                items: [],
+                editable,
+                attacks: [],
+                activeDefense: { defense: [], mindresist: [], bodyresist: [] },
+                combatTabs: { tabs: [], initial: "" },
+                editor,
+                tabs,
+            });
+            return { sheet: new SplittermondCharacterSheet({ document: actor }), enrich };
+        }
+
+        it("shows literal notes and the visibility tooltip to a read-only owner", async () => {
+            const { sheet, enrich } = prepareSheet({ isOwner: true });
+
+            const context = await sheet._prepareContext();
+            const html = createHtml("templates/sheets/editor.hbs", context);
+
+            expect(html).to.include("Geschichte").and.include("Notiztext");
+            expect(html).not.to.include("prose-mirror");
+            expect(html).to.include('data-tooltip="splittermond.notesVisibility"');
+            expect(enrich.firstCall.args[1]).to.include({ rolls: false, documents: false });
+        });
+
+        it("omits notes entirely for non-owners without enriching their contents", async () => {
+            const { sheet, enrich } = prepareSheet({ isOwner: false });
+
+            const context = await sheet._prepareContext();
+            const html = createHtml("templates/sheets/editor.hbs", context);
+
+            sinon.assert.notCalled(enrich);
+            expect(context.system).not.to.have.property("notes");
+            expect(context).not.to.have.property("characterNotes");
+            expect(html).to.include("Geschichte").and.not.include("Notiztext");
+            expect(html).not.to.include("splittermond.notes").and.not.include("prose-mirror");
+        });
+
+        it("offers an owner a separate editor for empty notes", async () => {
+            const { sheet } = prepareSheet({ isOwner: true, notes: "", editable: true });
+
+            const context = await sheet._prepareContext();
+            const document = new JSDOM(createHtml("templates/sheets/editor.hbs", context)).window.document;
+
+            expect(document.querySelector("prose-mirror[name='system.notes']")?.getAttribute("value")).to.equal("");
+            expect(
+                Array.from(document.querySelectorAll(".list-header h3"), (h) => h.textContent?.trim())
+            ).to.deep.equal(["splittermond.biography", "splittermond.notes"]);
+            expect(document.querySelector("prose-mirror[name='system.biography']")?.textContent).to.include(
+                "Geschichte"
+            );
+        });
+    });
 
     it("renders editable character details with escaped values alongside the biography", () => {
         const document = new JSDOM(

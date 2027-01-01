@@ -1,5 +1,5 @@
 import type { QuenchBatchContext } from "@ethaks/fvtt-quench";
-import { withScene } from "../fixtures";
+import { withActor, withScene } from "../fixtures";
 import { foundryApi } from "module/api/foundryApi";
 import { BaseActiveEffectConfig } from "module/activeEffect/sheets/SplittermondActiveEffectConfig";
 import { SplittermondBaseActorSheet, SplittermondBaseItemSheet } from "module/data/SplittermondApplication";
@@ -165,6 +165,25 @@ export function apiUtilsTest(context: QuenchBatchContext) {
         const text = await foundryApi.utils.enrichHtml("Some <strong>bold</strong> text");
         expect(text).to.contain("<strong>bold</strong>");
     });
+
+    it(
+        "can preserve formatting without resolving rolls, links or document references",
+        withActor(async (actor) => {
+            const html = `<strong>[[1+2]]</strong> @UUID[${actor.uuid}] https://example.org`;
+
+            const result = await foundryApi.utils.enrichHtml(html, {
+                relativeTo: actor,
+                secrets: true,
+                rolls: false,
+                documents: false,
+                links: false,
+                embeds: false,
+                custom: false,
+            });
+
+            expect(result).to.equal(html);
+        })
+    );
 
     it("should have a property resolver", () => {
         const value = foundryApi.utils.resolveProperty({ a: { b: "value" } }, "a.b");

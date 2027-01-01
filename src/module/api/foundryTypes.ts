@@ -135,6 +135,8 @@ declare global {
     }
 
     class Item extends FoundryDocument {
+        protected _preUpdate(changes: object, options: object, user: User): Promise<boolean | void>;
+
         readonly actor: Actor;
         name: string;
         img: string;

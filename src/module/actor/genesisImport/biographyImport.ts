@@ -25,5 +25,10 @@ export function genesisBiographyImport(data: Record<string, unknown>): DeepParti
     const biography: DeepPartial<CharacterBiography> = {};
     if (Object.keys(appearance).length) biography.appearance = appearance;
     if (typeof data.birthplace === "string" && data.birthplace.trim()) biography.birthplace = data.birthplace.trim();
+    if (typeof data.notes === "string" && data.notes.trim()) {
+        // Genesis exports plain text, while the sheet stores rich text.
+        const text = data.notes.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+        biography.notes = `<p>${text.replace(/\r\n?|\n/g, "<br>")}</p>`;
+    }
     return biography;
 }

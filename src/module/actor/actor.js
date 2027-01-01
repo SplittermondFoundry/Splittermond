@@ -849,9 +849,8 @@ export default class SplittermondActor extends Actor {
             return super.importFromJSON(json);
         }
 
-        const { importGenesis, importDialog } = await import("./genesisImport");
-        const update = updateActor ?? (await askUser(importDialog));
-        return importGenesis(this, data, update, (source) => super.importFromJSON(source));
+        const { importGenesis } = await import("./genesisImport");
+        return importGenesis(this, data, updateActor, (source) => super.importFromJSON(source));
     }
 
     /** @returns {{pointSpent:boolean, getBonus(skillName:SplittermondSkill): Promise<number>}} splinterpoints spent */

@@ -1,5 +1,8 @@
 import * as CaraAeternia from "__tests__/resources/importSamples/Hexenkönigin/Cara_Aeternia.json";
 import { clearSkillMapper, genesisSpellImport } from "../../../../module/actor/genesisImport/spellImport";
+import { hasDescription } from "module/actor/genesisImport/itemLibrary";
+import { matchSpells } from "module/actor/genesisImport/spellUpdates";
+import { spellIssues } from "module/item/genesisSpell";
 import { afterEach, beforeEach, describe, it } from "mocha";
 import { expect } from "chai";
 import sinon from "sinon";
@@ -16,6 +19,82 @@ describe("Genesis Spell Import", () => {
         clearSkillMapper();
     });
 
+    it("keeps a spell without focus or duration editable and preserves its source", () => {
+        sandbox.stub(foundryApi, "localize").callsFake((key: string) => key);
+        const spell = { ...getSpell("Blenden"), school: "Arkane Kunde", focus: "", castDuration: "" };
+
+        const imported = genesisSpellImport(spell);
+
+        expect(imported).not.to.equal(null);
+        expect(imported?.system.source).to.equal(spell.page);
+        expect(imported?.flags.splittermond.genesisSpell).to.include({ id: spell.id, missingDuration: true });
+    });
+
+    it("records missing options without blocking an otherwise complete spell", () => {
+        const spell = { ...getSpell("Blenden"), school: "Arkane Kunde", enhancementOptions: "  " };
+
+        const imported = genesisSpellImport(spell)!;
+
+        expect(imported.flags.splittermond.genesisSpell).to.include({ missingOptions: true });
+        expect(spellIssues(imported.system, imported.flags.splittermond.genesisSpell)).to.deep.equal([]);
+    });
+
+    for (const key of [
+        "spell.shadowarrow.descr",
+        "power.sturdy.desc",
+        "mastership.focuscontrol.desc",
+        "mastership.shadowmagic.shadowmaster.desc",
+    ]) {
+        it(`replaces only the matching Genesis licence notice for ${key}, keeping additional text`, () => {
+            const notice = `Du hast keine Lizenz beim Uhrwerk Verlag gekauft.\r\nKey: ${key}\r\nsiehe Grundregelwerk, S.242`;
+            expect(hasDescription(notice, key)).to.equal(false);
+            expect(hasDescription(notice, "other")).to.equal(true);
+            expect(hasDescription(notice + "\nEigene Notiz", key)).to.equal(true);
+        });
+    }
+
+    const regular = { ...getSpell("Blenden"), schoolGrade: 0 };
+    const extra = { ...regular, school: "Arkane Kunde", schoolGrade: -1 };
+
+    for (const [order, entries] of Object.entries({
+        first: [extra, regular],
+        last: [regular, extra],
+        graded: [extra, { ...extra, schoolGrade: 0 }],
+        multiple: [regular, { ...regular, school: "Schattenmagie" }, extra],
+        differentId: [regular, { ...extra, id: "another" }],
+        differentText: [regular, { ...extra, longDescription: "Different" }],
+        differentCosts: [regular, { ...extra, focus: "K3" }],
+    })) {
+        it(`matches each exported school independently (${order})`, () => {
+            sandbox.stub(foundryApi, "localize").callsFake((key: string) => key);
+            const { matches } = matchSpells([], entries);
+            expect(matches.map(({ spell }) => spell.flags.splittermond.genesisSpell.school)).to.deep.equal(
+                entries.map((e) => e.school)
+            );
+            expect(matches.map(({ spell }) => spell.flags.splittermond.genesisSpell.grade)).to.deep.equal(
+                entries.map((e) => e.schoolGrade)
+            );
+        });
+    }
+
+    it("keeps an unmatched negative grade for reference without turning it into grade zero", () => {
+        const imported = genesisSpellImport(extra)!;
+        expect(imported.system.skillLevel).to.equal(null);
+        expect(imported.flags.splittermond.genesisSpell.grade).to.equal(-1);
+        expect(spellIssues(imported.system, imported.flags.splittermond.genesisSpell)).to.deep.equal([
+            "invalidSkillLevel",
+        ]);
+    });
+
+    for (const focus of ["  ", "-1", "3V4", "unknown"]) {
+        it(`does not unlock an imported spell with invalid costs '${focus}'`, () => {
+            const spell = genesisSpellImport({ ...regular, school: "Arkane Kunde", focus })!;
+            expect(spellIssues(spell.system, spell.flags.splittermond.genesisSpell)).to.deep.equal([
+                "invalidFocusCosts",
+            ]);
+        });
+    }
+
     it("should import Cara Aeternia's Blenden spell correctly", () => {
         sandbox
             .stub(foundryApi, "localize")
@@ -25,9 +104,22 @@ describe("Genesis Spell Import", () => {
         const importedSpell = genesisSpellImport(spell);
 
         expect(importedSpell).to.deep.equal({
+            flags: {
+                splittermond: {
+                    genesisSpell: {
+                        id: spell.id,
+                        school: spell.school,
+                        grade: spell.schoolGrade,
+                        value: spell.value,
+                        missingDuration: false,
+                        missingOptions: false,
+                    },
+                },
+            },
             img: "icons/svg/daze.svg",
             name: "Blenden",
             system: {
+                source: spell.page,
                 castDuration: {
                     value: 3,
                     unit: "T",
@@ -73,9 +165,22 @@ describe("Genesis Spell Import", () => {
         const importedSpell = genesisSpellImport(spell);
 
         expect(importedSpell).to.deep.equal({
+            flags: {
+                splittermond: {
+                    genesisSpell: {
+                        id: spell.id,
+                        school: spell.school,
+                        grade: spell.schoolGrade,
+                        value: spell.value,
+                        missingDuration: false,
+                        missingOptions: false,
+                    },
+                },
+            },
             img: "icons/svg/daze.svg",
             name: "Einstellung verbessern",
             system: {
+                source: spell.page,
                 castDuration: {
                     value: 3,
                     unit: "T",
@@ -165,8 +270,7 @@ describe("Genesis Spell Import", () => {
         sandbox
             .stub(foundryApi, "localize")
             .callsFake((key: string) => (key === "splittermond.skillLabel.fightmagic" ? "Kampfmagie" : key));
-        const consoleSpy = sandbox.spy(console, "error");
-        genesisSpellImport({
+        const imported = genesisSpellImport({
             name: "Schicksalsschlag",
             id: "stun",
             school: "Kampfmagie",
@@ -182,11 +286,11 @@ describe("Genesis Spell Import", () => {
             enhancementOptions: "Auslösezeit, Erschöpfter Fokus, Verzehrter Fokus, Reichweite",
         });
 
-        expect(consoleSpy.callCount).to.equal(3);
-        expect(consoleSpy.args.flatMap((args) => args[0])).to.include.members([
-            "Splittermond | splittermond.genesisImport.spellValidation.invalidSkillLevel",
-            "Splittermond | splittermond.genesisImport.spellValidation.invalidFokusCosts",
-            "Splittermond | splittermond.genesisImport.spellValidation.invalidDifficulty",
+        expect(imported).not.to.equal(null);
+        expect(spellIssues(imported!.system, imported!.flags.splittermond.genesisSpell)).to.have.members([
+            "invalidSkillLevel",
+            "invalidFocusCosts",
+            "invalidDifficulty",
         ]);
     });
 });

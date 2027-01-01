@@ -10,7 +10,19 @@ import type { QuenchBatchContext, QuenchRegisterBatchFunction } from "@ethaks/fv
 declare const ui: { combat: { viewed: foundry.documents.Combat | null } };
 declare const game: { messages: Collection<FoundryChatMessage> };
 declare const canvas: { ready: boolean };
-declare const foundry: { Game: { connect(): Promise<Socket & { disconnect(): void }> } };
+declare const foundry: {
+    Game: { connect(): Promise<Socket & { disconnect(): void }> };
+    documents: {
+        collections: {
+            CompendiumCollection: {
+                createCompendium(data: { type: "Item"; label: string }): Promise<{
+                    importDocument(item: SplittermondItem): Promise<unknown>;
+                    deleteCompendium(): Promise<void>;
+                }>;
+            };
+        };
+    };
+};
 declare const Scene: FoundryScene;
 declare const User: User & FoundryDocument;
 
@@ -27,6 +39,19 @@ export async function createItemFixture(data: object) {
         item,
         async [Symbol.asyncDispose]() {
             await Item.deleteDocuments([item.id]);
+        },
+    };
+}
+
+export async function createItemPackFixture() {
+    const pack = await foundry.documents.collections.CompendiumCollection.createCompendium({
+        type: "Item",
+        label: `Test Items ${nextId()}`,
+    });
+    return {
+        pack,
+        async [Symbol.asyncDispose]() {
+            await pack.deleteCompendium();
         },
     };
 }

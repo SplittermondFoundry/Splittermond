@@ -23,6 +23,7 @@ import {
 import { toDisplayFormula } from "../util/damage/util";
 import { foundryApi } from "module/api/foundryApi.ts";
 import { filterFeatures } from "module/item/itemFeatureFilter.ts";
+import { spellIssues } from "./genesisSpell";
 
 /**
  * @extends SplittermondItem
@@ -39,8 +40,46 @@ export default class SplittermondSpellItem extends AttackableItem(SplittermondIt
         this.availabilityParser = availabilityParser;
     }
 
+    get genesisSpell() {
+        return this.getFlag("splittermond", "genesisSpell");
+    }
+
+    async _preUpdate(changes, options, user) {
+        const origin = this.genesisSpell;
+        if (origin && changes.system) {
+            const { castDuration, degreeOfSuccessOptions: selection } = changes.system;
+            const supplied = {};
+            if (origin.missingDuration && (castDuration?.value > 0 || castDuration?.unit)) {
+                supplied.missingDuration = false;
+            }
+            // Once an option was chosen, clearing it again is an explicit choice too.
+            if (origin.missingOptions && selection && Object.values(selection).some(Boolean)) {
+                supplied.missingOptions = false;
+            }
+            // The sheet submits both selects even on unrelated edits. Until the first formula, only changes count.
+            const typeSupplied = (key) =>
+                changes.system.damage?.stringInput ||
+                (key in changes.system && changes.system[key] !== this.system[key]);
+            if (origin.missingDamageType && typeSupplied("damageType")) supplied.missingDamageType = false;
+            if (origin.missingCostType && typeSupplied("costType")) supplied.missingCostType = false;
+            if (Object.keys(supplied).length) {
+                foundryApi.utils.mergeObject(changes, { flags: { splittermond: { genesisSpell: supplied } } });
+            }
+        }
+        return super._preUpdate(changes, options, user);
+    }
+
+    get importIssues() {
+        return this.genesisSpell ? spellIssues(this.system, this.genesisSpell) : [];
+    }
+
+    get incomplete() {
+        return this.importIssues.length > 0;
+    }
+
     /** @return {string} */
     get costs() {
+        if (this.incomplete) return this.system.costs ?? "";
         return this.actor
             ? calculateReducedSpellCosts(this.system, this.actor.system.spellCostReduction)
             : this.system.costs;
@@ -48,6 +87,7 @@ export default class SplittermondSpellItem extends AttackableItem(SplittermondIt
 
     /** @return {string} */
     get enhancementCosts() {
+        if (this.incomplete) return this.system.enhancementCosts ?? "";
         if (this.actor) {
             const requiredDegreesOfSuccess = parseSpellEnhancementDegreesOfSuccess(this.system.enhancementCosts);
             const reducedCosts = calculateReducedEnhancementCosts(
@@ -75,6 +115,7 @@ export default class SplittermondSpellItem extends AttackableItem(SplittermondIt
     }
 
     get enoughFocus() {
+        if (this.incomplete) return false;
         let costData = parseCostString(this.costs).asPrimaryCost();
         let costTotal = costData.channeled + costData.exhausted + costData.consumed;
         return costTotal <= this.actor?.system.focus.available.value;
@@ -177,6 +218,10 @@ export default class SplittermondSpellItem extends AttackableItem(SplittermondIt
 
     async roll(options) {
         if (!this.actor) return false;
+        if (this.incomplete) {
+            foundryApi.warnUser("splittermond.genesisImport.spellValidation.incomplete");
+            return false;
+        }
 
         options = foundryApi.utils.duplicate(options);
         options.type = "spell";

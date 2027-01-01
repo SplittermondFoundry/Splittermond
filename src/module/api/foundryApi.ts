@@ -24,6 +24,16 @@ interface SheetRegistrationOptions {
     makeDefault?: boolean;
 }
 
+interface EnrichmentOptions {
+    secrets: boolean;
+    relativeTo: object;
+    rolls?: boolean;
+    documents?: boolean;
+    links?: boolean;
+    embeds?: boolean;
+    custom?: boolean;
+}
+
 function notificationsAreLoaded() {
     //@ts-ignore
     return !!ui && !!ui.notifications;
@@ -308,7 +318,7 @@ export const foundryApi = new (class FoundryApi {
             return foundry.utils.mergeObject(original, other, options);
         },
 
-        enrichHtml(content: string, options?: { secrets: boolean; relativeTo: object }): Promise<string> {
+        enrichHtml(content: string, options?: EnrichmentOptions): Promise<string> {
             // @ts-ignore
             return foundry.applications.ux.TextEditor.implementation.enrichHTML(content, options);
         },

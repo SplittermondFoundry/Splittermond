@@ -43,27 +43,38 @@
             </div>
             <ol class="list-body item-list">
                 {{#each this.spells}}
-                    <li class="list-item item {{#if this.enoughFocus}}available{{else}}not-available{{/if}} draggable"
+                    <li class="list-item item {{#if this.incomplete}}incomplete{{else if this.enoughFocus}}available{{else}}not-available{{/if}} draggable"
                         data-item-id="{{this.id}}">
                         <img width="32" height="32" src="{{{this.img}}}">
                         <label>
-                            <a class="rollable" data-action="roll-spell">{{localize this.name}}</a>
+                            {{#if this.incomplete}}
+                                <a data-action="edit-item" data-tooltip="{{localize 'splittermond.genesisImport.spellValidation.incomplete'}}">
+                                    <i class="fa-solid fa-triangle-exclamation"></i> {{this.name}}
+                                </a>
+                            {{else}}
+                                <a class="rollable" data-action="roll-spell">{{localize this.name}}</a>
+                            {{/if}}
                         </label>
                         <div class="difficulty">{{this.difficulty}}</div>
-                        <div class="costs" data-type="focus" data-description="{{this.name}}">
-                            <a class="consume" data-action="consume" data-value="{{this.costs}}">{{this.costs}}</a>
-                            &nbsp;(<a class="consume" data-action="consume"
-                                      data-description="{{this.name}} - {{localize 'splittermond.enhancementCosts'}}"
-                                      data-value="{{this.enhancementCosts}}">{{this.enhancementCosts}}</a>)
-                        </div>
-                        <div class="cast-duration">
-                            <a class="add-tick" data-action="add-tick" data-ticks="{{this.castDurationInTicks}}"
-                               data-message="{{localize "splittermond.castDuration"}}: {{this.name}}">
-                                {{this.castDuration}}
-                            </a>
-                        </div>
-                        <div class="range">{{this.range}}</div>
-                        <div class="effect-duration">{{this.effectDuration}}</div>
+                        {{#if this.incomplete}}
+                            <div class="costs">{{#if this.costs}}{{this.costs}}{{else}}—{{/if}}</div>
+                            <div class="cast-duration">{{#if this.genesisSpell.missingDuration}}—{{else}}{{this.castDuration}}{{/if}}</div>
+                        {{else}}
+                            <div class="costs" data-type="focus" data-description="{{this.name}}">
+                                <a class="consume" data-action="consume" data-value="{{this.costs}}">{{this.costs}}</a>
+                                &nbsp;(<a class="consume" data-action="consume"
+                                          data-description="{{this.name}} - {{localize 'splittermond.enhancementCosts'}}"
+                                          data-value="{{this.enhancementCosts}}">{{this.enhancementCosts}}</a>)
+                            </div>
+                            <div class="cast-duration">
+                                <a class="add-tick" data-action="add-tick" data-ticks="{{this.castDurationInTicks}}"
+                                   data-message="{{localize "splittermond.castDuration"}}: {{this.name}}">
+                                    {{this.castDuration}}
+                                </a>
+                            </div>
+                        {{/if}}
+                        <div class="range">{{#if this.range}}{{this.range}}{{else if this.incomplete}}—{{/if}}</div>
+                        <div class="effect-duration">{{#if this.effectDuration}}{{this.effectDuration}}{{else if this.incomplete}}—{{/if}}</div>
                         <div class="list-actions">
                             <button class="button-inline" type="button" data-action="edit-item">
                                 <i class="fa fa-edit" aria-hidden="true"></i>

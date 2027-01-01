@@ -108,6 +108,8 @@
         "spells": "Zauber",
         "general": "Allgemein",
         "biography": "Biographie",
+        "notes": "Notizen",
+        "notesVisibility": "Im Charakterbogen nur für Besitzer und Spielleitung sichtbar",
         "biographyDetails": {
             "hairColor": "Haarfarbe",
             "eyeColor": "Augenfarbe",
@@ -503,6 +505,7 @@
         "magicFumblePriest": "Zauberpatzer (Priester)",
         "attackFumble": "Kampfpatzer",
         "message": {
+            "castDurationParsingFailure": "„{input}“ ist keine gültige Zauberdauer. Gib zum Beispiel 7 T oder 2 min ein.",
             "itemImported": "Das Item \"{name}\" wurde als \"{type}\" importiert!",
             "mangledTableData": "Tabellendaten sind beschädigt. Bitte überprüfen Sie Attribute und abgeleitete Werte.",
             "featureParsingFailure": "Merkmal '{feature}' konnte nicht in ein bekanntes Merkmal umgewandelt werden.",
@@ -920,13 +923,24 @@
             }
         },
         "genesisImport": {
+            "ambiguousTraits": "Der Genesis-Import konnte „{names}“ nicht eindeutig zuordnen. Die betroffenen Stärken und Meisterschaften blieben unverändert.",
+            "ambiguousSpells": "Der Genesis-Import konnte „{names}“ nicht eindeutig zuordnen. Die betroffenen Zauber blieben unverändert.",
+            "overwriteWarning": "Beim Überschreiben können vorhandene Zauber oder ergänzte Angaben verloren gehen. Im Export fehlen Zauber, Zuordnungen oder einzelne Angaben. „Aktualisieren“ erhält deine Auswahl der Erfolgsgradoptionen und Ergänzungen bei unvollständigen Zaubern.",
+            "overwriteAnyway": "Trotzdem überschreiben",
+            "summary": "Genesis-Import · {total} Zauber übernommen · {incomplete} unvollständig",
+            "retainedSchools": "Zusätzliche Zuordnungen aus früheren Genesis-Importen beibehalten · {linked}",
             "spellValidation": {
                 "nameUnknown": "Unbekannter Zauber",
-                "spellsExcluded": "Beim Import wurden einige Zauber ausgelassen. Überprüfen Sie die Browser-Konsole auf Details.",
-                "invalidSkillLevel": "Zauber '{spellName}' hat keinen gültigen Zaubergrad.",
-                "invalidFocusCosts": "Zauber '{spellName}' hat keine gültigen Fokuskosten.",
-                "invalidDifficulty": "Zauber '{spellName}' has no valid difficulty.",
-                "invalidDamage": "Zauber '{spellName}' hat keinen gültigen Schadenswert."
+                "incomplete": "Unvollständiger Genesis-Zauber",
+                "explanation": "Bitte ergänze die folgenden Angaben unter „Eigenschaften“, bevor du den Zauber verwendest.",
+                "invalidSkillLevel": "Gültigen Zaubergrad eintragen.",
+                "invalidFocusCosts": "Gültige Fokuskosten eintragen.",
+                "missingDuration": "Zauberdauer eintragen.",
+                "invalidDifficulty": "Schwierigkeit prüfen.",
+                "invalidDamage": "Zauber „{spellName}“ wurde wegen eines ungültigen Schadenswerts ausgelassen.",
+                "additional": "Zusätzlicher Genesis-Eintrag, möglicherweise ein Platzhalter für ein Relikt.",
+                "retained": "Zusätzlicher Eintrag aus einem früheren Genesis-Import.",
+                "value": "Fertigkeitswert"
             }
         }
     },

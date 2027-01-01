@@ -33,6 +33,19 @@ export default class SplittermondItem extends Item {
         }
     }
 
+    static genesisTraitFlags(state) {
+        return { splittermond: { genesisTrait: state } };
+    }
+
+    get genesisTrait() {
+        const state = this.getFlag("splittermond", "genesisTrait");
+        return state && typeof state === "object" ? state : undefined;
+    }
+
+    setGenesisTrait(changes) {
+        return this.update({ flags: SplittermondItem.genesisTraitFlags(changes) });
+    }
+
     prepareBaseData() {
         //console.log(`prepareBaseData() - ${this.type}: ${this.name}`);
         super.prepareBaseData();

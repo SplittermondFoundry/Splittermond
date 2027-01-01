@@ -1,10 +1,15 @@
 import type { GenesisSpell } from "./spellImport";
 
-export interface GenesisMastery {
+export interface GenesisTrait {
     id: string;
     name: string;
+    longDescription: string | null;
+    shortDescription?: string | null;
+    page?: string | null;
+}
+
+export interface GenesisMastery extends GenesisTrait {
     level: number;
-    longDescription: string;
     specialization: boolean;
 }
 
@@ -46,13 +51,14 @@ export type GenesisCharacter = {
     size?: number | null;
     weight?: number | null;
     birthplace?: string | null;
+    notes?: string | null;
     moonSign: { name: string; description: string };
     weaknesses: string[];
     languages: string[];
     cultureLores: string[];
     attributes: { id: string; value: number; startValue: number }[];
     skills: { id: string; points: number; masterships: GenesisMastery[] }[];
-    powers: { id: string; name: string; count: number; longDescription: string }[];
+    powers: (GenesisTrait & { count: number })[];
     resources: { name: string; value: number; description: string | null }[];
     spells: GenesisSpell[];
     armors: (GenesisProtection & { defense: number; damageReduction: number })[];

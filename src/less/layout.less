@@ -74,8 +74,55 @@
             height: 100%;
         }
     }
+    &.sheet.spell
+        .window-content
+        > section.active[data-tab="editor"]:has(.genesis-spell-warning, .genesis-spell-additional) {
+        display: flex;
+        flex-direction: column;
+
+        prose-mirror {
+            flex: 1;
+        }
+    }
+
     section.character-biography {
         grid-template-rows: auto minmax(150px, 1fr);
+
+        &:has(> .character-notes) {
+            grid-template-rows: none;
+            grid-auto-rows: max-content;
+            grid-template-columns: minmax(0, 1fr);
+            align-content: start;
+
+            .list-header {
+                position: static;
+            }
+
+            .list-header + * {
+                padding: @paddingMedium;
+                overflow-wrap: anywhere;
+            }
+
+            .character-notes + * {
+                background: fade(@color-primary, 5%);
+                border: 1px solid fade(@color-tertiary, 35%);
+            }
+
+            // Let the tab scroll as a whole while reading. Keep the editor toolbar usable when editing.
+            prose-mirror.editor.inactive {
+                min-height: 3rem;
+                height: auto;
+
+                .editor-content {
+                    position: relative;
+                    height: auto;
+                }
+            }
+
+            prose-mirror.editor:not(.inactive) {
+                height: 18rem;
+            }
+        }
 
         .character-details {
             display: grid;
