@@ -198,11 +198,7 @@ export function actorTest(context: QuenchBatchContext) {
             expect(splinterpointsStrength?.system, "Comparing strength 'Zusätzliche Splitterpunkte'").to.deep.contain({
                 description:
                     "Das Schicksal ist dem Abenteurer in besonderem Maße gewogen. Er erhält 5 zusätzliche Sammelmünzen.",
-                level: 1,
-                modifier: "",
-                multiSelectable: false,
-                onCreationOnly: false,
-                origin: "",
+                source: "GRW 74",
                 quantity: 1,
             });
             const splinterpointsEffect = splinterpointsStrength?.effects.find((e) => e.type === "modifier");
@@ -220,11 +216,7 @@ export function actorTest(context: QuenchBatchContext) {
                 description:
                     "Der Abenteurer ist für seine scharfe Zunge berühmt und berüchtigt. Er braucht keine Chilis beim Essen",
                 source: "GRW 110",
-                modifier: "",
-                availableIn: "",
                 skill: "diplomacy",
-                isGrandmaster: false,
-                isManeuver: false,
                 level: 2,
             });
 
@@ -1218,6 +1210,34 @@ export function actorTest(context: QuenchBatchContext) {
         };
 
         it(
+            "uses default strength and mastery properties when no template matches",
+            withActor(async (actor) => {
+                const data = {
+                    ...character,
+                    powers: [{ ...strength, name: `${actor.id} Strength` }],
+                    skills: [{ ...character.skills[0], masterships: [{ ...mastery, name: `${actor.id} Mastery` }] }],
+                };
+
+                await actor.importFromJSON(JSON.stringify(data), false);
+
+                expect(actor.items.find((item) => item.type === "strength")?.system).to.deep.include({
+                    level: 1,
+                    quantity: 2,
+                    modifier: "",
+                    multiSelectable: false,
+                    onCreationOnly: false,
+                    origin: "",
+                });
+                expect(actor.items.find((item) => item.type === "mastery")?.system).to.deep.include({
+                    modifier: "",
+                    availableIn: "",
+                    isGrandmaster: false,
+                    isManeuver: false,
+                });
+            })
+        );
+
+        it(
             "keeps deliberately reset strength properties even while the description is still a fallback",
             withActor(async (actor) => {
                 const data = JSON.stringify({
@@ -1551,6 +1571,7 @@ export function actorTest(context: QuenchBatchContext) {
                 expect(water.system).to.deep.include({
                     description: "Lang",
                     source: "GRW 9",
+                    availableIn: "watermagic, shadowmagic",
                     isManeuver: true,
                     level: 1,
                 });
@@ -1837,7 +1858,7 @@ export function actorTest(context: QuenchBatchContext) {
                     await using power = await createItemFixture({
                         type: "strength",
                         name: strength.name + " (2)",
-                        system: { description: "<p>Robust</p>" },
+                        system: { description: "<p>Robust</p>", level: 2 },
                     });
                     await pack.pack.importDocument(power.item);
                 }
@@ -1857,7 +1878,7 @@ export function actorTest(context: QuenchBatchContext) {
 
                 await actor.importFromJSON(data, true);
 
-                expect(robust.system).to.deep.include({ description: "<p>Robust</p>", quantity: 1 });
+                expect(robust.system).to.deep.include({ description: "<p>Robust</p>", level: 2, quantity: 1 });
                 expect(flink.system).to.have.property("description", "<p>Flink</p>");
                 expect(flink.effects.contents).to.have.length(1);
                 const masteries = actor.items.filter((item) => item.type === "mastery");
