@@ -1,14 +1,15 @@
 import { foundryApi } from "module/api/foundryApi";
 import SplittermondItem from "module/item/item";
 import SplittermondSpellItem from "module/item/spell";
+import { StrengthDataModel } from "module/item/dataModel/StrengthDataModel";
 import { MasteryDataModel } from "module/item/dataModel/MasteryDataModel";
 import { splittermond } from "module/config";
 import { parseAvailableIn } from "../sheets/parseAvailableIn";
 import type { ImportedSpell } from "./spellImport";
-import type { DescriptionRequest, ImportedTrait } from "./characterImport";
+import type { TraitRequest, ImportedTrait } from "./characterImport";
 
-type Request = ImportedSpell | DescriptionRequest;
-export type ItemLibrary = Map<Request, SplittermondItem | null>;
+type Request = ImportedSpell | TraitRequest;
+export type ItemLibrary = Map<Request, SplittermondItem[]>;
 
 export function hasDescription(text: string | null | undefined, ...keys: string[]) {
     if (!text?.trim()) return false;
@@ -47,6 +48,11 @@ function masteryPriority(system: MasteryDataModel, skill: string, level: number)
     return listed ? 2 : 0;
 }
 
+export function traitSystem(item?: SplittermondItem) {
+    const system = item?.system;
+    return system instanceof MasteryDataModel || system instanceof StrengthDataModel ? system : undefined;
+}
+
 function templatePriority(item: SplittermondItem, request: Request) {
     if (request.type === "spell") {
         if (!(item instanceof SplittermondSpellItem) || item.incomplete) return 0;
@@ -54,29 +60,35 @@ function templatePriority(item: SplittermondItem, request: Request) {
         const id = request.flags.splittermond.genesisSpell.id;
         return !templateId || !id || templateId === id ? 1 : 0;
     }
-    const system = item.system;
-    if (!("description" in system) || !hasDescription(system.description, ...request.keys)) return 0;
-    if (request.type === "strength") return 1;
-    if (!(system instanceof MasteryDataModel)) return 0;
+    const system = traitSystem(item);
+    if (!system) return 0;
+    const useful =
+        hasDescription(system.description, ...request.keys) || system.source || system.modifier || item.effects.size;
+    if (system instanceof StrengthDataModel) {
+        return useful || system.multiSelectable || system.onCreationOnly || system.origin || system.level !== 1 ? 1 : 0;
+    }
+    if (request.type !== "mastery" || !(useful || system.isGrandmaster || system.isManeuver || system.availableIn))
+        return 0;
     return masteryPriority(system, request.system.skill, request.system.level);
 }
 
 // An owned mastery belongs to its chosen skill, even if its template lists other skills.
 export function existingTrait(items: readonly SplittermondItem[], trait: ImportedTrait) {
-    return bestMatch(items, trait, (item) => {
+    const matches = bestMatches(items, trait, (item) => {
         if (trait.type === "strength") return 1;
         return item.system instanceof MasteryDataModel && item.system.skill === trait.system.skill ? 1 : 0;
     });
+    return matches.length > 1 ? null : matches[0];
 }
 
 // Skill specificity comes first, then exact spelling. A tie at the best rank stays ambiguous.
-function bestMatch(
+function bestMatches(
     items: readonly SplittermondItem[],
     request: ImportedTrait | ImportedSpell,
     priority: (item: SplittermondItem) => number
 ) {
     const key = nameKey(request.type, request.name);
-    let best: SplittermondItem | null | undefined;
+    const best: SplittermondItem[] = [];
     let highest = 0;
     for (const item of items) {
         if (item.type !== request.type) continue;
@@ -87,7 +99,8 @@ function bestMatch(
         if (!tier) continue;
         const rank = tier * 2 + Number(full === key);
         if (rank < highest) continue;
-        best = rank === highest ? null : item;
+        if (rank > highest) best.length = 0;
+        best.push(item);
         highest = rank;
     }
     return best;
@@ -118,9 +131,9 @@ export async function itemLibrary(requests: Request[]) {
             const key = nameKey(request.type, request.name);
             const items = candidates.get(key);
             if (!items) continue;
-            const match = bestMatch(items, request, (item) => templatePriority(item, request));
-            if (match === undefined) missing.add(key);
-            else library.set(request, match);
+            const matches = bestMatches(items, request, (item) => templatePriority(item, request));
+            if (matches.length) library.set(request, matches);
+            else missing.add(key);
         }
         candidates.clear();
         for (const key of missing) candidates.set(key, []);

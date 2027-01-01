@@ -20,6 +20,7 @@ import type { FoundryChatMessage } from "module/api/ChatMessage";
 import SplittermondCharacterSheet from "module/actor/sheets/character-sheet";
 import { passesEventually } from "../../util";
 import { Modifier } from "module/activeEffect";
+import { buildScalarEffectData } from "module/activeEffect/effectBuilder";
 import { of } from "module/modifiers/expressions/scalar";
 import { modifiers } from "module/config/modifiers";
 import type { DamageMessage } from "module/util/chat/damageChatMessage/DamageMessage";
@@ -217,7 +218,7 @@ export function actorTest(context: QuenchBatchContext) {
             ).to.deep.contain({
                 description:
                     "Der Abenteurer ist für seine scharfe Zunge berühmt und berüchtigt. Er braucht keine Chilis beim Essen",
-                source: "",
+                source: "GRW 110",
                 modifier: "",
                 availableIn: "",
                 skill: "diplomacy",
@@ -403,16 +404,24 @@ export function actorTest(context: QuenchBatchContext) {
         );
 
         it(
-            "ignores prefixes and ambiguous matches and prefers a unique world spell to a pack",
+            "fills only agreed details of tied spells, ignores prefixes and prefers world spells to packs",
             withActor(async (actor) => {
                 await using prefix = await createItemFixture({ ...template, name: template.name + " II" });
                 await actor.importFromJSON(source(partial), true);
                 expect(actor.spells[0].incomplete).to.equal(true);
                 await using world = await createItemFixture(template);
                 await using compendium = await createItemPackFixture();
-                await prefix.item.update({ name: world.item.name, "system.costs": "8" });
+                await prefix.item.update({
+                    name: world.item.name,
+                    "system.costs": "8",
+                    "system.castDuration.value": 3,
+                    "system.damageType": "fire",
+                });
                 await actor.importFromJSON(source(partial), true);
-                expect(actor.spells[0].incomplete).to.equal(true);
+                expect(actor.spells[0].importIssues).to.deep.equal(["invalidFocusCosts", "missingDuration"]);
+                expect(actor.spells[0].system.range).to.equal("15 m");
+                expect(actor.spells[0].system.damage.stringInput).to.equal("2W6");
+                expect(actor.spells[0].degreeOfSuccessOptions.damage).to.equal(true);
 
                 await compendium.pack.importDocument(prefix.item);
                 await prefix.item.update({ name: template.name + " II" });
@@ -455,7 +464,7 @@ export function actorTest(context: QuenchBatchContext) {
         );
 
         it(
-            "ignores a conflicting Genesis ID and never fills in a default tick from an empty world spell",
+            "ignores a conflicting Genesis ID and accepts a matching one-tick spell on update",
             withActor(async (actor) => {
                 await using entry = await createItemFixture({
                     ...template,
@@ -472,11 +481,11 @@ export function actorTest(context: QuenchBatchContext) {
                     "system.castDuration.value": 1,
                 });
                 await actor.importFromJSON(source({ ...partial, focus: "4" }), true);
-                expect(spell.importIssues).to.deep.equal(["missingDuration"]);
+                expect(spell.importIssues).to.deep.equal([]);
 
                 await entry.item.update({ "system.castDuration.value": 6 });
                 await actor.importFromJSON(source(partial), true);
-                expect(spell.castDuration.value).to.equal(6);
+                expect(spell.castDuration.value).to.equal(1);
                 expect(spell.incomplete).to.equal(false);
             })
         );
@@ -704,44 +713,45 @@ export function actorTest(context: QuenchBatchContext) {
         );
 
         it(
-            "still accepts Genesis options after a library spell supplied only costs",
+            "uses a single tick and the sole release option from a compendium spell",
             withActor(async (actor) => {
-                await using entry = await createItemFixture(costsOnly);
-                await actor.importFromJSON(source({ ...partial, name: entry.item.name }), true);
+                await using pack = await createItemPackFixture();
+                {
+                    await using entry = await createItemFixture(costsOnly);
+                    await pack.pack.importDocument(entry.item);
+                }
+                await actor.importFromJSON(source(partial), true);
                 const [spell] = actor.spells;
                 expect(spell.system.costs).to.equal("4");
-                expect(spell.degreeOfSuccessOptions.castDuration).to.equal(false);
-
-                await actor.importFromJSON(source(complete), true);
-
-                expect(spell.degreeOfSuccessOptions.range).to.equal(true);
-                expect(spell.degreeOfSuccessOptions.consumedFocus).to.equal(true);
+                expect(spell.incomplete).to.equal(false);
+                expect(spell.castDuration.value).to.equal(1);
+                expect(spell.degreeOfSuccessOptions.castDuration).to.equal(true);
             })
         );
 
         it(
-            "accepts the casting time option alone when the template confirms it",
+            "ignores a template explicitly marked as missing its duration",
             withActor(async (actor) => {
                 await using entry = await createItemFixture({
                     ...costsOnly,
-                    flags: { splittermond: { genesisSpell: { id: complete.id, missingOptions: false } } },
+                    flags: { splittermond: { genesisSpell: { id: complete.id, grade: 1, missingDuration: true } } },
                 });
 
                 await actor.importFromJSON(source({ ...partial, name: entry.item.name }), true);
 
-                expect(actor.spells[0].degreeOfSuccessOptions.castDuration).to.equal(true);
+                expect(actor.spells[0].importIssues).to.deep.equal(["invalidFocusCosts", "missingDuration"]);
+                expect(actor.spells[0].degreeOfSuccessOptions.castDuration).to.equal(false);
             })
         );
 
         it(
-            "does not infer a single tick from template costs or reactivate disabled options on update",
+            "keeps the imported tick and does not reactivate disabled options on update",
             withActor(async (actor) => {
                 await using entry = await createItemFixture(costsOnly);
                 await actor.importFromJSON(source(partial), true);
                 const [spell] = actor.spells;
                 expect(spell.system.costs).to.equal("4");
-                expect(spell.importIssues).to.deep.equal(["missingDuration"]);
-                await spell.update({ "system.degreeOfSuccessOptions.castDuration": true });
+                expect(spell.importIssues).to.deep.equal([]);
                 await spell.update({ "system.degreeOfSuccessOptions.castDuration": false });
 
                 await actor.importFromJSON(
@@ -1143,6 +1153,110 @@ export function actorTest(context: QuenchBatchContext) {
             powers: [strength],
             skills: ["shadowmagic", "watermagic"].map((id) => ({ id, points: 6, masterships: [mastery] })),
         };
+
+        it(
+            "upgrades a short description and fills missing effects on reimport without duplicating them",
+            withActor(async (actor) => {
+                const power = {
+                    ...strength,
+                    id: "original",
+                    longDescription: strength.longDescription.replace("sturdy", "original"),
+                    shortDescription: "Kurz",
+                    page: "ABC 12",
+                };
+                const data = JSON.stringify({ ...character, powers: [power], skills: [] });
+                await actor.importFromJSON(data, false);
+                const item = actor.items.find((i) => i.type === "strength")!;
+                expect(item.system).to.deep.include({ description: "Kurz", source: "ABC 12" });
+                await using entry = await createItemFixture({
+                    name: strength.name,
+                    type: "strength",
+                    system: { description: "<p>Lang</p>", level: 2, multiSelectable: true, onCreationOnly: true },
+                });
+                const rawFragment = "nature +1";
+                const modifier = Modifier.create("nature", of(1), { name: "Zusatz", type: "innate" });
+                await entry.item.createEmbeddedDocuments("ActiveEffect", [
+                    buildScalarEffectData(
+                        [{ modifier, rawFragment, implementation: Modifier.key }],
+                        entry.item.uuid,
+                        rawFragment,
+                        "modifier"
+                    ),
+                    { name: "Inaktiv", type: "modifier", transfer: false },
+                ]);
+                await actor.importFromJSON(data, true);
+                expect(item.system).to.deep.include({
+                    description: "<p>Lang</p>",
+                    quantity: 2,
+                    level: 2,
+                    multiSelectable: true,
+                    onCreationOnly: true,
+                });
+                const [effect] = item.effects.contents;
+                expect(effect.origin).to.equal(item.uuid);
+                expect(effect.getFlag("splittermond", "rawInput")).to.equal(rawFragment);
+                expect(actor.modifier.getForId("nature").getModifiers().asProperty().summed().calculateSync()).to.equal(
+                    2
+                );
+                await item.update({
+                    "system.description": "Notiz",
+                    "system.level": 3,
+                    "system.multiSelectable": false,
+                    "system.source": "Eigene Quelle",
+                });
+                await actor.importFromJSON(data, true);
+                expect(item.effects.map((e) => e.id)).to.deep.equal([effect.id]);
+                expect(item.system).to.deep.include({
+                    description: "Notiz",
+                    level: 3,
+                    multiSelectable: false,
+                    source: "Eigene Quelle",
+                });
+            })
+        );
+
+        it(
+            "keeps full Genesis text while adding only the matching mastery effect and properties",
+            withActor(async (actor) => {
+                const data = JSON.stringify({
+                    ...character,
+                    powers: [],
+                    skills: character.skills.map((skill) => ({
+                        ...skill,
+                        masterships: [{ ...mastery, longDescription: "Lang", shortDescription: "Kurz", page: "GRW 9" }],
+                    })),
+                });
+                await using entry = await createItemFixture({
+                    name: mastery.name,
+                    type: "mastery",
+                    system: {
+                        skill: "watermagic",
+                        availableIn: "watermagic, shadowmagic",
+                        isManeuver: true,
+                        description: "<p>Vorlage</p>",
+                    },
+                });
+                await entry.item.createEmbeddedDocuments("ActiveEffect", [
+                    { name: "Wasser", type: "modifier", transfer: true },
+                ]);
+                await actor.importFromJSON(data, false);
+                const water = actor.items.find(
+                    (i) => i.system instanceof MasteryDataModel && i.system.skill === "watermagic"
+                )!;
+                expect(water.system).to.deep.include({
+                    description: "Lang",
+                    source: "GRW 9",
+                    isManeuver: true,
+                    level: 1,
+                });
+                expect(water.effects.map((e) => e.name)).to.deep.equal(["Wasser"]);
+                const shadow = actor.items.find(
+                    (i) => i.system instanceof MasteryDataModel && i.system.skill === "shadowmagic"
+                )!;
+                expect(shadow.effects.contents).to.have.length(0);
+                expect(shadow.system).to.deep.include({ skill: "shadowmagic", isManeuver: true });
+            })
+        );
 
         it(
             "fills licence notices from readable templates without replacing school-specific masteries or effects",

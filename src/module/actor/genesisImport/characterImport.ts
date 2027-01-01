@@ -1,3 +1,6 @@
+import type SplittermondItem from "module/item/item";
+import { MasteryDataModel, type MasteryDataModelType } from "module/item/dataModel/MasteryDataModel";
+import { StrengthDataModel, type StrengthDataModelType } from "module/item/dataModel/StrengthDataModel";
 import type SplittermondActor from "../actor";
 import { foundryApi } from "module/api/foundryApi";
 import { splittermond } from "module/config";
@@ -7,10 +10,10 @@ import type { SplittermondSkill } from "module/config/skillGroups";
 import type { DataModelConstructorInput, DeepPartial } from "module/api/DataModel";
 import type { SplittermondItemDataModelType } from "module/item";
 import { isMember } from "module/util/util";
-import { existingTrait, hasDescription } from "./itemLibrary";
+import { existingTrait, hasDescription, type ItemLibrary, traitSystem } from "./itemLibrary";
 import { genesisBiographyImport } from "./biographyImport";
 import { genesisEquipmentImport } from "./equipmentImport";
-import type { GenesisCharacter, GenesisMastery } from "./types";
+import type { GenesisCharacter, GenesisMastery, GenesisTrait } from "./types";
 
 export interface ImportedItem {
     type: ItemType;
@@ -21,15 +24,12 @@ export interface ImportedItem {
 }
 
 export type ImportedTrait = { name: string } & (
-    | { type: "strength"; system: { description?: string; quantity: number } }
-    | { type: "mastery"; system: { description?: string; skill: SplittermondSkill; level: number; modifier?: string } }
+    | { type: "strength"; system: Partial<StrengthDataModelType> & { quantity: number } }
+    | { type: "mastery"; system: Partial<MasteryDataModelType> & { skill: SplittermondSkill; level: number } }
 );
-export type DescriptionRequest = ImportedTrait & { keys: string[] };
+export type TraitRequest = ImportedTrait & { keys: string[]; data: GenesisTrait; saved?: SplittermondItem };
 
-interface EffectAssignment {
-    uuid: string;
-    skill?: SplittermondSkill;
-}
+type EffectAssignment = { uuid: string; skill?: SplittermondSkill } | { template: SplittermondItem };
 
 export function itemKey(item: Pick<ImportedItem, "name" | "type" | "system">) {
     const key = `${item.name.trim().toLowerCase()}|${item.type}`;
@@ -52,18 +52,10 @@ function moonSign(data: GenesisCharacter["moonSign"], id?: string): ImportedItem
     };
 }
 
-function mastery(
-    data: GenesisMastery,
-    skill: SplittermondSkill,
-    assignments: Map<string, EffectAssignment>
-): ImportedTrait {
+function mastery(data: GenesisMastery, skill: SplittermondSkill): ImportedTrait {
     const system = { skill, level: data.level, description: data.longDescription };
     const item = { type: "mastery" as const, name: data.name, system };
-    const uuid = modifierUuid(data.id);
-    if (uuid) {
-        assignments.set(itemKey(item), { uuid, skill });
-    } else if (data.specialization) {
-        system.description = foundryApi.localize("splittermond.emphasis");
+    if (data.specialization && !modifierUuid(data.id)) {
         const emphasis = /(.*) [1-9]/.exec(data.name);
         if (emphasis) {
             return { ...item, system: { ...system, modifier: `${skill} emphasis="${emphasis[1]}" +${data.level}` } };
@@ -85,26 +77,19 @@ function characterAttributes(attributes: Record<SplittermondAttribute, object>, 
 }
 
 export function genesisCharacterImport(actor: SplittermondActor, data: GenesisCharacter, update: boolean) {
-    const assignments = new Map<string, EffectAssignment>();
     const items: ImportedItem[] = [moonSign(data.moonSign, actor.items.find((item) => item.type === "moonsign")?.id)];
-    const missingDescriptions: DescriptionRequest[] = [];
+    const traits: TraitRequest[] = [];
     const ambiguousTraits = new Set<string>();
     const existing = update ? actor.items.contents : [];
 
-    function addTrait(item: ImportedTrait, ...keys: string[]) {
+    function addTrait(item: ImportedTrait, data: GenesisTrait, ...keys: string[]) {
         const saved = existingTrait(existing, item);
         if (saved === null) {
             ambiguousTraits.add(item.name);
             return;
         }
         items.push(saved ? { ...item, _id: saved.id, name: saved.name } : item);
-        if (hasDescription(item.system.description, ...keys)) return;
-        if (saved && "description" in saved.system) {
-            if (saved.system.description) delete item.system.description;
-            if (hasDescription(saved.system.description, ...keys)) return;
-        }
-        // Share the pending item data without persisting lookup keys on the document.
-        missingDescriptions.push({ ...item, keys });
+        traits.push({ ...item, keys, data, saved });
     }
 
     for (const name of data.weaknesses) items.push({ type: "weakness", name });
@@ -120,11 +105,7 @@ export function genesisCharacterImport(actor: SplittermondActor, data: GenesisCh
         }
         skills[id].points = skill.points;
         for (const entry of skill.masterships) {
-            addTrait(
-                mastery(entry, id, assignments),
-                `mastership.${id}.${entry.id}.desc`,
-                `mastership.${entry.id}.desc`
-            );
+            addTrait(mastery(entry, id), entry, `mastership.${id}.${entry.id}.desc`, `mastership.${entry.id}.desc`);
         }
     }
 
@@ -134,9 +115,7 @@ export function genesisCharacterImport(actor: SplittermondActor, data: GenesisCh
             name: power.name,
             system: { quantity: power.count, description: power.longDescription },
         };
-        const uuid = modifierUuid(power.id);
-        if (uuid) assignments.set(itemKey(item), { uuid });
-        addTrait(item, `power.${power.id}.desc`);
+        addTrait(item, power, `power.${power.id}.desc`);
     }
     for (const resource of data.resources) {
         items.push({
@@ -157,5 +136,67 @@ export function genesisCharacterImport(actor: SplittermondActor, data: GenesisCh
         experience: { free: data.freeExp, spent: data.investedExp },
         skills,
     };
-    return { system, items, assignments, missingDescriptions, ambiguousTraits };
+    return { system, items, traits, ambiguousTraits };
+}
+
+function fillTraitDetails(trait: TraitRequest, details: MasteryDataModel | StrengthDataModel | undefined) {
+    const { system, keys, data } = trait;
+    const previous = traitSystem(trait.saved);
+    const short = data.shortDescription?.trim();
+    const hasText = (text?: string | null) => hasDescription(text, ...keys);
+    const savedText = previous?.description;
+    const missing = !hasText(savedText) || savedText === short;
+    if (!missing && savedText !== details?.description) {
+        delete system.description;
+    } else if (!hasText(system.description)) {
+        if (hasText(details?.description)) system.description = details?.description;
+        else if (hasText(short)) system.description = short;
+        else if (system.modifier) system.description = foundryApi.localize("splittermond.emphasis");
+        else if (savedText) delete system.description;
+    }
+    const page = data.page?.trim() || details?.source;
+    if (!previous?.source && page) system.source = page;
+    // Older imports stored the template text alone. Preserve choices on already completed items.
+    if (!missing && (previous?.source || !page || savedText !== details?.description)) return;
+    if (details instanceof StrengthDataModel && trait.type === "strength") {
+        if (details.level && (!previous || previous.level === 1)) trait.system.level = details.level;
+        if (details.multiSelectable) trait.system.multiSelectable = true;
+        if (details.onCreationOnly) trait.system.onCreationOnly = true;
+        if (details.origin && !(previous instanceof StrengthDataModel && previous.origin))
+            trait.system.origin = details.origin;
+    }
+    if (details instanceof MasteryDataModel && trait.type === "mastery") {
+        if (details.isGrandmaster) trait.system.isGrandmaster = true;
+        if (details.isManeuver) trait.system.isManeuver = true;
+        if (details.availableIn && !(previous instanceof MasteryDataModel && previous.availableIn))
+            trait.system.availableIn = details.availableIn;
+    }
+}
+
+// The pending trait shares its system data with the item written by the importer.
+export function prepareTraits(traits: TraitRequest[], library: ItemLibrary) {
+    const assignments = new Map<string, EffectAssignment>();
+    for (const trait of traits) {
+        const { saved, system, data } = trait;
+        const matches = library.get(trait);
+        const template = matches?.length === 1 ? matches[0] : undefined;
+        const details = traitSystem(template);
+        fillTraitDetails(trait, details);
+        if (saved?.effects.size || traitSystem(saved)?.modifier?.trim()) {
+            delete system.modifier;
+            continue;
+        }
+        const uuid = modifierUuid(data.id) ?? modifierUuid(trait.name.toLowerCase());
+        const skill = trait.type === "mastery" ? trait.system.skill : undefined;
+        if (uuid) {
+            if (!saved) assignments.set(itemKey(trait), { uuid, skill });
+            continue;
+        }
+        if (!template || !details || system.modifier) continue;
+        // A listed skill also qualifies for the text, but a bound effect belongs to its own skill.
+        if (details instanceof MasteryDataModel && details.skill && details.skill !== skill) continue;
+        if (details.modifier?.trim()) system.modifier = details.modifier;
+        if (template.effects.size) assignments.set(saved?.id ?? itemKey(trait), { template });
+    }
+    return assignments;
 }

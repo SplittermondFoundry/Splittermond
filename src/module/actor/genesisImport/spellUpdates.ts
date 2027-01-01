@@ -1,5 +1,6 @@
 import SplittermondSpellItem from "module/item/spell";
 import {
+    type GenesisSpellOrigin,
     genesisSpellFlags,
     spellIssues,
     validSpellCosts,
@@ -87,20 +88,8 @@ export function prepareSpells(matches: SpellMatch[], update: boolean, library: I
             }
         }
 
-        const entry = library.get(spell);
-        if (entry instanceof SplittermondSpellItem) {
-            const template = entry.system;
-            fillGaps(system, current, template, descriptionKey);
-            if (origin.missingOptions && hasTemplateOptions(entry)) {
-                system.degreeOfSuccessOptions = template.degreeOfSuccessOptions;
-                origin.missingOptions = false;
-            }
-            // A template's 1T is indistinguishable from the mandatory model default.
-            if (origin.missingDuration && !isDefaultDuration(template.castDuration)) {
-                system.castDuration = template.castDuration.toObject();
-                origin.missingDuration = false;
-            }
-        }
+        const templates = library.get(spell)?.filter((item) => item instanceof SplittermondSpellItem);
+        if (templates?.length) fillGaps(system, current, templates, descriptionKey, origin);
         // Only a new spell without dice has known defaults. Older spells may have explicit choices.
         if (!current && !system.damage?.stringInput) {
             origin.missingDamageType = true;
@@ -116,18 +105,6 @@ export function prepareSpells(matches: SpellMatch[], update: boolean, library: I
 }
 
 type SpellChanges = DeepPartial<DataModelConstructorInput<SpellDataModelType>>;
-
-function isDefaultDuration(duration: SpellDataModelType["castDuration"]) {
-    return duration.value === 1 && duration.unit === "T";
-}
-
-function hasTemplateOptions(entry: SplittermondSpellItem) {
-    const missing = entry.genesisSpell?.missingOptions;
-    if (missing !== undefined) return !missing;
-    // A spell created with costs alone already has the casting time option checked.
-    const { castDuration, ...other } = entry.degreeOfSuccessOptions;
-    return !castDuration || Object.values(other).some(Boolean);
-}
 
 function preserveExisting(
     system: SpellChanges,
@@ -162,30 +139,64 @@ function damageFormula(value: string) {
 function fillGaps(
     system: SpellChanges,
     current: SplittermondSpellItem | undefined,
-    template: SpellDataModelType,
-    descriptionKey: string
+    entries: SplittermondSpellItem[],
+    descriptionKey: string,
+    origin: GenesisSpellOrigin
 ) {
     // Only copy missing details. School and grade always belong to the character.
     const existing = { ...current?.system, ...system };
-    for (const key of [...textFields, "effectArea", "spellType"] as const) {
-        if (!existing[key]?.trim() && template[key]?.trim()) system[key] = template[key];
+    const [first, ...others] = entries;
+    const template = first.system;
+    // Compare serialized fields, including nested models, without choosing a winner on ties.
+    function agreed(key: keyof SpellDataModelType) {
+        return others.every((other) => JSON.stringify(other.system[key]) === JSON.stringify(template[key]));
     }
-    if (!existing.costs?.trim() && validSpellCosts(template.costs)) system.costs = template.costs;
-    if (!existing.difficulty?.trim() && template.difficulty && validSpellDifficulty(template.difficulty)) {
+    if (origin.missingDuration && agreed("castDuration")) {
+        system.castDuration = template.castDuration.toObject();
+        origin.missingDuration = false;
+    }
+    if (
+        origin.missingOptions &&
+        entries.every((item) => !item.genesisSpell?.missingOptions) &&
+        agreed("degreeOfSuccessOptions")
+    ) {
+        system.degreeOfSuccessOptions = template.degreeOfSuccessOptions;
+        origin.missingOptions = false;
+    }
+    for (const key of [...textFields, "effectArea", "spellType"] as const) {
+        if (!existing[key]?.trim() && template[key]?.trim() && agreed(key)) system[key] = template[key];
+    }
+    if (!existing.costs?.trim() && validSpellCosts(template.costs) && agreed("costs")) system.costs = template.costs;
+    if (
+        !existing.difficulty?.trim() &&
+        template.difficulty &&
+        validSpellDifficulty(template.difficulty) &&
+        agreed("difficulty")
+    ) {
         system.difficulty = template.difficulty;
     }
-    if (!hasDescription(existing.description, descriptionKey) && hasDescription(template.description, descriptionKey)) {
+    if (
+        !hasDescription(existing.description, descriptionKey) &&
+        hasDescription(template.description, descriptionKey) &&
+        agreed("description")
+    ) {
         system.description = template.description;
     }
     const damage = existing.damage?.stringInput;
     const templateDamage = template.damage.stringInput;
     // Genesis supplies dice, but no damage or cost type.
-    if (templateDamage && (!damage || damageFormula(damage) === damageFormula(templateDamage))) {
+    if (templateDamage && agreed("damage") && (!damage || damageFormula(damage) === damageFormula(templateDamage))) {
         if (!damage) system.damage = template.damage.toObject();
-        if (!current || current.genesisSpell?.missingDamageType) system.damageType = template.damageType;
-        if (!current || current.genesisSpell?.missingCostType) system.costType = template.costType;
+        if ((!current || current.genesisSpell?.missingDamageType) && agreed("damageType"))
+            system.damageType = template.damageType;
+        if ((!current || current.genesisSpell?.missingCostType) && agreed("costType"))
+            system.costType = template.costType;
     }
-    if (!existing.features?.internalFeatureList?.length && template.features.internalFeatureList.length) {
+    if (
+        !existing.features?.internalFeatureList?.length &&
+        template.features.internalFeatureList.length &&
+        agreed("features")
+    ) {
         system.features = template.features.toObject();
     }
 }

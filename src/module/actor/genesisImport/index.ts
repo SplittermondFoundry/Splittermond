@@ -2,7 +2,8 @@ import type SplittermondActor from "../actor";
 import type SplittermondItem from "module/item/item";
 import { copyCompendiumEffectToItem } from "module/activeEffect/compendiumEffectAssignment";
 import { substituteSkill } from "module/activeEffect/sentinelSubstitution";
-import { genesisCharacterImport, type ImportedItem, itemKey, modifierUuid } from "./characterImport";
+import type { EffectDataObject } from "module/activeEffect";
+import { genesisCharacterImport, type ImportedItem, itemKey, modifierUuid, prepareTraits } from "./characterImport";
 import type { GenesisCharacter } from "./types";
 import { FoundryDialog } from "module/api/Application";
 import { foundryApi } from "module/api/foundryApi";
@@ -51,11 +52,7 @@ export async function importGenesis(
         updateActor = mode === "update";
     }
     const selected = updateActor ? matches.filter((match) => !match.ambiguous) : matches;
-    const { system, items, assignments, missingDescriptions, ambiguousTraits } = genesisCharacterImport(
-        actor,
-        data,
-        updateActor
-    );
+    const { system, items, traits, ambiguousTraits } = genesisCharacterImport(actor, data, updateActor);
     if (updateActor) {
         // Keep a known ID for both template selection and subsequent imports.
         for (const { spell, current } of selected) {
@@ -64,13 +61,8 @@ export async function importGenesis(
             if (savedId && !origin.id?.trim()) origin.id = savedId;
         }
     }
-    const library = await itemLibrary([...selected.map(({ spell }) => spell), ...missingDescriptions]);
-    for (const item of missingDescriptions) {
-        const template = library.get(item);
-        if (template && "description" in template.system && template.system.description) {
-            item.system.description = template.system.description;
-        }
-    }
+    const library = await itemLibrary([...selected.map(({ spell }) => spell), ...traits]);
+    const assignments = prepareTraits(traits, library);
     const preparedSpells = prepareSpells(selected, updateActor, library);
     function report(result: SplittermondActor) {
         if (ambiguousTraits.size) {
@@ -106,7 +98,8 @@ export async function importGenesis(
         // Writing a snapshot of the entire actor here would restore stale items and currency.
         await actor.update({ name: data.name, system });
         const created = await updateItems(actor, [...items, ...preparedSpells]);
-        await applyEffects(created, assignments, true);
+        const saved = traits.flatMap((trait) => (trait.saved && assignments.has(trait.saved.id) ? [trait.saved] : []));
+        await applyEffects([...created, ...saved], assignments, true);
         return report(actor);
     }
 
@@ -155,12 +148,31 @@ async function updateItems(actor: SplittermondActor, items: ImportedItem[]) {
 
 async function applyEffects(
     items: readonly SplittermondItem[],
-    assignments: ReturnType<typeof genesisCharacterImport>["assignments"],
+    assignments: ReturnType<typeof prepareTraits>,
     createdAsEmbedded: boolean
 ) {
     for (const item of items) {
-        const assignment = assignments.get(itemKey(item));
+        const assignment = assignments.get(item.id) ?? assignments.get(itemKey(item));
         if (!assignment) continue;
+        if ("template" in assignment) {
+            // Generated effects follow the modifier string through the item lifecycle.
+            const effects = assignment.template.effects
+                .filter((effect) => effect.type === "modifier" && effect.transfer && !effect.disabled)
+                .map((effect) => {
+                    const { name, img, system, flags }: EffectDataObject = effect.toObject();
+                    return {
+                        name,
+                        img,
+                        system,
+                        type: "modifier",
+                        transfer: true,
+                        origin: item.uuid,
+                        flags: { splittermond: { rawInput: flags?.splittermond?.rawInput } },
+                    };
+                });
+            if (effects.length) await item.createEmbeddedDocuments("ActiveEffect", effects);
+            continue;
+        }
         // Item._onCreate handles matching names when creating embedded documents directly.
         if (createdAsEmbedded && modifierUuid(item.name.toLowerCase()) === assignment.uuid) continue;
         if (item.effects.some((effect) => effect.getFlag("core", "sourceId") === assignment.uuid)) continue;
