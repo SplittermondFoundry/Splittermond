@@ -1201,6 +1201,54 @@ export function actorTest(context: QuenchBatchContext) {
         );
 
         it(
+            "recognizes strength costs and mastery thresholds on reimport without dropping specializations",
+            withActor(async (actor) => {
+                const swift = {
+                    name: "Quench Flink",
+                    id: "swift",
+                    count: 1,
+                    longDescription: strength.longDescription.replace("sturdy", "swift"),
+                };
+                const data = JSON.stringify({ ...character, powers: [{ ...strength, count: 1 }, swift] });
+                await actor.importFromJSON(data, false);
+                const robust = actor.items.find((item) => item.name === strength.name)!;
+                const flink = actor.items.find((item) => item.name === swift.name)!;
+                await using pack = await createItemPackFixture();
+                {
+                    await using power = await createItemFixture({
+                        type: "strength",
+                        name: strength.name + " (2)",
+                        system: { description: "<p>Robust</p>" },
+                    });
+                    await pack.pack.importDocument(power.item);
+                }
+                await using _swift = await createItemFixture({
+                    type: "strength",
+                    name: swift.name + " (1*)",
+                    system: { description: "<p>Flink</p>" },
+                });
+                const template = { type: "mastery", system: { description: "<p>Meisterschaft</p>" } };
+                await using _match = await createItemFixture({
+                    ...template,
+                    name: mastery.name + " (Schwelle 1)",
+                    system: { ...template.system, skill: "shadowmagic" },
+                });
+                await using _wrong = await createItemFixture({ ...template, name: mastery.name + " (Schwelle 2)" });
+                await using _variant = await createItemFixture({ ...template, name: mastery.name + " (Eis)" });
+
+                await actor.importFromJSON(data, true);
+
+                expect(robust.system).to.deep.include({ description: "<p>Robust</p>", quantity: 1 });
+                expect(flink.system).to.have.property("description", "<p>Flink</p>");
+                expect(flink.effects.contents).to.have.length(1);
+                const masteries = actor.items.filter((item) => item.type === "mastery");
+                expect(
+                    masteries.map((item) => "description" in item.system && item.system.description)
+                ).to.have.members(["<p>Meisterschaft</p>", mastery.longDescription]);
+            })
+        );
+
+        it(
             "only fills a mastery for its listed skill and level and keeps real Genesis text",
             withActor(async (actor) => {
                 const scoped = {
@@ -1211,7 +1259,7 @@ export function actorTest(context: QuenchBatchContext) {
                 const template = { type: "mastery", name: mastery.name };
                 await using _match = await createItemFixture({
                     ...template,
-                    system: { availableIn: "shadowmagic 1", description: "<p>Treffer</p>" },
+                    system: { skill: "arcanelore", availableIn: "shadowmagic 1", description: "<p>Treffer</p>" },
                 });
                 await using _wrongLevel = await createItemFixture({
                     ...template,
@@ -1246,6 +1294,11 @@ export function actorTest(context: QuenchBatchContext) {
             withActor(async (actor) => {
                 const data = JSON.stringify({ ...character, skills: [] });
                 const template = { type: "strength", name: strength.name, system: { description: "<p>Vorlage</p>" } };
+                await using _annotated = await createItemFixture({
+                    ...template,
+                    name: strength.name + " (2)",
+                    system: { description: "<p>Alternative</p>" },
+                });
                 await using _entry = await createItemFixture(template);
                 {
                     await using _duplicate = await createItemFixture(template);
