@@ -37,6 +37,9 @@
             {{school}} · {{localize "splittermond.spellLevel"}} {{grade}} · {{localize "splittermond.genesisImport.spellValidation.value"}} {{value}}
         </p>
     {{/with}}
+    {{#if characterNotes}}
+        <div class="list-header"><h3>{{localize "splittermond.biography"}}</h3></div>
+    {{/if}}
     {{#if editable}}
         <prose-mirror
                 name="{{editor.target}}"
@@ -52,9 +55,9 @@
         {{{editor.content}}}
     {{/if}}
     {{#if characterNotes}}
-        <h3 class="character-notes" data-tooltip="{{localize 'splittermond.notesVisibility'}}">
-            <i class="fa-solid fa-lock" aria-hidden="true"></i> {{localize "splittermond.notes"}}
-        </h3>
+        <div class="list-header character-notes" data-tooltip="{{localize 'splittermond.notesVisibility'}}">
+            <h3><i class="fa-solid fa-lock" aria-hidden="true"></i> {{localize "splittermond.notes"}}</h3>
+        </div>
         {{#if editable}}
             <prose-mirror
                     name="system.notes"

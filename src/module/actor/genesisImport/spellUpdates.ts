@@ -1,49 +1,22 @@
-import type SplittermondSpellItem from "module/item/spell";
+import SplittermondSpellItem from "module/item/spell";
 import {
-    type GenesisSpellOrigin,
     genesisSpellFlags,
     spellIssues,
     validSpellCosts,
     validSpellDifficulty,
     validSpellGrade,
 } from "module/item/genesisSpell";
-import {
-    type GenesisSpell,
-    type ImportedSpell,
-    genesisSpellImport,
-    groupGenesisSpells,
-    hasSpellDescription,
-} from "./spellImport";
+import { type GenesisSpell, genesisSpellImport } from "./spellImport";
 import type { DataModelConstructorInput, DeepPartial } from "module/api/DataModel";
 import type { SpellDataModelType } from "module/item/dataModel/SpellDataModel";
-import { spellLibrary } from "./spellLibrary";
+import { hasDescription, type ItemLibrary } from "./itemLibrary";
 import { toRollFormula } from "module/util/damage/util";
 import type { ImportedItem } from "./characterImport";
 
-function sameOrigin(origin: GenesisSpellOrigin | undefined, id: string, school: string, grade: number) {
-    return !!origin && origin.id === id && origin.school === school && origin.grade === grade;
-}
-
-function importSpells(existing: SplittermondSpellItem[], entries: GenesisSpell[]) {
-    const spells: { spell: ImportedSpell; updateOnly: boolean }[] = [];
-    for (const { spell, additional } of groupGenesisSpells(entries)) {
-        const primary = genesisSpellImport(spell, additional);
-        if (!primary) continue;
-        spells.push({ spell: primary, updateOnly: false });
-        // A confirmed overwrite uses the export grouping. Updates must also match an existing standalone relic.
-        if (!additional) continue;
-        const { id, school, schoolGrade } = additional;
-        if (existing.some((item) => sameOrigin(item.genesisSpell, id, school, schoolGrade))) {
-            const relic = genesisSpellImport(additional);
-            if (relic) spells.push({ spell: relic, updateOnly: true });
-        }
-    }
-    return spells;
-}
-
 export function matchSpells(existing: SplittermondSpellItem[], entries: GenesisSpell[]) {
     const unmatched = new Set(existing.map((item) => item.id));
-    const matches = importSpells(existing, entries).map(({ spell, updateOnly }) => {
+    const spells = entries.map(genesisSpellImport).filter((spell) => spell !== null);
+    const matches = spells.map((spell) => {
         const origin = spell.flags.splittermond.genesisSpell;
         const candidates = existing.filter((item) => {
             const previous = item.genesisSpell;
@@ -65,7 +38,6 @@ export function matchSpells(existing: SplittermondSpellItem[], entries: GenesisS
         const current = found.length === 1 ? found[0] : undefined;
         return {
             spell,
-            updateOnly,
             current,
             ambiguous: found.length > 1,
             incomplete: spellIssues(spell.system, origin).length > 0,
@@ -83,39 +55,25 @@ type SpellMatch = ReturnType<typeof matchSpells>["matches"][number];
 
 const textFields = ["source", "range", "effectDuration", "enhancementCosts", "enhancementDescription"] as const;
 
-export async function prepareSpells(matches: SpellMatch[], update: boolean): Promise<ImportedItem[]> {
-    if (update) {
-        // A name match must keep its known ID for both template selection and subsequent imports.
-        for (const { spell, current } of matches) {
-            const origin = spell.flags.splittermond.genesisSpell;
-            const savedId = current?.genesisSpell?.id;
-            if (savedId && !origin.id?.trim()) origin.id = savedId;
-        }
-    } else {
-        matches = matches.filter((match) => !match.updateOnly);
-    }
-    const library = await spellLibrary(matches.map(({ spell }) => spell));
+export function prepareSpells(matches: SpellMatch[], update: boolean, library: ItemLibrary): ImportedItem[] {
     return matches.map((match) => {
         const { spell } = match;
         const origin = { ...spell.flags.splittermond.genesisSpell };
         const current = update ? match.current : undefined;
         const previous = current?.genesisSpell;
+        const descriptionKey = `spell.${origin.id}.descr`;
         const system: SpellChanges = { ...spell.system };
-        const additional = origin.additional ?? previous?.additional;
+        // Older preview builds stored a second school on the regular spell.
+        const additional = previous?.additional;
         const separate =
             additional &&
-            matches.some(({ spell, updateOnly }) => {
-                if (origin.additional && !updateOnly) return false;
+            matches.some(({ spell }) => {
                 const other = spell.flags.splittermond.genesisSpell;
-                return sameOrigin(other, origin.id, additional.school, additional.grade);
+                return other.id === origin.id && other.school === additional.school && other.grade === additional.grade;
             });
-        if (separate) {
-            delete origin.additional;
-        } else if (previous?.additional) {
-            origin.additional = { ...(origin.additional ?? previous.additional), retained: !origin.additional };
-        }
+        if (additional && !separate) origin.additional = { ...additional, retained: true };
         if (current) {
-            preserveExisting(system, current.system, origin.id, match.incomplete);
+            preserveExisting(system, current.system, descriptionKey, match.incomplete);
             // An empty selection may be deliberate. Only fill a recorded gap.
             if (!previous?.missingOptions) {
                 delete system.degreeOfSuccessOptions;
@@ -130,9 +88,9 @@ export async function prepareSpells(matches: SpellMatch[], update: boolean): Pro
         }
 
         const entry = library.get(spell);
-        if (entry) {
+        if (entry instanceof SplittermondSpellItem) {
             const template = entry.system;
-            fillGaps(system, current, template, origin.id);
+            fillGaps(system, current, template, descriptionKey);
             if (origin.missingOptions && hasTemplateOptions(entry)) {
                 system.degreeOfSuccessOptions = template.degreeOfSuccessOptions;
                 origin.missingOptions = false;
@@ -152,7 +110,7 @@ export async function prepareSpells(matches: SpellMatch[], update: boolean): Pro
             ...spell,
             ...(current && { _id: current.id, name: current.name }),
             system,
-            flags: genesisSpellFlags({ ...origin, ...(separate && previous?.additional && { "-=additional": null }) }),
+            flags: genesisSpellFlags({ ...origin, ...(separate && { "-=additional": null }) }),
         };
     });
 }
@@ -171,12 +129,20 @@ function hasTemplateOptions(entry: SplittermondSpellItem) {
     return !castDuration || Object.values(other).some(Boolean);
 }
 
-function preserveExisting(system: SpellChanges, saved: SpellDataModelType, id: string, incomplete: boolean) {
+function preserveExisting(
+    system: SpellChanges,
+    saved: SpellDataModelType,
+    descriptionKey: string,
+    incomplete: boolean
+) {
     delete system.features;
     for (const key of textFields) {
         if (!system[key]?.trim() || (incomplete && saved[key])) delete system[key];
     }
-    if (!hasSpellDescription(system.description, id) || (incomplete && hasSpellDescription(saved.description, id))) {
+    if (
+        !hasDescription(system.description, descriptionKey) ||
+        (incomplete && hasDescription(saved.description, descriptionKey))
+    ) {
         delete system.description;
     }
     if (!system.damage?.stringInput || (incomplete && saved.damage.stringInput)) delete system.damage;
@@ -197,7 +163,7 @@ function fillGaps(
     system: SpellChanges,
     current: SplittermondSpellItem | undefined,
     template: SpellDataModelType,
-    id: string
+    descriptionKey: string
 ) {
     // Only copy missing details. School and grade always belong to the character.
     const existing = { ...current?.system, ...system };
@@ -208,7 +174,7 @@ function fillGaps(
     if (!existing.difficulty?.trim() && template.difficulty && validSpellDifficulty(template.difficulty)) {
         system.difficulty = template.difficulty;
     }
-    if (!hasSpellDescription(existing.description, id) && hasSpellDescription(template.description, id)) {
+    if (!hasDescription(existing.description, descriptionKey) && hasDescription(template.description, descriptionKey)) {
         system.description = template.description;
     }
     const damage = existing.damage?.stringInput;

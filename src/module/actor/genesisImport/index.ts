@@ -6,6 +6,7 @@ import { genesisCharacterImport, type ImportedItem, itemKey, modifierUuid } from
 import type { GenesisCharacter } from "./types";
 import { FoundryDialog } from "module/api/Application";
 import { foundryApi } from "module/api/foundryApi";
+import { itemLibrary } from "./itemLibrary";
 import { matchSpells, prepareSpells } from "./spellUpdates";
 
 async function chooseImportMode(atRisk: boolean) {
@@ -32,7 +33,6 @@ export async function importGenesis(
     updateActor: boolean | undefined,
     importDocument: (json: string) => Promise<SplittermondActor>
 ) {
-    const { system, items, assignments } = genesisCharacterImport(actor, data);
     const { matches, unmatched } = matchSpells(actor.spells, data.spells);
     const atRisk =
         unmatched.size > 0 ||
@@ -41,7 +41,7 @@ export async function importGenesis(
             const incoming = spell.flags.splittermond.genesisSpell;
             return (
                 incomplete ||
-                (current.genesisSpell?.additional && !incoming.additional) ||
+                current.genesisSpell?.additional ||
                 (incoming.missingOptions && Object.values(current.degreeOfSuccessOptions).some(Boolean))
             );
         });
@@ -51,7 +51,23 @@ export async function importGenesis(
         updateActor = mode === "update";
     }
     const selected = updateActor ? matches.filter((match) => !match.ambiguous) : matches;
-    const preparedSpells = await prepareSpells(selected, updateActor);
+    const { system, items, assignments, missingDescriptions } = genesisCharacterImport(actor, data, updateActor);
+    if (updateActor) {
+        // Keep a known ID for both template selection and subsequent imports.
+        for (const { spell, current } of selected) {
+            const origin = spell.flags.splittermond.genesisSpell;
+            const savedId = current?.genesisSpell?.id;
+            if (savedId && !origin.id?.trim()) origin.id = savedId;
+        }
+    }
+    const library = await itemLibrary([...selected.map(({ spell }) => spell), ...missingDescriptions]);
+    for (const item of missingDescriptions) {
+        const template = library.get(item);
+        if (template && "description" in template.system && template.system.description) {
+            item.system.description = template.system.description;
+        }
+    }
+    const preparedSpells = prepareSpells(selected, updateActor, library);
     function report(result: SplittermondActor) {
         if (selected.length !== matches.length) {
             const names = new Set(matches.filter((match) => match.ambiguous).map(({ spell }) => spell.name));
@@ -60,13 +76,13 @@ export async function importGenesis(
         const imported = result.spells.filter((spell) => !updateActor || !unmatched.has(spell.id));
         const incomplete = imported.filter((spell) => spell.incomplete).length;
         const linked = imported.filter((spell) => spell.genesisSpell?.additional).length;
-        if (incomplete || linked) {
+        if (incomplete) {
             foundryApi.warnUser("splittermond.genesisImport.summary", {
                 total: String(imported.length),
                 incomplete: String(incomplete),
-                linked: String(linked),
             });
         }
+        if (linked) foundryApi.warnUser("splittermond.genesisImport.retainedSchools", { linked: String(linked) });
         return result;
     }
 

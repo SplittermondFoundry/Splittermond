@@ -89,10 +89,38 @@
         grid-template-rows: auto minmax(150px, 1fr);
 
         &:has(> .character-notes) {
-            grid-template-rows: repeat(2, auto minmax(150px, 1fr));
+            grid-template-rows: none;
+            grid-auto-rows: max-content;
+            grid-template-columns: minmax(0, 1fr);
+            align-content: start;
 
-            > div:not(.character-details) {
-                overflow-y: auto;
+            .list-header {
+                position: static;
+            }
+
+            .list-header + * {
+                padding: @paddingMedium;
+                overflow-wrap: anywhere;
+            }
+
+            .character-notes + * {
+                background: fade(@color-primary, 5%);
+                border: 1px solid fade(@color-tertiary, 35%);
+            }
+
+            // Let the tab scroll as a whole while reading. Keep the editor toolbar usable when editing.
+            prose-mirror.editor.inactive {
+                min-height: 3rem;
+                height: auto;
+
+                .editor-content {
+                    position: relative;
+                    height: auto;
+                }
+            }
+
+            prose-mirror.editor:not(.inactive) {
+                height: 18rem;
             }
         }
 

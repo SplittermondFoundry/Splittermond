@@ -2,14 +2,15 @@
 
 ### Features
 
-- Im Biographie-Reiter des Charakterbogens sehen nur Besitzer und Spielleitung das neue Notizfeld. Der Genesis-Import übernimmt Notizen und erhält beim Aktualisieren vorhandene Einträge.
+- Im Biographie-Reiter des Charakterbogens sehen nur Besitzer und Spielleitung das abgegrenzte Notizfeld. Biographie und Notizen wachsen beim Lesen mit dem Text. Der Genesis-Import übernimmt Notizen und erhält beim Aktualisieren vorhandene Einträge.
 - Charakterbögen bieten im Biographie-Reiter Felder für Haar-, Augen- und Haut-/Fellfarbe, Körpergröße, Gewicht und Geburtsort. Der Genesis-Import übernimmt diese Angaben; beim Aktualisieren bleiben vorhandene Einträge bei fehlenden Importwerten erhalten.
 
 ### Fixes
 
 - Der Genesis-Import ergänzt fehlende Zauberdaten aus der Weltbibliothek oder aus Kompendien. Fehlt beim Aktualisieren die Genesis-ID, bleibt die bekannte ID für die Vorlagensuche und spätere Importe erhalten. Gleichnamige Vorlagen mit abweichender ID werden ignoriert. Liegt die erste passende Schadensformel erst beim Aktualisieren vor, werden auch Schadenstyp und Schadensart ergänzt. Eigene Angaben, Schule und Grad bleiben erhalten. Unvollständige Zauber sind gekennzeichnet. Der Standardwert von 1 Tick aus einer Vorlage ersetzt keine fehlende Zauberdauer.
 - Bei einem Tippfehler im Zauberbogen bleibt die bisherige Zauberdauer erhalten. Bei unvollständigen Exporten bleiben manuelle Ergänzungen und vorhandene Zauberdauern erhalten. Fehlende Erfolgsgradoptionen werden einmalig ergänzt. Die eigene Auswahl bleibt erhalten, auch wenn alle Optionen abgewählt wurden.
-- Beim Aktualisieren werden mehrdeutige Zuordnungen gemeldet. Ein separat gespeicherter Reliktzauber bleibt eigenständig und wird auch dann ergänzt, wenn der reguläre Zauber hinzukommt. Zusätzliche Einträge aus früheren Importen sind gekennzeichnet. Der Import warnt vor Datenverlust beim Überschreiben, auch wenn im Export die Erfolgsgradoptionen fehlen.
+- Gleichnamige Genesis-Zauber bleiben je Schule eigenständig, auch bei Reliktzaubern auf Arkane Kunde. Beim Aktualisieren werden mehrdeutige Zuordnungen gemeldet. Der Import warnt vor Datenverlust beim Überschreiben, auch wenn im Export die Erfolgsgradoptionen fehlen.
+- Der Genesis-Import ergänzt leere Beschreibungen und Lizenzhinweise bei Meisterschaften und Stärken aus eindeutigen Vorlagen der Weltbibliothek oder der Kompendien. Gleichnamige Meisterschaften verschiedener Fertigkeiten bleiben beim Aktualisieren getrennt.
 - Beim Aktualisieren eines Charakters aus Genesis wird die Anzahl vorhandener Ausrüstungsgegenstände übernommen. Neue Stärken und Meisterschaften erhalten ihren Kompendiumseffekt nur einmal.
 - Leere Bereiche der Token-Aktionsleiste lassen Mausaktionen auf der darunterliegenden Spielfläche zu.
 - Der Tickzuschlag wird jetzt auch beim Auslösen von Zaubern und Fernkampfangriffen berücksichtigt.

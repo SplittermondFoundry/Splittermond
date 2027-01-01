@@ -926,7 +926,8 @@
             "ambiguousSpells": "Der Genesis-Import konnte „{names}“ nicht eindeutig zuordnen. Die betroffenen Zauber blieben unverändert.",
             "overwriteWarning": "Beim Überschreiben können vorhandene Zauber oder ergänzte Angaben verloren gehen. Im Export fehlen Zauber, Zuordnungen oder einzelne Angaben. „Aktualisieren“ erhält deine Auswahl der Erfolgsgradoptionen und Ergänzungen bei unvollständigen Zaubern.",
             "overwriteAnyway": "Trotzdem überschreiben",
-            "summary": "Genesis-Import · {total} Zauber übernommen · {incomplete} unvollständig · {linked} mit zusätzlicher Zuordnung",
+            "summary": "Genesis-Import · {total} Zauber übernommen · {incomplete} unvollständig",
+            "retainedSchools": "Zusätzliche Zuordnungen aus früheren Genesis-Importen beibehalten · {linked}",
             "spellValidation": {
                 "nameUnknown": "Unbekannter Zauber",
                 "incomplete": "Unvollständiger Genesis-Zauber",

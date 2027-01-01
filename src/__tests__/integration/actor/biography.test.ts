@@ -151,6 +151,26 @@ export function biographyTest({ describe, it, expect }: QuenchBatchContext) {
         );
 
         it(
+            "gives long notes more room than an empty biography without a second reading scrollbar",
+            withActor(async (actor) => {
+                await actor.update({ "system.notes": `<p>${"Notiz<br>".repeat(36)}</p>` });
+                const sheet = new SplittermondCharacterSheet({ document: actor });
+                try {
+                    await sheet.render({ force: true });
+                    sheet.changeTab("editor", "primary");
+                    const biography = sheet.element.querySelector("prose-mirror[name='system.biography']")!;
+                    const notes = sheet.element.querySelector("prose-mirror[name='system.notes'] .editor-content")!;
+                    expect(notes.clientHeight, `notes with scroll height ${notes.scrollHeight}`).to.be.greaterThan(
+                        biography.clientHeight
+                    );
+                    expect(notes.scrollHeight).to.be.at.most(notes.clientHeight + 1);
+                } finally {
+                    await sheet.close();
+                }
+            })
+        );
+
+        it(
             "preserves manual details and biography when a Genesis update only supplies one detail",
             withActor(async (actor) => {
                 await actor.update({ system: { ...details, biography: "<p>Eigene Geschichte</p>" } });

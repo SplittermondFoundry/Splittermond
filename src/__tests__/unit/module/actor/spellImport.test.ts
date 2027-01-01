@@ -1,10 +1,7 @@
 import * as CaraAeternia from "__tests__/resources/importSamples/Hexenkönigin/Cara_Aeternia.json";
-import {
-    clearSkillMapper,
-    genesisSpellImport,
-    groupGenesisSpells,
-    hasSpellDescription,
-} from "../../../../module/actor/genesisImport/spellImport";
+import { clearSkillMapper, genesisSpellImport } from "../../../../module/actor/genesisImport/spellImport";
+import { hasDescription } from "module/actor/genesisImport/itemLibrary";
+import { matchSpells } from "module/actor/genesisImport/spellUpdates";
 import { spellIssues } from "module/item/genesisSpell";
 import { afterEach, beforeEach, describe, it } from "mocha";
 import { expect } from "chai";
@@ -42,42 +39,41 @@ describe("Genesis Spell Import", () => {
         expect(spellIssues(imported.system, imported.flags.splittermond.genesisSpell)).to.deep.equal([]);
     });
 
-    it("replaces only the matching Genesis licence notice, keeping additional text", () => {
-        const notice =
-            "Du hast keine Lizenz beim Uhrwerk Verlag gekauft.\r\nKey: spell.shadowarrow.descr\r\nsiehe Grundregelwerk, S.242";
-
-        expect(hasSpellDescription(notice, "shadowarrow")).to.equal(false);
-        expect(hasSpellDescription(notice, "other")).to.equal(true);
-        expect(hasSpellDescription(notice + "\nEigene Notiz", "shadowarrow")).to.equal(true);
-    });
+    for (const key of [
+        "spell.shadowarrow.descr",
+        "power.sturdy.desc",
+        "mastership.focuscontrol.desc",
+        "mastership.shadowmagic.shadowmaster.desc",
+    ]) {
+        it(`replaces only the matching Genesis licence notice for ${key}, keeping additional text`, () => {
+            const notice = `Du hast keine Lizenz beim Uhrwerk Verlag gekauft.\r\nKey: ${key}\r\nsiehe Grundregelwerk, S.242`;
+            expect(hasDescription(notice, key)).to.equal(false);
+            expect(hasDescription(notice, "other")).to.equal(true);
+            expect(hasDescription(notice + "\nEigene Notiz", key)).to.equal(true);
+        });
+    }
 
     const regular = { ...getSpell("Blenden"), schoolGrade: 0 };
     const extra = { ...regular, school: "Arkane Kunde", schoolGrade: -1 };
 
-    for (const [order, entries] of Object.entries({ first: [extra, regular], last: [regular, extra] })) {
-        it(`retains a matching additional school only once when exported ${order}`, () => {
-            const grouped = groupGenesisSpells(entries);
-            expect(grouped).to.deep.equal([{ spell: regular, additional: extra }]);
-        });
-    }
-
-    it("keeps a graded Arcane Lore spell separate from an otherwise identical relic placeholder", () => {
-        const graded = { ...extra, schoolGrade: 0 };
-        expect(groupGenesisSpells([extra, graded]).map((entry) => entry.spell)).to.deep.equal([extra, graded]);
-    });
-
-    it("does not collapse valid schools or attach an ambiguous placeholder", () => {
-        const second = { ...regular, school: "Schattenmagie" };
-        expect(groupGenesisSpells([regular, second, extra]).map((entry) => entry.spell)).to.deep.equal([
-            regular,
-            second,
-            extra,
-        ]);
-    });
-
-    for (const [field, different] of Object.entries({ id: "another", longDescription: "Different", focus: "K3" })) {
-        it(`preserves both entries when their ${field} differs`, () => {
-            expect(groupGenesisSpells([regular, { ...extra, [field]: different }])).to.have.length(2);
+    for (const [order, entries] of Object.entries({
+        first: [extra, regular],
+        last: [regular, extra],
+        graded: [extra, { ...extra, schoolGrade: 0 }],
+        multiple: [regular, { ...regular, school: "Schattenmagie" }, extra],
+        differentId: [regular, { ...extra, id: "another" }],
+        differentText: [regular, { ...extra, longDescription: "Different" }],
+        differentCosts: [regular, { ...extra, focus: "K3" }],
+    })) {
+        it(`matches each exported school independently (${order})`, () => {
+            sandbox.stub(foundryApi, "localize").callsFake((key: string) => key);
+            const { matches } = matchSpells([], entries);
+            expect(matches.map(({ spell }) => spell.flags.splittermond.genesisSpell.school)).to.deep.equal(
+                entries.map((e) => e.school)
+            );
+            expect(matches.map(({ spell }) => spell.flags.splittermond.genesisSpell.grade)).to.deep.equal(
+                entries.map((e) => e.schoolGrade)
+            );
         });
     }
 

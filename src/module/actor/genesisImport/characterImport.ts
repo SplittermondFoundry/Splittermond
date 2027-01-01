@@ -7,6 +7,7 @@ import type { SplittermondSkill } from "module/config/skillGroups";
 import type { DataModelConstructorInput, DeepPartial } from "module/api/DataModel";
 import type { SplittermondItemDataModelType } from "module/item";
 import { isMember } from "module/util/util";
+import { hasDescription } from "./itemLibrary";
 import { genesisBiographyImport } from "./biographyImport";
 import { genesisEquipmentImport } from "./equipmentImport";
 import type { GenesisCharacter, GenesisMastery } from "./types";
@@ -19,13 +20,20 @@ export interface ImportedItem {
     system?: DeepPartial<DataModelConstructorInput<SplittermondItemDataModelType>>;
 }
 
+type ImportedTrait = { name: string } & (
+    | { type: "strength"; system: { description?: string; quantity: number } }
+    | { type: "mastery"; system: { description?: string; skill: SplittermondSkill; level: number; modifier?: string } }
+);
+export type DescriptionRequest = ImportedTrait & { keys: string[] };
+
 interface EffectAssignment {
     uuid: string;
     skill?: SplittermondSkill;
 }
 
-export function itemKey(item: { name: string; type: ItemType }) {
-    return `${item.name.trim().toLowerCase()}|${item.type}`;
+export function itemKey(item: Pick<ImportedItem, "name" | "type" | "system">) {
+    const key = `${item.name.trim().toLowerCase()}|${item.type}`;
+    return item.type === "mastery" && item.system && "skill" in item.system ? `${key}|${item.system.skill}` : key;
 }
 
 export function modifierUuid(key: string) {
@@ -48,7 +56,7 @@ function mastery(
     data: GenesisMastery,
     skill: SplittermondSkill,
     assignments: Map<string, EffectAssignment>
-): ImportedItem {
+): ImportedTrait {
     const system = { skill, level: data.level, description: data.longDescription };
     const item = { type: "mastery" as const, name: data.name, system };
     const uuid = modifierUuid(data.id);
@@ -76,9 +84,24 @@ function characterAttributes(attributes: Record<SplittermondAttribute, object>, 
     return { attributes, species };
 }
 
-export function genesisCharacterImport(actor: SplittermondActor, data: GenesisCharacter) {
+export function genesisCharacterImport(actor: SplittermondActor, data: GenesisCharacter, update: boolean) {
     const assignments = new Map<string, EffectAssignment>();
     const items: ImportedItem[] = [moonSign(data.moonSign, actor.items.find((item) => item.type === "moonsign")?.id)];
+    const missingDescriptions: DescriptionRequest[] = [];
+
+    function addTrait(item: ImportedTrait, ...keys: string[]) {
+        items.push(item);
+        if (hasDescription(item.system.description, ...keys)) return;
+        const key = itemKey(item);
+        const saved = update ? actor.items.find((candidate) => itemKey(candidate) === key) : undefined;
+        if (saved && "description" in saved.system) {
+            if (saved.system.description) delete item.system.description;
+            if (hasDescription(saved.system.description, ...keys)) return;
+        }
+        // Share the pending item data without persisting lookup keys on the document.
+        missingDescriptions.push({ ...item, keys });
+    }
+
     for (const name of data.weaknesses) items.push({ type: "weakness", name });
     for (const name of data.languages) items.push({ type: "language", name });
     for (const name of data.cultureLores) items.push({ type: "culturelore", name });
@@ -91,7 +114,13 @@ export function genesisCharacterImport(actor: SplittermondActor, data: GenesisCh
             continue;
         }
         skills[id].points = skill.points;
-        for (const entry of skill.masterships) items.push(mastery(entry, id, assignments));
+        for (const entry of skill.masterships) {
+            addTrait(
+                mastery(entry, id, assignments),
+                `mastership.${id}.${entry.id}.desc`,
+                `mastership.${entry.id}.desc`
+            );
+        }
     }
 
     for (const power of data.powers) {
@@ -102,7 +131,7 @@ export function genesisCharacterImport(actor: SplittermondActor, data: GenesisCh
         };
         const uuid = modifierUuid(power.id);
         if (uuid) assignments.set(itemKey(item), { uuid });
-        items.push(item);
+        addTrait(item, `power.${power.id}.desc`);
     }
     for (const resource of data.resources) {
         items.push({
@@ -123,5 +152,5 @@ export function genesisCharacterImport(actor: SplittermondActor, data: GenesisCh
         experience: { free: data.freeExp, spent: data.investedExp },
         skills,
     };
-    return { system, items, assignments };
+    return { system, items, assignments, missingDescriptions };
 }

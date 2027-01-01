@@ -37,43 +37,9 @@ export interface GenesisSpell {
     enhancementOptions?: string | null;
 }
 
-function schoolData(spell: GenesisSpell) {
-    return { school: spell.school, grade: spell.schoolGrade, value: spell.value };
-}
-
-function details({ school, schoolGrade, ...rest }: GenesisSpell): Record<string, unknown> {
-    return rest;
-}
-
-function sameSpell(a: GenesisSpell, b: GenesisSpell) {
-    const left = details(a);
-    const right = details(b);
-    return (
-        Object.keys(left).length === Object.keys(right).length &&
-        Object.entries(left).every(([key, value]) => value === right[key])
-    );
-}
-
-export function groupGenesisSpells(spells: GenesisSpell[]) {
-    const linked = new Map<GenesisSpell, GenesisSpell>();
-    for (const extra of spells) {
-        if (extra.school !== "Arkane Kunde" || extra.schoolGrade !== -1 || !extra.id?.trim()) continue;
-        const matches = spells.filter(
-            (spell) =>
-                spell.id === extra.id &&
-                spell.school !== extra.school &&
-                validSpellGrade(spell.schoolGrade) &&
-                sameSpell(extra, spell)
-        );
-        if (matches.length === 1 && !linked.has(matches[0])) linked.set(matches[0], extra);
-    }
-    const extras = new Set(linked.values());
-    return spells.filter((spell) => !extras.has(spell)).map((spell) => ({ spell, additional: linked.get(spell) }));
-}
-
 export type ImportedSpell = NonNullable<ReturnType<typeof genesisSpellImport>>;
 
-export function genesisSpellImport(genesisSpell: GenesisSpell, additional?: GenesisSpell) {
+export function genesisSpellImport(genesisSpell: GenesisSpell) {
     const duration = parseCastDuration(genesisSpell.castDuration);
     const damage: string | null = findDamageInDescription(genesisSpell.longDescription);
     const skill: SplittermondSkill = findSkill(genesisSpell) ?? "arcanelore";
@@ -82,10 +48,11 @@ export function genesisSpellImport(genesisSpell: GenesisSpell, additional?: Gene
         name: genesisSpell.name,
         flags: genesisSpellFlags({
             id: genesisSpell.id,
-            ...schoolData(genesisSpell),
+            school: genesisSpell.school,
+            grade: genesisSpell.schoolGrade,
+            value: genesisSpell.value,
             missingDuration: !duration,
             missingOptions: !genesisSpell.enhancementOptions?.trim(),
-            ...(additional && { additional: schoolData(additional) }),
         }),
         img: itemIcon(splittermond.icons.spell, genesisSpell.id),
         system: {
@@ -124,18 +91,6 @@ export function genesisSpellImport(genesisSpell: GenesisSpell, additional?: Gene
         return null;
     }
     return mappedSkill;
-}
-
-export function hasSpellDescription(text: string | null | undefined, id: string) {
-    if (!text?.trim()) return false;
-    // A Genesis licence notice is a placeholder. Keep any text added to it.
-    const lines = text.trim().split(/\r?\n/);
-    return !(
-        lines.length === 3 &&
-        lines[0] === "Du hast keine Lizenz beim Uhrwerk Verlag gekauft." &&
-        lines[1] === `Key: spell.${id}.descr` &&
-        /^siehe .+, S\.\s*\d+$/.test(lines[2])
-    );
 }
 
 function findDamageInDescription(description: string) {

@@ -16,7 +16,8 @@
             "ambiguousSpells": "The Genesis import could not uniquely match “{names}”. The affected spells were left unchanged.",
             "overwriteWarning": "Overwriting can remove existing spells or details you have added. The export omits spells, school assignments or individual details. Updating keeps your selected degree of success options and existing details of incomplete entries.",
             "overwriteAnyway": "Overwrite anyway",
-            "summary": "Genesis spell import · {total} imported · {incomplete} incomplete · {linked} with an additional school",
+            "summary": "Genesis spell import · {total} imported · {incomplete} incomplete",
+            "retainedSchools": "Additional schools retained from earlier Genesis imports · {linked}",
             "spellValidation": {
                 "nameUnknown": "Unknown spell",
                 "incomplete": "Incomplete Genesis spell",
@@ -38,6 +39,7 @@
         "spellLevel": "Level",
         "notes": "Notes",
         "notesVisibility": "Only owners and game masters can see these notes on the character sheet",
+        "biography": "Biography",
         "biographyDetails": {
             "hairColor": "Hair color",
             "eyeColor": "Eye color",

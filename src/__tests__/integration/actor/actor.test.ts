@@ -365,23 +365,30 @@ export function actorTest(context: QuenchBatchContext) {
         );
 
         it(
-            "fills a previous import from a compendium while preserving edits and the linked assignment",
+            "fills both schools from one compendium spell without changing their grades or manual edits",
             withActor(async (actor) => {
-                const linked = { ...extra, longDescription: placeholder.longDescription };
-                await actor.importFromJSON(source(placeholder, linked), true);
-                const [spell] = actor.spells;
+                const relicEntry = { ...extra, longDescription: placeholder.longDescription };
+                await actor.importFromJSON(source(placeholder, relicEntry), true);
+                expect(actor.spells).to.have.length(2);
+                const spell = actor.spells.find((item) => item.system.skill === "shadowmagic")!;
+                const relic = actor.spells.find((item) => item.system.skill === "arcanelore")!;
                 await spell.update({ "system.costs": "4", "system.range": "1 m" });
                 await using compendium = await createItemPackFixture();
                 {
                     await using entry = await createItemFixture(template);
                     await compendium.pack.importDocument(entry.item);
                 }
-                await actor.importFromJSON(source(placeholder, linked), true);
+                await actor.importFromJSON(source(relicEntry, placeholder), true);
 
-                expect(actor.spells.map((s) => s.id)).to.deep.equal([spell.id]);
+                expect(actor.spells.map((s) => s.id)).to.have.members([spell.id, relic.id]);
                 expect(spell.system.skill).to.equal("shadowmagic");
                 expect(spell.system.skillLevel).to.equal(2);
-                expect(spell.genesisSpell?.additional?.grade).to.equal(-1);
+                expect(relic.system.skill).to.equal("arcanelore");
+                expect(relic.system.skillLevel).to.equal(null);
+                expect(relic.genesisSpell?.grade).to.equal(-1);
+                expect(relic.system.description).to.include("Bibliothek");
+                expect(relic.system.costs).to.equal(template.system.costs);
+                expect(relic.importIssues).to.deep.equal(["invalidSkillLevel"]);
                 expect(spell.system.costs).to.equal("4");
                 expect(spell.system.range).to.equal("1 m");
                 expect(spell.system.description).to.include("Bibliothek");
@@ -475,16 +482,13 @@ export function actorTest(context: QuenchBatchContext) {
         );
 
         it(
-            "retains the additional school and blocks casting and tick costs until the missing values are entered",
+            "keeps separate school entries and blocks casting and tick costs until the missing values are entered",
             withActor(async (actor) => {
                 await actor.importFromJSON(source(extra, partial), false);
-                expect(actor.spells).to.have.length(1);
-                const [spell] = actor.spells;
-                expect(spell.genesisSpell?.additional).to.deep.equal({
-                    school: "Arkane Kunde",
-                    grade: -1,
-                    value: extra.value,
-                });
+                expect(actor.spells).to.have.length(2);
+                const spell = actor.spells.find((s) => s.system.skill === "shadowmagic")!;
+                const relic = actor.spells.find((s) => s.system.skill === "arcanelore")!;
+                expect(relic.genesisSpell).to.include({ school: extra.school, grade: -1, value: extra.value });
                 expect(spell.system.skillLevel).to.equal(2);
                 expect(spell.costs).to.equal("");
                 expect(spell.enoughFocus).to.equal(false);
@@ -502,7 +506,7 @@ export function actorTest(context: QuenchBatchContext) {
                 await using _sheet = closeSheetsAfterTest(sheet);
                 await sheet.render({ force: true });
                 expect(sheet.element.querySelector(".genesis-spell-warning")?.textContent).to.include(partial.page);
-                expect(sheet.element.querySelector(".genesis-spell-additional")?.textContent).to.include(extra.school);
+                expect(sheet.element.querySelector(".genesis-spell-additional")).to.be.null;
                 sheet.changeTab("properties", "primary");
                 const field = (name: string) =>
                     sheet.element.querySelector<HTMLInputElement>(`[name="system.${name}"]`)!;
@@ -556,7 +560,7 @@ export function actorTest(context: QuenchBatchContext) {
         );
 
         it(
-            "uses the exported school link again on confirmed overwrite of a separate relic",
+            "keeps both schools on confirmed overwrite of a separate relic",
             withActor(async (actor) => {
                 await actor.importFromJSON(source(extra), true);
                 const prompt = sinon.stub(FoundryDialog, "prompt").resolves("overwrite");
@@ -564,21 +568,27 @@ export function actorTest(context: QuenchBatchContext) {
                     await actor.importFromJSON(source(partial, extra), false);
 
                     expect(prompt.calledOnce).to.equal(true);
-                    expect(actor.spells).to.have.length(1);
-                    expect(actor.spells[0].system.skill).to.equal("shadowmagic");
-                    expect(actor.spells[0].genesisSpell?.additional?.grade).to.equal(-1);
+                    expect(actor.spells.map((s) => s.system.skill)).to.have.members(["shadowmagic", "arcanelore"]);
+                    expect(actor.spells.find((s) => s.system.skill === "arcanelore")?.genesisSpell?.grade).to.equal(-1);
                 } finally {
                     prompt.restore();
                 }
             })
         );
 
+        async function importPreviouslyLinkedSpell(actor: SplittermondActor) {
+            await actor.importFromJSON(source(partial), true);
+            const [regular] = actor.spells;
+            await regular.update({
+                "flags.splittermond.genesisSpell.additional": { school: extra.school, grade: -1, value: extra.value },
+            });
+            return regular;
+        }
+
         it(
             "removes a previous school link when the relic becomes a separate spell",
             withActor(async (actor) => {
-                await actor.importFromJSON(source(partial, extra), true);
-                const [regular] = actor.spells;
-                expect(regular.genesisSpell?.additional?.grade).to.equal(-1);
+                const regular = await importPreviouslyLinkedSpell(actor);
 
                 await actor.importFromJSON(source(partial, { ...extra, value: extra.value + 1 }), true);
 
@@ -590,7 +600,7 @@ export function actorTest(context: QuenchBatchContext) {
         );
 
         it(
-            "warns instead of choosing between separate relics for the same additional school",
+            "warns instead of choosing between separate relics for the same school",
             withActor(async (actor) => {
                 await actor.importFromJSON(source(extra, { ...extra, value: extra.value + 1 }), true);
                 const before = actor.spells.map((s) => s.toObject());
@@ -849,8 +859,7 @@ export function actorTest(context: QuenchBatchContext) {
         it(
             "labels a retained extra school until Genesis supplies it again",
             withActor(async (actor) => {
-                await actor.importFromJSON(source(partial, extra), true);
-                const [spell] = actor.spells;
+                const spell = await importPreviouslyLinkedSpell(actor);
                 const warnings = sinon.spy(foundryApi, "warnUser");
                 try {
                     await actor.importFromJSON(source(complete), true);
@@ -860,18 +869,13 @@ export function actorTest(context: QuenchBatchContext) {
                         retained: true,
                     });
                     expect(
-                        warnings.calledWith("splittermond.genesisImport.summary", {
-                            total: "1",
-                            incomplete: "0",
+                        warnings.calledWith("splittermond.genesisImport.retainedSchools", {
                             linked: "1",
                         })
                     ).to.equal(true);
                     await actor.importFromJSON(source(partial, extra), true);
-                    expect(spell.genesisSpell?.additional).to.include({
-                        school: extra.school,
-                        grade: -1,
-                        retained: false,
-                    });
+                    expect(spell.genesisSpell?.additional).to.equal(undefined);
+                    expect(actor.spells.map((s) => s.system.skill)).to.have.members(["shadowmagic", "arcanelore"]);
                 } finally {
                     warnings.restore();
                 }
@@ -881,7 +885,7 @@ export function actorTest(context: QuenchBatchContext) {
         it(
             "drops a previous additional assignment only after a confirmed overwrite",
             withActor(async (actor) => {
-                await actor.importFromJSON(source(partial, extra), true);
+                await importPreviouslyLinkedSpell(actor);
                 const prompt = sinon.stub(FoundryDialog, "prompt").resolves("overwrite");
                 try {
                     await actor.importFromJSON(source(complete), false);
@@ -901,12 +905,12 @@ export function actorTest(context: QuenchBatchContext) {
                 const spell = actor.spells.find((s) => s.system.skillLevel === 2)!;
                 await spell.update({ "system.description": "<p>Handarbeit</p>", "system.costs": "4" });
                 await actor.importFromJSON(source(other, partial, extra), true);
-                expect(actor.spells).to.have.length(2);
-                expect(actor.spells.find((s) => s.id !== spell.id)?.system.skillLevel).to.equal(0);
+                expect(actor.spells).to.have.length(3);
+                expect(actor.spells.find((s) => s.system.skill === "lightmagic")?.system.skillLevel).to.equal(0);
                 expect(spell.incomplete).to.equal(false);
                 expect(spell.system.costs).to.equal("4");
                 expect(spell.system.description).to.include("Handarbeit");
-                expect(spell.genesisSpell?.additional?.grade).to.equal(-1);
+                expect(actor.spells.find((s) => s.system.skill === "arcanelore")?.genesisSpell?.grade).to.equal(-1);
             })
         );
 
@@ -1118,6 +1122,142 @@ export function actorTest(context: QuenchBatchContext) {
     });
 
     describe("Actor JSON imports", () => {
+        const mastery = {
+            name: "Quench Fokuskontrolle",
+            id: "focuscontrol",
+            level: 1,
+            specialization: false,
+            longDescription:
+                "Du hast keine Lizenz beim Uhrwerk Verlag gekauft.\nKey: mastership.focuscontrol.desc\nsiehe Grundregelwerk, S.200",
+        };
+        const strength = {
+            name: "Quench Robust",
+            id: "sturdy",
+            count: 2,
+            longDescription:
+                "Du hast keine Lizenz beim Uhrwerk Verlag gekauft.\nKey: power.sturdy.desc\nsiehe Grundregelwerk, S.73",
+        };
+        const character = {
+            ...Cara_Aeternia,
+            spells: [],
+            powers: [strength],
+            skills: ["shadowmagic", "watermagic"].map((id) => ({ id, points: 6, masterships: [mastery] })),
+        };
+
+        it(
+            "fills licence notices from readable templates without replacing school-specific masteries or effects",
+            withActor(async (actor) => {
+                await using pack = await createItemPackFixture();
+                {
+                    await using power = await createItemFixture({
+                        type: "strength",
+                        name: strength.name,
+                        system: { description: "<p>Stärke</p>", quantity: 5 },
+                    });
+                    await pack.pack.importDocument(power.item);
+                    await using shadow = await createItemFixture({
+                        type: "mastery",
+                        name: mastery.name,
+                        system: { availableIn: "shadowmagic, lightmagic", level: 1, description: "<p>Schatten</p>" },
+                    });
+                    await pack.pack.importDocument(shadow.item);
+                }
+                await using _water = await createItemFixture({
+                    type: "mastery",
+                    name: mastery.name,
+                    system: { skill: "watermagic", level: 1, description: "<p>Wasser</p>" },
+                });
+
+                await actor.importFromJSON(JSON.stringify(character), false);
+
+                const power = actor.items.find((i) => i.type === "strength")!;
+                expect(power.system).to.deep.include({ description: "<p>Stärke</p>", quantity: 2 });
+                expect(power.effects.contents).to.have.length(1);
+                const masteries = actor.items.filter((i) => i instanceof SplittermondMasteryItem);
+                expect(masteries).to.have.length(2);
+                const shadow = masteries.find((item) => "skill" in item.system && item.system.skill === "shadowmagic")!;
+                const waterMagic = masteries.find(
+                    (item) => "skill" in item.system && item.system.skill === "watermagic"
+                )!;
+                expect(shadow.system).to.deep.include({ skill: "shadowmagic", description: "<p>Schatten</p>" });
+                expect(waterMagic.system).to.deep.include({ skill: "watermagic", description: "<p>Wasser</p>" });
+
+                await power.update({ "system.description": "<p>Eigene Stärke</p>" });
+                await shadow.update({ "system.description": "<p>Meine Notiz</p>" });
+                await actor.importFromJSON(
+                    JSON.stringify({ ...character, skills: [...character.skills].reverse() }),
+                    true
+                );
+
+                expect(actor.items.filter((i) => i.type === "mastery").map((i) => i.id)).to.have.members([
+                    shadow.id,
+                    waterMagic.id,
+                ]);
+                expect(shadow.system).to.deep.include({ skill: "shadowmagic", description: "<p>Meine Notiz</p>" });
+                expect(waterMagic.system).to.deep.include({ skill: "watermagic", description: "<p>Wasser</p>" });
+                expect(power.system).to.have.property("description", "<p>Eigene Stärke</p>");
+                expect(power.effects.contents).to.have.length(1);
+            })
+        );
+
+        it(
+            "only fills a mastery for its listed skill and level and keeps real Genesis text",
+            withActor(async (actor) => {
+                const scoped = {
+                    ...mastery,
+                    longDescription:
+                        "Du hast keine Lizenz beim Uhrwerk Verlag gekauft.\nKey: mastership.shadowmagic.focuscontrol.desc\nsiehe Die Magie, S.46",
+                };
+                const template = { type: "mastery", name: mastery.name };
+                await using _match = await createItemFixture({
+                    ...template,
+                    system: { availableIn: "shadowmagic 1", description: "<p>Treffer</p>" },
+                });
+                await using _wrongLevel = await createItemFixture({
+                    ...template,
+                    system: { skill: "shadowmagic", level: 2, description: "<p>Andere Stufe</p>" },
+                });
+                const data = {
+                    ...character,
+                    powers: [],
+                    skills: [
+                        { id: "shadowmagic", points: 6, masterships: [scoped] },
+                        { id: "watermagic", points: 6, masterships: [mastery] },
+                    ],
+                };
+                await actor.importFromJSON(JSON.stringify(data), true);
+                const masteries = actor.items.filter((i) => i.type === "mastery");
+                expect(masteries.map((i) => "description" in i.system && i.system.description)).to.have.members([
+                    "<p>Treffer</p>",
+                    mastery.longDescription,
+                ]);
+
+                scoped.longDescription += "\nPersönliche Ergänzung";
+                await actor.importFromJSON(JSON.stringify(data), true);
+                expect(masteries.map((i) => "description" in i.system && i.system.description)).to.have.members([
+                    scoped.longDescription,
+                    mastery.longDescription,
+                ]);
+            })
+        );
+
+        it(
+            "keeps ambiguous strength notices until one usable template remains on update",
+            withActor(async (actor) => {
+                const data = JSON.stringify({ ...character, skills: [] });
+                const template = { type: "strength", name: strength.name, system: { description: "<p>Vorlage</p>" } };
+                await using _entry = await createItemFixture(template);
+                {
+                    await using _duplicate = await createItemFixture(template);
+                    await actor.importFromJSON(data, true);
+                }
+                const power = actor.items.find((i) => i.type === "strength")!;
+                expect(power.system).to.have.property("description", strength.longDescription);
+                await actor.importFromJSON(data, true);
+                expect(power.system).to.have.property("description", "<p>Vorlage</p>");
+            })
+        );
+
         it(
             "updates matching equipment in place, keeps currency and applies effects to new strengths only once",
             withActor(async (actor) => {

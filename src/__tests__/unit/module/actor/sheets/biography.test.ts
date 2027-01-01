@@ -87,6 +87,9 @@ describe("Biography editor", () => {
             const document = new JSDOM(createHtml("templates/sheets/editor.hbs", context)).window.document;
 
             expect(document.querySelector("prose-mirror[name='system.notes']")?.getAttribute("value")).to.equal("");
+            expect(
+                Array.from(document.querySelectorAll(".list-header h3"), (h) => h.textContent?.trim())
+            ).to.deep.equal(["splittermond.biography", "splittermond.notes"]);
             expect(document.querySelector("prose-mirror[name='system.biography']")?.textContent).to.include(
                 "Geschichte"
             );
